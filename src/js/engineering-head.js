@@ -4,7 +4,7 @@ const engineeringHeadConfig = {
     user: {
         name: 'Engr. Nina Cruz',
         initials: 'NC',
-        email: 'nina.cruz@5joys.com'
+        email: 'engr.nina.cruz@5joys.com'
     },
     profile: {
         eyebrow: 'ENGINEERING CONTROL CENTER',
@@ -31,11 +31,15 @@ const engineeringHeadConfig = {
         'Construction suitability',
         'Safety requirements',
         'Facility compliance'
-    ]
+    ],
+    // Decisions are persisted by engineering-head-backend.js.
+    persistent: true,
+    backend: null
 };
 
 function initializeEngineeringHeadDashboard() {
-    B2BDepartmentHead.initialize(engineeringHeadConfig);
+    const controller = B2BDepartmentHead.initialize(engineeringHeadConfig);
+    window.engineeringHead = { config: engineeringHeadConfig, controller };
 }
 
 initializeEngineeringHeadDashboard();
