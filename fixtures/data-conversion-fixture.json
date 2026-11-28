@@ -1,0 +1,30 @@
+
+{
+  "_description": "Test fixtures for data conversion. Do not upload directly to production Firebase.",
+  "supplyDeliveries": {
+    "DEL-2026-0731": {
+      "id": "DEL-2026-0731",
+      "issueId": "ISS-2026-017",
+      "item": "POS Terminals",
+      "branch": "Pulilan, Bulacan",
+      "supplier": "TechPro Systems",
+      "expected": 4,
+      "received": 2,
+      "schedule": "Revised: July 24",
+      "date": "2026-07-24",
+      "status": "Incomplete",
+      "note": "Two terminals are missing. TechPro confirmed an expedited corrective delivery."
+    }
+  },
+  "siteApplications": {
+    "TEST-PROP-001": {
+      "id": "TEST-PROP-001",
+      "location": "Pulilan Junction, Longos, Pulilan, Bulacan",
+      "municipality": "Pulilan",
+      "province": "Bulacan / Central Luzon",
+      "formattedAddress": "Pulilan Junction, Longos, Pulilan, Bulacan",
+      "latitude": 14.9012,
+      "longitude": 120.8496
+    }
+  }
+}

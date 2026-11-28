@@ -1,7 +1,7 @@
 /* ==========================================================
    BEE-TO-BEE OPERATIONS
    SHARED FIRESTORE HELPERS — Area Manager, Supply Chain Officer,
-   and Legal Head dashboards (IG2S5-42)
+   Engineering Head and Legal Head dashboards (IG2S5-41)
 
    - requireRole()        confirms the Firebase session belongs to the
                           dashboard's role before any read or write
@@ -34,9 +34,7 @@ export const ROLE_ACCOUNTS = {
     "Area Manager": ["bea.hernandez@5joys.com"],
     "Supply Chain Officer": ["joel.navarro@5joys.com"],
     "Legal Head": ["atty.maya.santos@5joys.com"],
-    "Operations Head": ["carlos.reyes@5joys.com"],
-    "Finance Head": ["carlo.lim@5joys.com"],
-    "HR Specialist": ["angela.santos@5joys.com"]
+    "Engineering Head": ["engr.nina.cruz@5joys.com"]
 };
 
 const SESSION_KEYS = ["loggedInUser", "b2bUserRole", "b2bUserName", "b2bDepartment"];
