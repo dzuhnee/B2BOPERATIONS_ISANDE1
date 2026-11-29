@@ -31,6 +31,7 @@ const issues = [
 ];
 
 const dailyOperationsReport = {
+  id:'DOR-2026-0720-001',
   reportId:'DOR-2026-0720-001',
   branch:'BR-001 — Pulilan, Bulacan',
   reportingDate:'2026-07-20',
@@ -45,10 +46,10 @@ const dailyOperationsReport = {
 };
 
 const operationalLog = [
-  {time:'07:00',activity:'Opening checklist and food-safety controls completed.',status:'Complete',evidence:'EV-0720-001'},
-  {time:'10:30',activity:'Peak service period completed within target ticket time.',status:'Normal',evidence:'LOG-0720-003'},
-  {time:'13:15',activity:'One crew member absent; reliever assigned.',status:'Resolved',evidence:'ATT-0720-001'},
-  {time:'16:20',activity:'Cold-storage temperature verification completed.',status:'Compliant',evidence:'EV-0720-007'}
+  {id:'LOG-0720-001',time:'07:00',activity:'Opening checklist and food-safety controls completed.',status:'Complete',evidence:'EV-0720-001'},
+  {id:'LOG-0720-002',time:'10:30',activity:'Peak service period completed within target ticket time.',status:'Normal',evidence:'LOG-0720-003'},
+  {id:'LOG-0720-003',time:'13:15',activity:'One crew member absent; reliever assigned.',status:'Resolved',evidence:'ATT-0720-001'},
+  {id:'LOG-0720-004',time:'16:20',activity:'Cold-storage temperature verification completed.',status:'Compliant',evidence:'EV-0720-007'}
 ];
 
 const correctiveAction = {
@@ -63,17 +64,25 @@ const correctiveAction = {
 };
 
 let operationalLogSaved = false;
+let latestCorrectiveActions = [];
+let postLaunchDataLoaded = false;
 
-// Store Manager is shared by two accounts representing different lifecycle
-// stages (pre-opening vs. post-opening) for the same branch. branchStage and
-// the signed-in identity below drive which content each one lands on.
+// One Store Manager account owns the branch throughout its lifecycle.
 let signedInAccount = {};
 try{ signedInAccount = JSON.parse(localStorage.getItem('loggedInUser') || '{}'); }catch{ /* ignore */ }
-const isPostOpeningAccount = signedInAccount.email === 'ruth.torres@5joys.com';
-const accountDisplayName = signedInAccount.name || (isPostOpeningAccount ? 'Ruth Torres' : 'Ruth Reyes');
+const accountDisplayName = signedInAccount.name || 'Ruth Torres';
 const accountFirstName = accountDisplayName.split(' ')[0];
 
-let branchStage = isPostOpeningAccount ? 'post-launch' : 'pre-launch';
+// The branch remains in pre-launch until opening clearance is approved.
+let branchStage = 'pre-launch';
+let latestStoreReadiness = [];
+let latestStoreTasks = [];
+let latestStoreIssues = [];
+let readinessDataLoaded = false;
+let tasksDataLoaded = false;
+let issuesDataLoaded = false;
+let clearanceDataLoaded = false;
+let clearanceRecordId = 'BR-001';
 let clearanceStatus = 'Conditional Clearance';
 let clearanceRemarks = 'Pulilan is 92% complete. Full opening clearance remains conditional until the remaining two POS terminals are received and activation is verified. Exterior signage is non-mandatory and continues to be monitored.';
 let proposedOpeningDate = '2026-08-01';
@@ -86,11 +95,8 @@ const escapeStoreHtml = value => String(value ?? '').replace(/[&<>'"]/g, charact
 const statusClass = status => ({Complete:'strong',Resolved:'strong',Approved:'strong','Full Clearance Requested':'good','Conditional Clearance':'attention','In Progress':'good',Pending:'attention',Open:'attention',Submitted:'good'}[status] || 'attention');
 const priorityClass = priority => ({Critical:'high',High:'high',Medium:'medium',Low:'low'}[priority] || 'medium');
 const readinessPercent = () => {
-  const posComplete = readinessItems.find(item => item.id === 2)?.status === 'Complete';
-  const signageComplete = readinessItems.find(item => item.id === 6)?.status === 'Complete';
-  if (posComplete && signageComplete) return 100;
-  if (posComplete) return 96;
-  return 92;
+  if(!readinessItems.length) return 0;
+  return Math.round(readinessItems.filter(item => item.status === 'Complete').length / readinessItems.length * 100);
 };
 const mandatoryComplete = () => readinessItems.filter(item => item.mandatory && item.status === 'Complete').length;
 const mandatoryTotal = () => readinessItems.filter(item => item.mandatory).length;
@@ -208,15 +214,56 @@ function postLaunchTemplate(){
     </div></section>`;
 }
 
-function settingsTemplate(){ return `${header('ACCOUNT PREFERENCES','Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="Pulilan, Bulacan" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || (isPostOpeningAccount ? 'ruth.torres@5joys.com' : 'ruth.reyes@5joys.com'))}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
+function settingsTemplate(){ return `${header('ACCOUNT PREFERENCES','Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="Pulilan, Bulacan" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || 'ruth.torres@5joys.com')}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
 
 const templates = {overview:overviewTemplate, readiness:readinessTemplate, tasks:tasksTemplate, issues:issuesTemplate, clearance:clearanceTemplate, postlaunch:postLaunchTemplate, settings:settingsTemplate};
 function renderSection(section=activeSection){ activeSection=section; pageContent.innerHTML=templates[section](); pageContent.dataset.currentSection=section; updateBadges(); initIcons(); applySearch(document.getElementById('globalSearch').value); window.scrollTo({top:0,behavior:'smooth'}); }
 
 function modalFields(type, data={}){
   if(type==='readiness') return `<label>Requirement</label><input id="modalName" value="${data.requirement||''}" ${data.id?'disabled':''}><label>Status</label><select id="modalStatus"><option ${data.status==='Pending'?'selected':''}>Pending</option><option ${data.status==='In Progress'?'selected':''}>In Progress</option><option ${data.status==='Complete'?'selected':''}>Complete</option></select><label>Evidence / Verification</label><input id="modalEvidence" value="${data.evidence||''}" placeholder="e.g., Completion photo"><label>Remarks</label><textarea id="modalRemarks" rows="4">${data.remarks||''}</textarea>`;
-  if(type==='task') return `<label>Task</label><input id="modalName" value="${data.task||''}"><label>Owner</label><input id="modalOwner" value="${data.owner||''}"><label>Status</label><select id="modalStatus"><option ${data.status==='Pending'?'selected':''}>Pending</option><option ${data.status==='In Progress'?'selected':''}>In Progress</option><option ${data.status==='Complete'?'selected':''}>Complete</option></select><label>Priority</label><select id="modalPriority"><option ${data.priority==='Low'?'selected':''}>Low</option><option ${data.priority==='Medium'?'selected':''}>Medium</option><option ${data.priority==='High'?'selected':''}>High</option></select>`;
-  if(type==='issue') return `<label>Issue</label><input id="modalName" value="${data.title||''}"><label>Responsible Team</label><input id="modalOwner" value="${data.owner||''}"><label>Priority</label><select id="modalPriority"><option ${data.priority==='Medium'?'selected':''}>Medium</option><option ${data.priority==='High'?'selected':''}>High</option><option ${data.priority==='Critical'?'selected':''}>Critical</option></select><label>Status</label><select id="modalStatus"><option ${data.status==='Open'?'selected':''}>Open</option><option ${data.status==='In Progress'?'selected':''}>In Progress</option><option ${data.status==='Resolved'?'selected':''}>Resolved</option></select><label>Resolution Notes</label><textarea id="modalRemarks" rows="4">${data.details||''}</textarea>`;
+  if(type==='task') return `
+    <label>Task</label>
+    <input id="modalName" value="${escapeStoreHtml(data.task || '')}" placeholder="e.g., Complete final POS transaction test" required>
+    <label>Category</label>
+    <input id="modalCategory" value="${escapeStoreHtml(data.category || 'Operations')}" placeholder="e.g., Systems" required>
+    <label>Owner / Responsible Team</label>
+    <input id="modalOwner" value="${escapeStoreHtml(data.owner || 'Store Manager')}" placeholder="e.g., IT Team" required>
+    <label>Due Date</label>
+    <input id="modalDue" value="${escapeStoreHtml(data.due || '')}" placeholder="e.g., Dec 5, 2026" required>
+    <label>Status</label>
+    <select id="modalStatus">
+      <option ${data.status==='Pending'?'selected':''}>Pending</option>
+      <option ${data.status==='In Progress'?'selected':''}>In Progress</option>
+      <option ${data.status==='Complete'?'selected':''}>Complete</option>
+    </select>
+    <label>Priority</label>
+    <select id="modalPriority">
+      <option ${data.priority==='Low'?'selected':''}>Low</option>
+      <option ${data.priority==='Medium'?'selected':''}>Medium</option>
+      <option ${data.priority==='High'?'selected':''}>High</option>
+    </select>`;
+  if(type==='issue') return `
+    <label>Issue</label>
+    <input id="modalName" value="${escapeStoreHtml(data.title || '')}" placeholder="e.g., POS activation delayed" required>
+    <label>Category</label>
+    <input id="modalCategory" value="${escapeStoreHtml(data.category || 'Other')}" placeholder="e.g., Systems" required>
+    <label>Responsible Team</label>
+    <input id="modalOwner" value="${escapeStoreHtml(data.owner || 'Store Manager')}" placeholder="e.g., IT Team" required>
+    <label>Priority</label>
+    <select id="modalPriority">
+      <option ${data.priority==='Low'?'selected':''}>Low</option>
+      <option ${data.priority==='Medium'?'selected':''}>Medium</option>
+      <option ${data.priority==='High'?'selected':''}>High</option>
+      <option ${data.priority==='Critical'?'selected':''}>Critical</option>
+    </select>
+    <label>Status</label>
+    <select id="modalStatus">
+      <option ${data.status==='Open'?'selected':''}>Open</option>
+      <option ${data.status==='In Progress'?'selected':''}>In Progress</option>
+      <option ${data.status==='Resolved'?'selected':''}>Resolved</option>
+    </select>
+    <label>Details / Resolution Notes</label>
+    <textarea id="modalRemarks" rows="4" placeholder="Describe the issue or record the resolution...">${escapeStoreHtml(data.details || '')}</textarea>`;
   if(type==='daily-report') return `<div class="post-launch-form daily-report-form">
     <div class="form-grid">
       <label>Report ID<input id="dailyReportId" value="${escapeStoreHtml(dailyOperationsReport.reportId)}" required></label>
@@ -262,7 +309,7 @@ function modalFields(type, data={}){
 }
 function openModal(type, id=null, title='Update Record'){
   const collection={readiness:readinessItems,task:tasks,issue:issues}[type];
-  const data=collection&&id?collection.find(item=>item.id===id):{};
+  const data=collection&&id?collection.find(item=>String(item.id)===String(id)):{};
   const isPostLaunch=['report','daily-report','operational-log','corrective-action'].includes(type);
   activeModal={type,id};
   modalEyebrow.textContent=isPostLaunch?'POST-LAUNCH REPORT':'STORE UPDATE';
@@ -277,46 +324,158 @@ function openModal(type, id=null, title='Update Record'){
   initIcons();
 }
 function closeModal(){ modal.classList.remove('open','post-launch-report-modal'); modal.setAttribute('aria-hidden','true'); activeModal=null; }
-function saveModal(){ if(!activeModal)return; const {type,id}=activeModal; const name=document.getElementById('modalName')?.value.trim(); const status=document.getElementById('modalStatus')?.value; const owner=document.getElementById('modalOwner')?.value.trim(); const priority=document.getElementById('modalPriority')?.value; const remarks=document.getElementById('modalRemarks')?.value.trim();
-  if(type==='readiness'){ if(id){const item=readinessItems.find(i=>i.id===id); item.status=status; item.evidence=document.getElementById('modalEvidence').value.trim(); item.remarks=remarks;} else readinessItems.push({id:Date.now(),requirement:name||'New requirement',category:'Other',owner:'Store Manager',mandatory:false,evidence:document.getElementById('modalEvidence').value.trim()||'Pending evidence',status,remarks}); }
-  if(type==='task'){ if(id){const item=tasks.find(i=>i.id===id); item.task=name; item.owner=owner; item.status=status; item.priority=priority;} else tasks.push({id:Date.now(),task:name||'New readiness task',category:'Operations',owner:owner||'Store Manager',due:'TBD',priority,status}); }
-  if(type==='issue'){ if(id){const item=issues.find(i=>i.id===id); item.title=name; item.owner=owner; item.status=status; item.priority=priority; item.details=remarks;} else issues.push({id:Date.now(),title:name||'New launch issue',category:'Other',owner:owner||'Store Manager',priority,status,reported:'Just now',details:remarks}); }
-  if(type==='daily-report'){
-    Object.assign(dailyOperationsReport,{
-      reportId:document.getElementById('dailyReportId').value.trim(),
-      branch:document.getElementById('dailyBranch').value.trim(),
-      reportingDate:document.getElementById('dailyReportingDate').value,
-      submissionTime:document.getElementById('dailySubmissionTime').value,
-      salesStatus:document.getElementById('dailySalesStatus').value,
-      salesSummary:document.getElementById('dailySalesSummary').value.trim(),
-      attendancePresent:Number(document.getElementById('dailyAttendancePresent').value),
-      attendanceScheduled:Number(document.getElementById('dailyAttendanceScheduled').value),
-      checklistComplete:document.getElementById('dailyChecklistComplete').value,
-      managerNote:document.getElementById('dailyManagerNote').value.trim(),
-      saved:true
-    });
-  }
-  if(type==='operational-log'){
-    document.querySelectorAll('.operational-log-entry').forEach(entry=>{
-      const record=operationalLog[Number(entry.dataset.logIndex)];
-      entry.querySelectorAll('[data-log-field]').forEach(field=>record[field.dataset.logField]=field.value.trim());
-    });
-    operationalLogSaved=true;
-  }
-  if(type==='corrective-action'){
-    const fields={
-      issue:document.getElementById('correctiveIssue').value.trim(),
-      action:document.getElementById('correctiveAction').value.trim(),
-      responsible:document.getElementById('correctiveResponsible').value.trim(),
-      targetDate:document.getElementById('correctiveTargetDate').value,
-      priority:document.getElementById('correctivePriority').value,
-      status:document.getElementById('correctiveStatus').value,
-      remarks:document.getElementById('correctiveRemarks').value.trim()
+async function saveModal(){ if(!activeModal)return; const {type,id}=activeModal; const name=document.getElementById('modalName')?.value.trim(); const status=document.getElementById('modalStatus')?.value; const owner=document.getElementById('modalOwner')?.value.trim(); const priority=document.getElementById('modalPriority')?.value; const remarks=document.getElementById('modalRemarks')?.value.trim();
+  if(type==='readiness'){
+    const backend = window.storeManagerBackend;
+    if(!backend){ showToast('Store Manager backend is not available. Please refresh and try again.','error'); return; }
+    if(!String(name || '').trim()){ showToast('Requirement is required.','error'); document.getElementById('modalName')?.focus(); return; }
+    const readinessData = {
+      requirement: String(name || '').trim(),
+      category: id ? (readinessItems.find(item => String(item.id) === String(id))?.category || 'Other') : 'Other',
+      owner: id ? (readinessItems.find(item => String(item.id) === String(id))?.owner || 'Store Manager') : 'Store Manager',
+      mandatory: id ? Boolean(readinessItems.find(item => String(item.id) === String(id))?.mandatory) : false,
+      evidence: document.getElementById('modalEvidence').value.trim() || 'Pending evidence',
+      status,
+      remarks
     };
-    const required=[['issue','correctiveIssue'],['action','correctiveAction'],['responsible','correctiveResponsible'],['targetDate','correctiveTargetDate']];
-    const missing=required.find(([key])=>!fields[key]);
-    if(missing){showToast('Complete all required corrective action fields before saving.');document.getElementById(missing[1]).focus();return;}
-    Object.assign(correctiveAction,fields,{saved:true});
+    try{
+      if(id) await backend.updateRecord('readiness', id, readinessData);
+      else await backend.createRecord('readiness', readinessData);
+    }catch(error){
+      console.error('Failed to save readiness requirement:', error);
+      showToast(error.message || 'Could not save readiness requirement. Please try again.','error');
+      return;
+    }
+  }
+  if(type==='task'){
+    const backend = window.storeManagerBackend;
+    if(!backend){ showToast('Store Manager backend is not available. Please refresh and try again.','error'); return; }
+
+    const taskData = {
+      task: String(name || '').trim(),
+      category: String(document.getElementById('modalCategory')?.value || '').trim(),
+      owner: String(owner || '').trim(),
+      due: String(document.getElementById('modalDue')?.value || '').trim(),
+      status,
+      priority
+    };
+
+    const missing = [
+      ['task', 'modalName'],
+      ['category', 'modalCategory'],
+      ['owner', 'modalOwner'],
+      ['due', 'modalDue']
+    ].find(([key]) => !taskData[key]);
+
+    if(missing){
+      showToast(`Please complete the ${missing[0]} field.`,'error');
+      document.getElementById(missing[1])?.focus();
+      return;
+    }
+
+    try{
+      if(id) await backend.updateRecord('tasks', id, taskData);
+      else await backend.createRecord('tasks', taskData);
+    }catch(error){
+      console.error('Failed to save launch task:', error);
+      showToast(error.message || 'Could not save launch task. Please try again.','error');
+      return;
+    }
+  }
+  if(type==='issue'){
+    const backend = window.storeManagerBackend;
+    if(!backend){ showToast('Store Manager backend is not available. Please refresh and try again.','error'); return; }
+
+    const issueData = {
+      title: String(name || '').trim(),
+      category: String(document.getElementById('modalCategory')?.value || '').trim(),
+      owner: String(owner || '').trim(),
+      priority,
+      status,
+      details: String(remarks || '').trim(),
+      reported: id ? (issues.find(item => String(item.id) === String(id))?.reported || 'Previously reported') : 'Just now'
+    };
+    const missing = [
+      ['issue', 'modalName'],
+      ['category', 'modalCategory'],
+      ['responsible team', 'modalOwner']
+    ].find(([key, fieldId]) => !String(document.getElementById(fieldId)?.value || '').trim());
+
+    if(missing){
+      showToast(`Please complete the ${missing[0]} field.`,'error');
+      document.getElementById(missing[1])?.focus();
+      return;
+    }
+
+    try{
+      if(id) await backend.updateRecord('issues', id, issueData);
+      else await backend.createRecord('issues', issueData);
+    }catch(error){
+      console.error('Failed to save launch issue:', error);
+      showToast(error.message || 'Could not save launch issue. Please try again.','error');
+      return;
+    }
+  }
+  if(['daily-report','operational-log','corrective-action'].includes(type)){
+    const backend=window.storeManagerBackend;
+    if(!backend){showToast('Store Manager backend is not available. Please refresh and try again.','error');return;}
+    try{
+      if(type==='daily-report'){
+        const report={
+          reportId:document.getElementById('dailyReportId').value.trim(),
+          branch:document.getElementById('dailyBranch').value.trim(),
+          reportingDate:document.getElementById('dailyReportingDate').value,
+          submissionTime:document.getElementById('dailySubmissionTime').value,
+          salesStatus:document.getElementById('dailySalesStatus').value,
+          salesSummary:document.getElementById('dailySalesSummary').value.trim(),
+          attendancePresent:Number(document.getElementById('dailyAttendancePresent').value),
+          attendanceScheduled:Number(document.getElementById('dailyAttendanceScheduled').value),
+          checklistComplete:document.getElementById('dailyChecklistComplete').value,
+          managerNote:document.getElementById('dailyManagerNote').value.trim(),
+          saved:true
+        };
+        if(!report.reportId||!report.branch||!report.reportingDate||!report.submissionTime||!report.salesSummary||!report.managerNote){showToast('Complete all required Daily Operations Report fields.','error');return;}
+        if(report.attendancePresent<0||report.attendanceScheduled<0||report.attendancePresent>report.attendanceScheduled){showToast('Check the attendance figures. Present staff cannot exceed scheduled staff.','error');return;}
+        if(dailyOperationsReport.id) await backend.updateRecord('dailyReports',dailyOperationsReport.id,report);
+        else report.id=await backend.createRecord('dailyReports',report);
+      }
+      if(type==='operational-log'){
+        const updates=[];
+        document.querySelectorAll('.operational-log-entry').forEach(entry=>{
+          const record=operationalLog[Number(entry.dataset.logIndex)];
+          const fields={};
+          entry.querySelectorAll('[data-log-field]').forEach(field=>fields[field.dataset.logField]=field.value.trim());
+          if(!fields.time||!fields.activity||!fields.evidence) throw new Error('Complete the time, activity, and evidence reference for every log entry.');
+          updates.push({id:record.id,...fields});
+        });
+        for(const record of updates){
+          const {id:recordId,...fields}=record;
+          if(recordId) await backend.updateRecord('operationalLogs',recordId,fields);
+          else await backend.createRecord('operationalLogs',fields);
+        }
+      }
+      if(type==='corrective-action'){
+        const fields={
+          issue:document.getElementById('correctiveIssue').value.trim(),
+          action:document.getElementById('correctiveAction').value.trim(),
+          responsible:document.getElementById('correctiveResponsible').value.trim(),
+          targetDate:document.getElementById('correctiveTargetDate').value,
+          priority:document.getElementById('correctivePriority').value,
+          status:document.getElementById('correctiveStatus').value,
+          remarks:document.getElementById('correctiveRemarks').value.trim()
+        };
+        const required=[['issue','correctiveIssue'],['action','correctiveAction'],['responsible','correctiveResponsible'],['targetDate','correctiveTargetDate']];
+        const missing=required.find(([key])=>!fields[key]);
+        if(missing){showToast('Complete all required corrective action fields before saving.','error');document.getElementById(missing[1]).focus();return;}
+        const existing=latestCorrectiveActions[0];
+        if(existing?.id) await backend.updateRecord('correctiveActions',existing.id,fields);
+        else await backend.createRecord('correctiveActions',fields);
+      }
+    }catch(error){
+      console.error(`Failed to save ${type}:`,error);
+      showToast(error.message||'Could not save the post-launch record. Check Firestore permissions.','error');
+      return;
+    }
   }
   closeModal();
   renderSection();
@@ -328,11 +487,11 @@ function applySearch(value){ const query=value.trim().toLowerCase(); document.qu
 
 document.getElementById('menuBtn').addEventListener('click',()=>sidebar.classList.toggle('open'));
 document.querySelectorAll('.nav-item[data-section]').forEach(item=>item.addEventListener('click',()=>{document.querySelectorAll('.nav-item[data-section]').forEach(nav=>nav.classList.remove('active'));item.classList.add('active');sidebar.classList.remove('open');renderSection(item.dataset.section);}));
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const opener=event.target.closest('[data-open-section]'); if(opener){document.querySelector(`.nav-item[data-section="${opener.dataset.openSection}"]`)?.click();return;}
-  const editReadiness=event.target.closest('[data-edit-readiness]'); if(editReadiness){openModal('readiness',Number(editReadiness.dataset.editReadiness),'Update Readiness Requirement');return;}
-  const editTask=event.target.closest('[data-edit-task]'); if(editTask){openModal('task',Number(editTask.dataset.editTask),'Update Readiness Task');return;}
-  const editIssue=event.target.closest('[data-edit-issue]'); if(editIssue){openModal('issue',Number(editIssue.dataset.editIssue),'Update Launch Issue');return;}
+  const editReadiness=event.target.closest('[data-edit-readiness]'); if(editReadiness){openModal('readiness',editReadiness.dataset.editReadiness,'Update Readiness Requirement');return;}
+  const editTask=event.target.closest('[data-edit-task]'); if(editTask){openModal('task',editTask.dataset.editTask,'Update Readiness Task');return;}
+  const editIssue=event.target.closest('[data-edit-issue]'); if(editIssue){openModal('issue',editIssue.dataset.editIssue,'Update Launch Issue');return;}
   if(event.target.closest('[data-add-readiness]')){openModal('readiness',null,'Add Readiness Requirement');return;}
   if(event.target.closest('[data-add-task]')){openModal('task',null,'Add Readiness Task');return;}
   if(event.target.closest('[data-add-issue]')){openModal('issue',null,'Report Launch Issue');return;}
@@ -357,16 +516,29 @@ document.addEventListener('click',event=>{
     if(!dateField?.value){showToast('Select the proposed opening date before saving.');dateField?.focus();return;}
     clearanceRemarks=remarks;
     proposedOpeningDate=dateField.value;
-    if(canRequestClearance()){
-      clearanceStatus='Full Clearance Requested';
-      clearanceReviewUpdated='';
-      renderSection('clearance');
-      showToast('Full opening clearance request submitted for Pulilan.');
-    }else{
-      clearanceStatus='Conditional Clearance';
+    const nextStatus=canRequestClearance()?'Full Clearance Requested':'Conditional Clearance';
+    const submitButton=document.getElementById('requestClearance');
+    if(submitButton) submitButton.disabled=true;
+    try{
+      const backend=window.storeManagerBackend;
+      if(!backend) throw new Error('Store Manager backend is unavailable.');
+      await backend.updateRecord('clearances',clearanceRecordId,{
+        status:nextStatus,
+        proposedOpeningDate,
+        remarks:clearanceRemarks,
+        branchId:'BR-001',
+        branchName:'Pulilan, Bulacan',
+        submittedAt:new Date().toISOString(),
+        submittedBy:backend.getUser()?.email || ''
+      });
+      clearanceStatus=nextStatus;
       clearanceReviewUpdated='just now';
       renderSection('clearance');
-      showToast('Conditional Clearance review saved with Store Manager remarks.');
+      showToast(nextStatus==='Full Clearance Requested'?'Full opening clearance request submitted for Pulilan.':'Conditional Clearance review saved with Store Manager remarks.');
+    }catch(error){
+      console.error('Could not save opening clearance:',error);
+      if(submitButton) submitButton.disabled=false;
+      showToast('Could not save the clearance review. Check Firestore permissions and try again.','error');
     }
     return;
   }
@@ -385,6 +557,55 @@ document.addEventListener('input',event=>{
   }
 });
 document.getElementById('logoutBtn').addEventListener('click',()=>{localStorage.removeItem('b2bUserRole');localStorage.removeItem('b2bUserName');window.location.href='index.html';});
-const initialSection = isPostOpeningAccount ? 'postlaunch' : 'overview';
+const initialSection = 'overview';
 document.querySelectorAll('.nav-item[data-section]').forEach(nav=>nav.classList.toggle('active', nav.dataset.section===initialSection));
 renderSection(initialSection);
+
+// Subscribe after the module backend has initialized. The listener is retained
+// across section changes so readiness figures stay current throughout the page.
+document.addEventListener('DOMContentLoaded', async () => {
+  try{
+    const backend = window.storeManagerBackend;
+    if(!backend) throw new Error('Store Manager backend is unavailable.');
+    await backend.start();
+    backend.onData(data => {
+      latestStoreReadiness = data.readiness || [];
+      latestStoreTasks = data.tasks || [];
+      latestStoreIssues = data.issues || [];
+      const savedReport=(data.dailyReports || []).find(record=>record.reportId==='DOR-2026-0720-001') || (data.dailyReports || [])[0];
+      if(savedReport) Object.assign(dailyOperationsReport,savedReport,{saved:true});
+      if((data.operationalLogs || []).length){
+        operationalLog.splice(0,operationalLog.length,...[...(data.operationalLogs || [])].sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))));
+        operationalLogSaved=true;
+      }
+      latestCorrectiveActions=data.correctiveActions || [];
+      if(latestCorrectiveActions.length) Object.assign(correctiveAction,latestCorrectiveActions[0],{saved:true});
+      postLaunchDataLoaded=true;
+      const savedClearance=(data.clearances || []).find(record=>record.id==='BR-001' || record.branchId==='BR-001');
+      if(savedClearance){
+        clearanceRecordId=savedClearance.id || 'BR-001';
+        clearanceStatus=savedClearance.status || clearanceStatus;
+        clearanceRemarks=savedClearance.remarks || clearanceRemarks;
+        proposedOpeningDate=savedClearance.proposedOpeningDate || proposedOpeningDate;
+        clearanceReviewUpdated=savedClearance.updatedAt?'saved':'saved';
+        branchStage=clearanceStatus==='Approved'?'post-launch':'pre-launch';
+      }
+      clearanceDataLoaded=true;
+      readinessItems.splice(0, readinessItems.length, ...latestStoreReadiness);
+      tasks.splice(0, tasks.length, ...latestStoreTasks);
+      issues.splice(0, issues.length, ...latestStoreIssues);
+      readinessDataLoaded = true;
+      tasksDataLoaded = true;
+      issuesDataLoaded = true;
+
+      if(['readiness','tasks','issues','overview','clearance','postlaunch'].includes(activeSection)) {
+        renderSection(activeSection);
+      } else {
+        updateBadges();
+      }
+    });
+  }catch(error){
+    console.error('Could not load Store Manager readiness records:', error);
+    showToast('Could not load saved readiness records. Check your connection and permissions.','error');
+  }
+});

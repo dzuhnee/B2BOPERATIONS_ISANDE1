@@ -1,8 +1,6 @@
-
 rules_version = '2';
 
 // Bee-to-Bee Operations — Firestore security rules.
-//
 // Role-restricted sections cover Area Manager, Supply Chain
 // Officer, Legal Head, Engineering Head, Store Trainer, and Store Manager.
 
@@ -40,10 +38,7 @@ service cloud.firestore {
     }
 
     function isStoreManager() {
-      return email() in [
-        'ruth.reyes@5joys.com',
-        'ruth.torres@5joys.com'
-      ];
+      return email() == 'ruth.torres@5joys.com';
     }
 
     function isStoreTrainer() {
@@ -64,14 +59,17 @@ service cloud.firestore {
           && request.resource.data[field].size() <= max
         );
     }
+
     // Defense in depth for FE-002: the UI now sources `location` from a verified
     // geocode result, not free text, but a direct API/console write could still
     // bypass that. Require a plausible address string and real coordinates.
     function validSiteApplication() {
       return request.resource.data.location is string
-        && request.resource.data.location.size() >= 3 && request.resource.data.location.size() <= 200
+        && request.resource.data.location.size() >= 3
+        && request.resource.data.location.size() <= 200
         && !request.resource.data.location.matches('^(.)\\1{2,}$')
-        && request.resource.data.latitude is number && request.resource.data.longitude is number;
+        && request.resource.data.latitude is number
+        && request.resource.data.longitude is number;
     }
 
     // ---------- Area Manager ----------
@@ -179,6 +177,48 @@ service cloud.firestore {
       allow update, delete: if false; // append-only audit trail
     }
 
+    // ---------- Store Manager ----------
+    match /storeReadiness/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /storeTasks/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /storeIssues/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /openingClearances/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /dailyOperationsReports/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /operationalLogs/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /correctiveActions/{id} {
+      allow read: if isStoreManager();
+      allow write: if isStoreManager() && stamped();
+    }
+
+    match /storeManagerActivities/{id} {
+      allow read: if isStoreManager();
+      allow create: if isStoreManager() && stamped();
+      allow update, delete: if false;
+    }
+
     // ---------- Shared ----------
     match /supplyActivity/{id} {
       allow read: if isSupplyChain();
@@ -187,18 +227,28 @@ service cloud.firestore {
     }
 
     // ---------- Site proposal documents (uploaded by Business Development) ----------
-    function isBusinessDevelopment() { return email() in ['sophia.ramirez@5joys.com']; }
-    function isDepartmentHead() {
-      return email() in ['carlos.reyes@5joys.com', 'carlo.lim@5joys.com',
-                         'engr.nina.cruz@5joys.com', 'atty.maya.santos@5joys.com'];
+    function isBusinessDevelopment() {
+      return email() in ['sophia.ramirez@5joys.com'];
     }
+
+    function isDepartmentHead() {
+      return email() in [
+        'carlos.reyes@5joys.com',
+        'carlo.lim@5joys.com',
+        'engr.nina.cruz@5joys.com',
+        'atty.maya.santos@5joys.com'
+      ];
+    }
+
     match /siteDocuments/{documentId} {
       allow read: if isBusinessDevelopment() || isDepartmentHead() || isExecutive();
       allow create: if isBusinessDevelopment()
         && request.resource.data.uploadedBy == email()
-        && request.resource.data.size is int && request.resource.data.size <= 10 * 1024 * 1024
+        && request.resource.data.size is int
+        && request.resource.data.size <= 10 * 1024 * 1024
         && request.resource.data.type in ['application/pdf', 'image/jpeg', 'image/png'];
       allow update, delete: if false;
+
       match /chunks/{chunk} {
         allow read: if isBusinessDevelopment() || isDepartmentHead() || isExecutive();
         allow create: if isBusinessDevelopment();
