@@ -6,13 +6,12 @@
    the delivery records, so updating a delivery updates every section. */
 import {
   ValidationError, applySettingsForm, createWithSequence, describeError, formatWhen,
-  highestNumber, isoDate, loadSettings, optionalText, oneOf, readSettingsForm, requireRole,
+  highestNumber, isoDate, loadSettings, logActivity, optionalText, oneOf, readSettingsForm, requireRole,
   requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
 
 const sidebar = document.getElementById('sidebar');
 const page = document.querySelector('.page-content');
-const overview = page.innerHTML;
 const modal = document.getElementById('deliveryModal');
 const modalTitle = document.getElementById('modalTitle');
 const saveButton = document.getElementById('saveDelivery');
@@ -25,6 +24,15 @@ const deliveryRecords = [
   {id:'DEL-2026-0735',item:'Packaging & Consumables',branch:'Pulilan, Bulacan',supplier:'PackRight PH',expected:86,received:0,schedule:'July 23',date:'2026-07-23',status:'Scheduled',note:'Arrival window is 3:00–5:00 PM.'}
 ];
 const deliverySeed = structuredClone(deliveryRecords);
+
+// supplyActivity: append-only feed shown on the Overview (newest first).
+const activityRecords = [
+  {id:'SACT-SEED-01',title:'Equipment delivery received',description:'Pulilan received and verified its kitchen equipment package.',when:'18 minutes ago',tone:'green',icon:'package-check'},
+  {id:'SACT-SEED-02',title:'Short shipment recorded',description:'Only 2 of 4 Pulilan POS terminals arrived.',when:'47 minutes ago',tone:'red',icon:'package-x'},
+  {id:'SACT-SEED-03',title:'Corrective delivery scheduled',description:'TechPro will deliver the remaining Pulilan terminals on July 24.',when:'1 hour ago',tone:'yellow',icon:'calendar-clock'},
+  {id:'SACT-SEED-04',title:'Stock availability updated',description:'Pulilan opening inventory is now 94% complete.',when:'2 hours ago',tone:'gray',icon:'boxes'}
+];
+const activitySeed = structuredClone(activityRecords);
 
 const DELIVERY_STATUSES = ['Scheduled','In Transit','Received','Incomplete','Delayed','Damaged'];
 const EXCEPTION_STATUSES = ['Incomplete','Delayed','Damaged'];
@@ -93,6 +101,57 @@ function lastUpdated(){
   return {time:latest.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}), day:latest.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
 }
 
+const greeting = () => { const hour = new Date().getHours(); return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'; };
+const firstName = () => (session?.name || 'Joel Navarro').split(/\s+/)[0];
+const todayLabel = () => new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric'}).format(new Date());
+const branchesPreparing = () => [...new Set(deliveryRecords.map(record => record.branch))];
+
+/** A branch is supply-ready when none of its deliveries is outstanding or an exception. */
+function branchReady(branch){
+  return deliveryRecords.filter(record => record.branch === branch).every(record => record.status === 'Received' && record.received >= record.expected);
+}
+
+function overviewTemplate(){
+  const state = launchState();
+  const branches = branchesPreparing();
+  const ready = branches.filter(branchReady).length;
+  const incoming = deliveryRecords.filter(record => ['Scheduled','In Transit'].includes(record.status));
+  const exceptions = deliveryRecords.filter(record => EXCEPTION_STATUSES.includes(record.status));
+  const actionRows = deliveryRecords.filter(record => record.status !== 'Received' || record.received < record.expected);
+  const banner = exceptions.length
+    ? `<div class="alert-banner"><div class="alert-icon"><i data-lucide="triangle-alert"></i></div><div><strong>${exceptions.length} ${exceptions.length === 1 ? 'delivery may affect' : 'deliveries may affect'} launch schedules</strong><span>${exceptions.map(record => `${escapeHtml(record.item)} (${escapeHtml(record.status.toLowerCase())})`).join(', ')} ${exceptions.length === 1 ? 'requires' : 'require'} corrective action.</span></div><button data-open-section="issues">Review issues <i data-lucide="arrow-right"></i></button></div>`
+    : '';
+  const readinessRows = [
+    {label:'Pulilan, Bulacan', detail:'Opening August 1', percent:state.overall, status:state.posComplete ? ['Ready','strong'] : ['Conditional','good']},
+    ...state.rows.map(row => ({label:`Pulilan — ${row.label}`, detail:`${row.available} of ${row.required} received`, percent:row.percent, status:readinessStatus(row)}))
+  ];
+  return `<div class="welcome-row"><div><p class="eyebrow">STORE LAUNCH SUPPLY OPERATIONS</p><h1>${greeting()}, ${escapeHtml(firstName())}!</h1><p>Monitor equipment and inventory deliveries required for upcoming branch openings.</p></div><div class="date-control"><i data-lucide="calendar-days"></i><span>${todayLabel()}</span></div></div>
+  ${banner}
+  <div class="stats-grid">
+    <article class="stat-card"><div class="stat-icon red"><i data-lucide="store"></i></div><div><span>Branches Preparing</span><strong>${branches.length}</strong><small>${escapeHtml(branches.join(', ') || 'No launches scheduled')}</small></div></article>
+    <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="truck"></i></div><div><span>Incoming Deliveries</span><strong>${incoming.length}</strong><small>Scheduled or in transit</small></div></article>
+    <article class="stat-card"><div class="stat-icon orange"><i data-lucide="clock-alert"></i></div><div><span>Delayed / Incomplete</span><strong>${exceptions.length}</strong><small><b>${exceptions.length ? 'Needs supplier follow-up' : 'No exceptions'}</b></small></div></article>
+    <article class="stat-card"><div class="stat-icon green"><i data-lucide="badge-check"></i></div><div><span>Supply Ready</span><strong>${ready}<span>/${branches.length}</span></strong><small>${branches.length - ready} ${branches.length - ready === 1 ? 'branch' : 'branches'} still pending</small></div></article>
+  </div>
+  <div class="dashboard-grid">
+    <section class="panel"><div class="panel-heading"><div><h2>Launch Supply Readiness</h2><p>Completion status by upcoming branch</p></div><button class="text-btn" data-open-section="readiness">View all <i data-lucide="arrow-up-right"></i></button></div><div class="branch-list">
+      ${readinessRows.map((row, index) => `<article class="branch-row" data-search="${escapeHtml(`${row.label} ${row.percent} ${row.status[0]}`)}"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(row.label)}</strong><span>${escapeHtml(row.detail)}</span></div><div class="score"><strong>${row.percent}%</strong><div><span style="width:${row.percent}%"></span></div></div><span class="status ${row.status[1]}">${escapeHtml(row.status[0])}</span></article>`).join('')}
+    </div></section>
+    <section class="panel"><div class="panel-heading"><div><h2>Recent Supply Activity</h2><p>Latest delivery and inventory updates</p></div></div><div class="timeline">
+      ${activityRecords.slice(0, 4).map(item => `<div class="timeline-item"><span class="dot ${escapeHtml(item.tone)}"><i data-lucide="${escapeHtml(item.icon || 'truck')}"></i></span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description)}</p><small>${escapeHtml(item.createdAt ? formatWhen(item.createdAt) : item.when)}</small></div></div>`).join('') || '<p>No supply activity yet.</p>'}
+    </div></section>
+  </div>
+  <section class="panel"><div class="panel-heading"><div><h2>Deliveries Requiring Action</h2><p>Shipments that may affect branch opening dates</p></div><button class="text-btn" data-open-section="deliveries">Open delivery tracker <i data-lucide="arrow-right"></i></button></div><div class="table-wrap"><table><thead><tr><th>Delivery</th><th>Branch</th><th>Supplier</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody>
+    ${actionRows.map(record => `<tr data-search="${escapeHtml(`${record.item} ${record.branch} ${record.supplier} ${record.status}`)}"><td><strong>${escapeHtml(record.item)} × ${record.expected}</strong><span>${escapeHtml(record.id)} • ${record.received} of ${record.expected} received</span></td><td>${escapeHtml(record.branch)}</td><td>${escapeHtml(record.supplier)}</td><td>${escapeHtml(record.schedule)}</td><td><span class="table-status ${statusClass(record.status)}">${escapeHtml(record.status)}</span></td><td><button class="review-btn edit-delivery" data-id="${escapeHtml(record.id)}">Update</button></td></tr>`).join('') || '<tr><td colspan="6">Every delivery is received and verified.</td></tr>'}
+  </tbody></table></div></section>`;
+}
+
+/** Appends to the activity feed; a failure here never fails the main save. */
+function recordActivity(title, description, tone = 'green', iconName = 'truck'){
+  return logActivity('supplyActivity', session, {title, description, tone, icon:iconName})
+    .catch(error => console.error('Could not log supply activity:', error));
+}
+
 function deliveriesTemplate(){
   const scheduled = deliveryRecords.filter(record => record.status === 'Scheduled').length;
   const inTransit = deliveryRecords.filter(record => record.status === 'In Transit').length;
@@ -127,7 +186,7 @@ function receivingTemplate(){
 function inventoryTemplate(){
   const state = launchState();
   const updated = lastUpdated();
-  return `<div class="welcome-row"><div><p class="eyebrow">STOCK CONTROL</p><h1>Inventory</h1><p>Show required, available, and pending quantities for the Pulilan launch.</p></div><button class="primary-btn compact inventory-update">+ Update Stock</button></div><div class="stats-grid"><article class="stat-card"><div class="stat-icon green"><i data-lucide="boxes"></i></div><div><span>Available</span><strong>1,284</strong><small>Pulilan launch inventory</small></div></article><article class="stat-card"><div class="stat-icon yellow"><i data-lucide="package-open"></i></div><div><span>Pending</span><strong>${state.pendingUnits}</strong><small>${state.rows.filter(row => row.pending).map(row => `${row.pending} ${row.inventoryLabel.toLowerCase()}`).join(' and ') || 'Nothing pending'}</small></div></article><article class="stat-card"><div class="stat-icon orange"><i data-lucide="package-minus"></i></div><div><span>Shortages</span><strong>${state.pos.pending}</strong><small>Visible until verified</small></div></article><article class="stat-card"><div class="stat-icon red"><i data-lucide="refresh-cw"></i></div><div><span>Last Updated</span><strong>${escapeHtml(updated.time)}</strong><small>${escapeHtml(updated.day)}</small></div></article></div><section class="panel"><div class="panel-heading"><div><h2>Pulilan Inventory Availability</h2><p>Current stock compared with required opening quantities</p></div></div><div class="table-wrap"><table><thead><tr><th>Item</th><th>Required</th><th>Available</th><th>Pending</th><th>Variance</th><th>Status</th></tr></thead><tbody>
+  return `<div class="welcome-row"><div><p class="eyebrow">STOCK CONTROL</p><h1>Inventory</h1><p>Show required, available, and pending quantities for the Pulilan launch.</p></div><button class="primary-btn compact inventory-update">+ Update Stock</button></div><div class="stats-grid"><article class="stat-card"><div class="stat-icon green"><i data-lucide="boxes"></i></div><div><span>Available</span><strong>${deliveryRecords.reduce((sum, record) => sum + Number(record.received || 0), 0).toLocaleString('en-US')}</strong><small>Units received across all deliveries</small></div></article><article class="stat-card"><div class="stat-icon yellow"><i data-lucide="package-open"></i></div><div><span>Pending</span><strong>${state.pendingUnits}</strong><small>${state.rows.filter(row => row.pending).map(row => `${row.pending} ${row.inventoryLabel.toLowerCase()}`).join(' and ') || 'Nothing pending'}</small></div></article><article class="stat-card"><div class="stat-icon orange"><i data-lucide="package-minus"></i></div><div><span>Shortages</span><strong>${state.pos.pending}</strong><small>Visible until verified</small></div></article><article class="stat-card"><div class="stat-icon red"><i data-lucide="refresh-cw"></i></div><div><span>Last Updated</span><strong>${escapeHtml(updated.time)}</strong><small>${escapeHtml(updated.day)}</small></div></article></div><section class="panel"><div class="panel-heading"><div><h2>Pulilan Inventory Availability</h2><p>Current stock compared with required opening quantities</p></div></div><div class="table-wrap"><table><thead><tr><th>Item</th><th>Required</th><th>Available</th><th>Pending</th><th>Variance</th><th>Status</th></tr></thead><tbody>
     ${[...state.rows].sort((left, right) => Number(Boolean(right.blocker)) - Number(Boolean(left.blocker))).map(row => { const [label, tone] = readinessStatus(row); const inventoryLabel = label === 'Launch Blocker' ? 'Shortage' : label; return `<tr data-search="${escapeHtml(`${row.inventoryLabel} Pulilan ${inventoryLabel}`)}"><td><strong>${escapeHtml(row.inventoryLabel)}</strong><span>${escapeHtml(row.inventoryDetail)}</span></td><td>${row.required}</td><td>${row.available}</td><td>${row.pending}</td><td>${row.available - row.required}</td><td><span class="status ${tone}">${inventoryLabel}</span></td></tr>`; }).join('')}
   </tbody></table></div></section>`;
 }
@@ -187,12 +246,12 @@ const sections = {
   inventory: inventoryTemplate,
   issues: issuesTemplate,
   launch: launchTemplate,
-  settings: () => `<div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Supply Chain Officer profile and alert preferences.</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in delivery and readiness records</p></div></div><div class="settings-form"><label>Full Name</label><input value="Joel Navarro"><label>Role</label><input value="Supply Chain Officer" disabled><label>Assigned Launch</label><input value="Pulilan, Bulacan" disabled><label>Email Address</label><input value="joel.navarro@5joys.com"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel"><div class="panel-heading"><div><h2>Notifications</h2><p>Select operational alerts</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Delivery delay alerts</label><label><input type="checkbox" checked> Damaged or incomplete shipment alerts</label><label><input type="checkbox" checked> Launch readiness deadline reminders</label><label><input type="checkbox"> Daily inventory summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
+  settings: () => `<div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Supply Chain Officer profile and alert preferences.</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in delivery and readiness records</p></div></div><div class="settings-form"><label>Full Name</label><input value="${escapeHtml(session?.name || 'Joel Navarro')}"><label>Role</label><input value="Supply Chain Officer" disabled><label>Assigned Launch</label><input value="Pulilan, Bulacan" disabled><label>Email Address</label><input value="${escapeHtml(session?.email || 'joel.navarro@5joys.com')}"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel"><div class="panel-heading"><div><h2>Notifications</h2><p>Select operational alerts</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Delivery delay alerts</label><label><input type="checkbox" checked> Damaged or incomplete shipment alerts</label><label><input type="checkbox" checked> Launch readiness deadline reminders</label><label><input type="checkbox"> Daily inventory summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
 };
 
 function render(section = activeSection, {scroll = true} = {}){
   activeSection = section;
-  page.innerHTML = section === 'overview' ? overview : sections[section]();
+  page.innerHTML = section === 'overview' ? overviewTemplate() : sections[section]();
   page.dataset.currentSection = section;
   if (section === 'settings') applySettingsForm(page, savedSettings);
   icons();
@@ -210,7 +269,7 @@ function updateBadges(){
 /** Redraws live data without discarding unsaved typing (Settings and the launch message). */
 function refreshView(){
   updateBadges();
-  if (!['overview','settings','launch'].includes(activeSection)) render(activeSection, {scroll:false});
+  if (!['settings','launch'].includes(activeSection)) render(activeSection, {scroll:false});
 }
 
 function openDelivery(id = null, title = 'Schedule Pulilan Delivery', defaults = {}){
@@ -284,7 +343,14 @@ async function saveDelivery(){
       ? (await saveRecord('supplyDeliveries', existing.id, data, session), existing.id)
       : await createWithSequence('supplyDeliveries', {counter:'supplyDeliveries', start:highestNumber(deliveryRecords, /^DEL-2026-(\d+)$/) + 1, format:n => `DEL-2026-${String(n).padStart(4,'0')}`}, data, session);
     close();
-    if (!['deliveries','receiving','issues','inventory','readiness'].includes(activeSection)) render('deliveries');
+    if (!['overview','deliveries','receiving','issues','inventory','readiness'].includes(activeSection)) render('deliveries');
+    const exception = EXCEPTION_STATUSES.includes(data.status);
+    recordActivity(
+      existing ? `${data.item} ${exception ? 'exception updated' : 'delivery updated'}` : `${data.item} delivery scheduled`,
+      `${savedId}: ${data.received} of ${data.expected} received from ${data.supplier} — ${data.status}.`,
+      data.status === 'Received' ? 'green' : exception ? 'red' : 'yellow',
+      data.status === 'Received' ? 'package-check' : exception ? 'package-x' : 'calendar-clock'
+    );
     show(`${savedId} saved — ${data.received} of ${data.expected} received.`);
   } catch (error){
     console.error('Could not save delivery:', error);
@@ -325,6 +391,7 @@ async function confirmLaunch(button){
       subject, message,
       confirmedByName:session.name
     }, session);
+    recordActivity('Full supply readiness confirmed', `Pulilan, Bulacan is ${state.overall}% supply-ready; the Store Manager notification was recorded.`, 'green', 'badge-check');
     show('Full supply readiness confirmed and Store Manager notification recorded.');
   } catch (error){
     console.error('Could not confirm launch readiness:', error);
@@ -391,10 +458,17 @@ document.addEventListener('keydown',event => { if (event.key === 'Escape' && mod
 document.getElementById('globalSearch').addEventListener('input',event => applySearch(event.target.value));
 // Fallback only: once requireRole() resolves, role-backend.js handles logout and also ends the Firebase session.
 document.getElementById('logoutBtn').addEventListener('click',() => { localStorage.clear(); location.href = 'index.html'; });
-icons();
+render('overview', {scroll:false});
+updateBadges();
 
 async function connectBackend(){
   session = await requireRole('Supply Chain Officer');
+  if (!['settings','launch'].includes(activeSection)) render(activeSection, {scroll:false}); // greeting uses the signed-in name
+
+  watchCollection('supplyActivity', activitySeed, records => {
+    activityRecords.splice(0, activityRecords.length, ...records);
+    if (activeSection === 'overview') render('overview', {scroll:false});
+  }, error => console.error('Firestore supplyActivity listener failed:', error));
   loadSettings(session).then(settings => { savedSettings = settings; if (activeSection === 'settings') render('settings', {scroll:false}); })
     .catch(error => console.error('Could not load settings:', error));
 
