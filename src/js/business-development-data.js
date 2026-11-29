@@ -21,9 +21,9 @@ window.businessDevelopmentData = {
 
     user: {
 
-        name: "Juan Dela Cruz",
+        name: "Sophia Ramirez",
 
-        initials: "JD",
+        initials: "SR",
 
         role: "Business Development Officer",
 

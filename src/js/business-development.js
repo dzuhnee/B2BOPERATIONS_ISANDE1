@@ -93,8 +93,17 @@ bindSiteCardInteractions();
 
 function loadUserProfile(){
 
-    const user =
-    businessDevelopmentData.user;
+    // Prefer the signed-in account (set by login.js) over the bundled demo profile.
+    let signedIn = null;
+    try{ signedIn = JSON.parse(localStorage.getItem("loggedInUser") || "null"); }catch{}
+
+    const user = {
+        ...businessDevelopmentData.user,
+        ...(signedIn?.name ? {
+            name:signedIn.name,
+            initials:signedIn.name.split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join("").toUpperCase()
+        } : {})
+    };
 
 
     const name =
