@@ -1298,69 +1298,31 @@ async function searchAnalysisLocation(query){
     
     }
 
-function calculateViability(lat,lng){
+async function calculateViability(lat,lng){
 
+    const scoreElement = document.getElementById("analysisScore");
+    const summary = document.getElementById("analysisSummary");
+    if(scoreElement) scoreElement.textContent = "--";
+    if(summary) summary.textContent = "Analyzing live location data…";
 
-    /*
-        CURRENT VERSION:
-        Simulated intelligence scoring
-    
-        Replace these values with:
-        - Google Places API
-        - OpenStreetMap Overpass API
-        - Traffic API
-        - Demographic API
-    
-    */
-    
-    
-    const factors = {
-    
-    
-        footTraffic: randomBetween(75,95),
-    
-        schools: randomBetween(70,95),
-    
-        commercialActivity: randomBetween(75,95),
-    
-        accessibility: randomBetween(75,95),
-    
-        competition: randomBetween(65,90)
-    
-    
-    };
-    
-    
-    
-    
-    
-    const finalScore = Math.round(
-    
-    
-        factors.footTraffic * 0.30 +
-    
-        factors.schools * 0.15 +
-    
-        factors.commercialActivity * 0.20 +
-    
-        factors.accessibility * 0.20 +
-    
-        factors.competition * 0.15
-    
-    
-    );
-    
-    
-    
-    
-    
-    updateAnalysisUI(
-        finalScore,
-        factors
-    );
-    
-    
-    
+    try{
+        const data = await fetchViability({ lat, lng });
+
+        updateAnalysisUI(
+            data.score,
+            {
+                footTraffic: data.footTraffic,
+                schools: data.schools,
+                accessibility: data.accessibility,
+                competition: data.competition
+            }
+        );
+    }catch(error){
+        console.error("Viability analysis failed:", error);
+        if(summary) summary.textContent = "Could not load live location data. Try again.";
+        B2B.toast?.("Could not load live location data.");
+    }
+
     }
     
     
@@ -1496,22 +1458,21 @@ function calculateViability(lat,lng){
     
     
     /* ==========================================================
-       RANDOM DEMO DATA
-       Replace with API RESULTS
+       VIABILITY BACKEND
     ========================================================== */
-    
-    
-    function randomBetween(min,max){
-    
-    
-    return Math.floor(
-    
-    Math.random() *
-    (max-min+1)
-    
-    )+min;
-    
-    
+
+
+    async function fetchViability(params){
+        const query = new URLSearchParams(
+            Object.entries(params).filter(([,value])=>value!==undefined && value!==null && value!=="" && Number.isFinite(value))
+        ).toString();
+
+        const response = await fetch(`/api/viability?${query}`);
+        if(!response.ok){
+            const body = await response.json().catch(()=>({}));
+            throw new Error(body.error || "Viability request failed.");
+        }
+        return response.json();
     }
     
     
@@ -2159,22 +2120,30 @@ function validateProposalFields(){
     return true;
 }
 
-function runProposalViabilityAssessment(){
+async function runProposalViabilityAssessment(){
     B2B.closeModal("analysisModal");
 
     const rent=Number(document.getElementById("monthlyRent")?.value||0);
     const floor=Number(document.getElementById("floorArea")?.value||1);
     const frontage=Number(document.getElementById("frontage")?.value||0);
     const parking=Number(document.getElementById("parkingSlots")?.value||0);
+    const lat=Number(document.getElementById("latitude")?.value);
+    const lng=Number(document.getElementById("longitude")?.value);
 
-    const isPulilan=normalizeProposalLocation(document.getElementById("locationSearch")?.value).includes("pulilan junction");
-    const footTraffic=isPulilan?90:randomBetween(72,94);
-    const accessibility=isPulilan?91:randomBetween(74,96);
-    const competitors=isPulilan?80:randomBetween(63,88);
-    const lease=isPulilan?84:Math.max(45,Math.min(96,Math.round(94-(rent/floor)*.055)));
-    const property=isPulilan?91:Math.max(55,Math.min(98,Math.round(62+Math.min(floor/12,18)+Math.min(frontage,12)+Math.min(parking,8))));
-    const score=isPulilan?88:Math.round(footTraffic*.25+accessibility*.25+competitors*.15+lease*.18+property*.17);
+    const stateEl=document.getElementById("analysisState");
+    if(stateEl) stateEl.textContent="Analyzing live location data…";
 
+    let data;
+    try{
+        data=await fetchViability({lat,lng,monthlyRent:rent,floorArea:floor,frontage,parkingSlots:parking});
+    }catch(error){
+        console.error("Site viability assessment failed:",error);
+        if(stateEl) stateEl.textContent="Assessment failed";
+        B2B.toast("Could not load live location data for this site. Try again.");
+        return;
+    }
+
+    const {score,footTraffic,accessibility,competition:competitors,lease,property,counts}=data;
     currentProposalAssessment={score,footTraffic,accessibility,competitors,lease,property};
     const status=score>=85?"Highly Viable":score>=70?"Moderate Potential":"Needs Further Review";
 
@@ -2185,7 +2154,7 @@ function runProposalViabilityAssessment(){
         footTrafficScore:`${footTraffic}/100`,accessibilityScore:`${accessibility}/100`,
         footTrafficBreakdown:`${footTraffic}/100`,accessibilityBreakdown:`${accessibility}/100`,
         competitorBreakdown:`${competitors}/100`,leaseBreakdown:`${lease}/100`,propertyBreakdown:`${property}/100`,
-        competitorCount:randomBetween(2,8),mallCount:randomBetween(1,5),schoolCount:randomBetween(3,12),transportCount:randomBetween(4,15),analysisState:"Assessment complete"
+        competitorCount:counts.competitorCount,mallCount:counts.mallCount,schoolCount:counts.schoolCount,transportCount:counts.transportCount,analysisState:"Assessment complete"
     };
     Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
 

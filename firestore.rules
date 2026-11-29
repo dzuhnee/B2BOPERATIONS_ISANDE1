@@ -50,6 +50,10 @@ service cloud.firestore {
       return email() in ['michael.dela.cruz@5joys.com'];
     }
 
+    function isHrSpecialist() {
+      return email() in ['angela.santos@5joys.com'];
+    }
+
     // ---------- Shared validation ----------
     function stamped() {
       return request.resource.data.updatedBy == email()
@@ -177,6 +181,25 @@ service cloud.firestore {
       allow read: if isStoreTrainer() || isExecutive();
       allow create: if isStoreTrainer() && stamped();
       allow update, delete: if false; // append-only audit trail
+    }
+
+    // ---------- HR Specialist ----------
+    match /hrApplicants/{id} {
+      allow read: if isHrSpecialist();
+      allow create, update: if isHrSpecialist() && stamped()
+        && request.resource.data.status in ['New Applicant', 'For Screening', 'Shortlisted', 'Interview Scheduled', 'Interview Completed', 'For Further Review', 'Hired', 'Rejected', 'Assigned to Training']
+        && request.resource.data.certification in ['Not Started', 'In Training', 'Certified', 'Retraining Required']
+        && (!request.resource.data.get('deployed', false) || request.resource.data.certification == 'Certified');
+      allow delete: if false;
+    }
+
+    match /hrBatches/{id} {
+      allow read: if isHrSpecialist();
+      allow create, update: if isHrSpecialist() && stamped()
+        && request.resource.data.capacity is int && request.resource.data.capacity > 0
+        && request.resource.data.assigned is int && request.resource.data.assigned >= 0
+        && request.resource.data.assigned <= request.resource.data.capacity;
+      allow delete: if false;
     }
 
     // ---------- Shared ----------

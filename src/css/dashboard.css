@@ -98,8 +98,8 @@
     font-size:11px
 }
 .nav-item em.danger {
-    background:var(--yellow);
-    color:#603d00
+    background:#fff;
+    color:var(--red)
 }
 .sidebar-footer {
     margin-top:auto;
@@ -2541,8 +2541,18 @@ td:first-child span {
     color:#fff
 }
 .reject-btn {
-    background:var(--red);
-    color:#fff
+    background:transparent;
+    color:var(--red);
+    border:1.5px solid var(--red)
+}
+.reject-btn:hover {
+    background:var(--soft-red)
+}
+.decision-actions.terminal {
+    margin-top:11px;
+    padding-top:11px;
+    border-top:1px solid var(--border);
+    justify-content:flex-end
 }
 button:disabled {
     opacity:.45;

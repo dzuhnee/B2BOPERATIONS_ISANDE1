@@ -21,6 +21,7 @@ async function init(){
 }
 window.hrBackend={
   get ready(){return ready},
+  get session(){return session?{name:session.name,email:session.email}:null},
   async commit(before){
     if(!ready)throw new Error('Still connecting to Firebase. Try again in a moment.');
     for(const applicant of data.applicants){
