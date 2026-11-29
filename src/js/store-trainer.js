@@ -68,7 +68,7 @@ const sectionTemplates = {
 
  assessments: `
   <div class="welcome-row"><div><p class="eyebrow">COMPETENCY EVALUATION</p><h1>Assessments</h1><p>Evaluate trainee performance using standardized criteria.</p></div><button class="primary-btn compact new-assessment-btn">+ New Assessment</button></div>
-  <div class="alert-banner"><div class="alert-icon"><i data-lucide="clipboard-alert"></i></div><div><strong id="assessmentAlertCount">3 assessments remain incomplete</strong><span>Complete the evaluations before final certification.</span></div></div>
+  <div class="alert-banner"><div class="alert-icon"><i data-lucide="clipboard-x"></i></div><div><strong id="assessmentAlertCount">3 assessments remain incomplete</strong><span>Complete the evaluations before final certification.</span></div></div>
 
   <section class="panel">
     <div class="panel-heading">
@@ -181,14 +181,14 @@ const sectionTemplates = {
       <article class="branch-row"><div class="branch-rank">3</div><div class="branch-name"><strong>Pulilan New Hire Batch B</strong><span>Service simulations ongoing</span></div><div class="score"><strong>60%</strong><div><span style="width:60%"></span></div></div><span class="status good">In Progress</span></article>
       <article class="branch-row"><div class="branch-rank">4</div><div class="branch-name"><strong>Pulilan New Hire Batch C</strong><span>Attendance and coaching concerns</span></div><div class="score"><strong>45%</strong><div><span style="width:45%"></span></div></div><span class="status attention">Needs Attention</span></article>
     </div></section><section class="panel"><div class="panel-heading"><div><h2>Trainer Focus</h2><p>Recommended training priorities</p></div></div><div class="timeline">
-      <div class="timeline-item"><span class="dot red"><i data-lucide="clipboard-alert"></i></span><div><strong>Complete pending assessments</strong><p>Three trainees still need competency evaluation.</p><small>High priority</small></div></div>
+      <div class="timeline-item"><span class="dot red"><i data-lucide="clipboard-x"></i></span><div><strong>Complete pending assessments</strong><p>Three trainees still need competency evaluation.</p><small>High priority</small></div></div>
       <div class="timeline-item"><span class="dot yellow"><i data-lucide="rotate-ccw"></i></span><div><strong>Coach trainees below standard</strong><p>Review kitchen simulation results and schedule coaching.</p><small>Due this week</small></div></div>
       <div class="timeline-item"><span class="dot green"><i data-lucide="file-check-2"></i></span><div><strong>Submit completion report</strong><p>Finalize the Pulilan Certified Batch training report.</p><small>Ready for submission</small></div></div>
     </div></section></div>`,
 
   settings: `
     <div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Michael Dela Cruz's Store Trainer dashboard preferences.</p></div></div>
-    <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in training and certification reports</p></div></div><div class="settings-form"><label>Full Name</label><input value="Michael Dela Cruz"><label>Role</label><input value="Store Trainer" disabled><label>Email Address</label><input value="michael.delacruz@5joys.com"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the training updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Upcoming training session reminders</label><label><input type="checkbox" checked> Pending assessment alerts</label><label><input type="checkbox" checked> Certification deadline reminders</label><label><input type="checkbox"> Weekly training progress summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
+    <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in training and certification reports</p></div></div><div class="settings-form"><label>Full Name<input value="Michael Dela Cruz"></label><label>Role<input value="Store Trainer" disabled></label><label>Email Address<input value="michael.delacruz@5joys.com"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the training updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Upcoming training session reminders</label><label><input type="checkbox" checked> Pending assessment alerts</label><label><input type="checkbox" checked> Certification deadline reminders</label><label><input type="checkbox"> Weekly training progress summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
 };
 
 function initIcons() {
@@ -386,9 +386,13 @@ function openSessionModal(sessionName, sessionRow) {
   if (listField) listField.style.display = 'block';
 }
 
-function showToast(message = 'Changes saved successfully.') {
+const TOAST_ICONS = {success:'circle-check',error:'circle-alert',warning:'triangle-alert'};
+function showToast(message = 'Changes saved successfully.', type = 'success') {
   toast.querySelector('span').textContent = message;
-  toast.classList.add('show');
+  toast.classList.remove('success','error','warning');
+  toast.classList.add(type,'show');
+  const i = toast.querySelector('i');
+  if(i){ i.setAttribute('data-lucide', TOAST_ICONS[type] || TOAST_ICONS.success); if(window.lucide) window.lucide.createIcons(); }
   setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
@@ -462,7 +466,7 @@ function loadLogoDataUrl() {
 
 async function generateCertificatePDF({ name, batch, score, role }) {
   if (!window.jspdf || !window.jspdf.jsPDF) {
-    showToast('Certificate library failed to load. Check your connection and try again.');
+    showToast('Certificate library failed to load. Check your connection and try again.', 'error');
     return false;
   }
 
@@ -567,7 +571,7 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     return true;
   } catch (err) {
     console.error('Certificate generation failed:', err);
-    showToast('Could not generate the certificate — see console for details.');
+    showToast('Could not generate the certificate — see console for details.', 'error');
     return false;
   }
 }

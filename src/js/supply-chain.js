@@ -54,7 +54,15 @@ let activeSection = 'overview';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const statusClass = status => ({Received:'monitoring',Complete:'monitoring',Scheduled:'investigating','In Transit':'investigating',Incomplete:'investigating',Delayed:'action',Damaged:'action',Open:'action'}[status] || 'investigating');
 const icons = () => { if (window.lucide) lucide.createIcons(); };
-const show = message => { toast.querySelector('span').textContent = message; toast.classList.add('show'); clearTimeout(toast._timer); toast._timer = setTimeout(() => toast.classList.remove('show'), 2800); };
+const TOAST_ICONS = {success:'circle-check',error:'circle-alert',warning:'triangle-alert'};
+const show = (message, type='success') => {
+  toast.querySelector('span').textContent = message;
+  toast.classList.remove('success','error','warning');
+  toast.classList.add(type,'show');
+  const i = toast.querySelector('i');
+  if(i){ i.setAttribute('data-lucide', TOAST_ICONS[type] || TOAST_ICONS.success); if(window.lucide) window.lucide.createIcons(); }
+  clearTimeout(toast._timer); toast._timer = setTimeout(() => toast.classList.remove('show'), 2800);
+};
 const formatDate = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-US',{month:'long',day:'numeric'}) : 'Schedule TBD';
 const isMandatory = record => LAUNCH_ITEMS.some(item => item.mandatory && launchRecord(item) === record);
 
@@ -246,7 +254,7 @@ const sections = {
   inventory: inventoryTemplate,
   issues: issuesTemplate,
   launch: launchTemplate,
-  settings: () => `<div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Supply Chain Officer profile and alert preferences.</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in delivery and readiness records</p></div></div><div class="settings-form"><label>Full Name</label><input value="${escapeHtml(session?.name || 'Joel Navarro')}"><label>Role</label><input value="Supply Chain Officer" disabled><label>Assigned Launch</label><input value="Pulilan, Bulacan" disabled><label>Email Address</label><input value="${escapeHtml(session?.email || 'joel.navarro@5joys.com')}"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel"><div class="panel-heading"><div><h2>Notifications</h2><p>Select operational alerts</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Delivery delay alerts</label><label><input type="checkbox" checked> Damaged or incomplete shipment alerts</label><label><input type="checkbox" checked> Launch readiness deadline reminders</label><label><input type="checkbox"> Daily inventory summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
+  settings: () => `<div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Supply Chain Officer profile and alert preferences.</p></div></div><div class="settings-grid"><section class="panel"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in delivery and readiness records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeHtml(session?.name || 'Joel Navarro')}"></label><label>Role<input value="Supply Chain Officer" disabled></label><label>Assigned Launch<input value="Pulilan, Bulacan" disabled></label><label>Email Address<input value="${escapeHtml(session?.email || 'joel.navarro@5joys.com')}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel"><div class="panel-heading"><div><h2>Notifications</h2><p>Select operational alerts</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Delivery delay alerts</label><label><input type="checkbox" checked> Damaged or incomplete shipment alerts</label><label><input type="checkbox" checked> Launch readiness deadline reminders</label><label><input type="checkbox"> Daily inventory summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
 };
 
 function render(section = activeSection, {scroll = true} = {}){
@@ -330,7 +338,7 @@ async function saveDelivery(){
   try {
     data = readDeliveryForm();
   } catch (error){
-    show(describeError(error));
+    show(describeError(error),'error');
     return;
   }
 
@@ -354,7 +362,7 @@ async function saveDelivery(){
     show(`${savedId} saved — ${data.received} of ${data.expected} received.`);
   } catch (error){
     console.error('Could not save delivery:', error);
-    show(describeError(error, 'save this delivery'));
+    show(describeError(error, 'save this delivery'),'error');
   } finally {
     setBusy(saveButton, false);
   }
@@ -377,7 +385,7 @@ async function confirmLaunch(button){
     subject = requiredText(document.getElementById('launchSubject')?.value, 'Subject', 160);
     message = requiredText(document.getElementById('launchMessage')?.value, 'Message', 1000);
   } catch (error){
-    show(describeError(error));
+    show(describeError(error),'error');
     return;
   }
 
@@ -395,7 +403,7 @@ async function confirmLaunch(button){
     show('Full supply readiness confirmed and Store Manager notification recorded.');
   } catch (error){
     console.error('Could not confirm launch readiness:', error);
-    show(describeError(error, 'confirm supply readiness'));
+    show(describeError(error, 'confirm supply readiness'),'error');
   } finally {
     setBusy(button, false);
   }
@@ -411,7 +419,7 @@ async function saveSettingsSection(button){
     show('Settings saved.');
   } catch (error){
     if (!(error instanceof ValidationError)) console.error('Could not save settings:', error);
-    show(describeError(error, 'save your settings'));
+    show(describeError(error, 'save your settings'),'error');
   } finally {
     setBusy(button, false);
   }
@@ -477,7 +485,7 @@ async function connectBackend(){
     refreshView();
   }, error => {
     console.error('Firestore supplyDeliveries listener failed:', error);
-    show(describeError(error, 'load delivery records'));
+    show(describeError(error, 'load delivery records'),'error');
   });
 
   watchCollection('supplyLaunchConfirmations', [], records => {

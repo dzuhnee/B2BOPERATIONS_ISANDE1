@@ -1,11 +1,18 @@
+/* --sidebar and --muted are the same brand values style.css defines as
+   --red and --gray; aliased here (not renamed) so the ~145 existing
+   var(--sidebar)/var(--muted) usages below don't need to change. */
 :root {
-    --sidebar:#7B1D1D;
+    --sidebar:var(--red, #7B1D1D);
     --sidebar-dark:#341B1D;
     --soft-red:#F8EEEB;
     --border:#E6DFD7;
-    --muted:#707070;
+    --muted:var(--gray, #707070);
     --green:#1d9b68;
-    --orange:#e47d24
+    --orange:#e47d24;
+    --radius-sm:8px;
+    --radius-md:12px;
+    --radius-lg:18px;
+    --radius-pill:999px
 }
 .dashboard-body {
     background:#FFF8F2;
@@ -122,7 +129,7 @@
     width:min(440px,45vw);
     background:#f7f5f2;
     border:1px solid transparent;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     padding:0 14px;
     display:flex;
     align-items:center;
@@ -141,7 +148,11 @@
     background:transparent;
     margin:0;
     padding:12px 0;
-    outline:0
+    outline:0;
+    min-width:0;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis
 }
 .topbar-actions,.user-profile {
     display:flex;
@@ -452,7 +463,7 @@
 .stat-icon {
     width:46px;
     height:46px;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     display:grid;
     place-items:center;
     flex:none
@@ -562,7 +573,7 @@
 .branch-rank {
     width:29px;
     height:29px;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     background:#f5f1ed;
     display:grid;
     place-items:center;
@@ -731,7 +742,7 @@ td:first-child span {
     background:white;
     color:var(--red);
     border:1px solid #E0B9B4;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     padding:7px 11px;
     font-size:10px
 }
@@ -768,7 +779,7 @@ td:first-child span {
 .modal-card {
     width:min(510px,100%);
     background:white;
-    border-radius:18px;
+    border-radius:var(--radius-lg);
     padding:28px;
     position:relative;
     box-shadow:0 24px 70px rgba(40,10,16,.25)
@@ -814,7 +825,7 @@ td:first-child span {
     font-size:12px;
     outline:none
 }
-.modal-card textarea:focus {
+.modal-card textarea:focus-visible {
     border-color:#9D3B3B
 }
 
@@ -917,7 +928,7 @@ td:first-child span {
     width:fit-content;
     margin:9px 0 20px;
     padding:7px 10px;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     background:#f8f5f2;
     color:#6f6662;
     line-height:1.4
@@ -939,7 +950,7 @@ td:first-child span {
 }
 #modalAttendanceSummary {
     padding:5px 9px;
-    border-radius:999px;
+    border-radius:var(--radius-pill);
     background:#eaf6ef;
     color:#277344;
     font-size:10px;
@@ -1033,7 +1044,7 @@ td:first-child span {
 .att-tag {
     justify-self:end;
     padding:4px 7px;
-    border-radius:999px;
+    border-radius:var(--radius-pill);
     font-size:9px;
     font-weight:700;
     line-height:1.2;
@@ -1073,7 +1084,7 @@ td:first-child span {
     margin-bottom:16px;
     padding:14px;
     border:1px solid #e9e2de;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:#fbf9f7
 }
 .assessment-score-field .form-grid {
@@ -1174,7 +1185,7 @@ td:first-child span {
     gap:12px;
     padding:14px 16px;
     border:1px solid #eadfda;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:linear-gradient(135deg,#fbf9f7,#f7f2ef)
 }
 .corrective-form-intro>span {
@@ -1252,9 +1263,9 @@ td:first-child span {
     min-height:43px;
     padding:10px 12px
 }
-.corrective-action-form textarea:focus,
-.corrective-action-form input:focus,
-.corrective-action-form select:focus {
+.corrective-action-form textarea:focus-visible,
+.corrective-action-form input:focus-visible,
+.corrective-action-form select:focus-visible {
     border-color:#9D3B3B;
     background:#fff;
     box-shadow:0 0 0 3px rgba(123,29,29,.07)
@@ -1262,14 +1273,14 @@ td:first-child span {
 .corrective-grid {
     padding:15px;
     border:1px solid #ede5e1;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:#faf8f7
 }
 .report-fieldset {
     margin:0;
     padding:15px;
     border:1px solid var(--border);
-    border-radius:12px;
+    border-radius:var(--radius-md);
 }
 .report-fieldset legend {
     padding:0 7px;
@@ -1307,7 +1318,7 @@ td:first-child span {
     justify-content:space-between;
     gap:18px;
     padding:14px 16px;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:#f8f5f2;
 }
 .operational-log-heading>div {
@@ -1324,7 +1335,7 @@ td:first-child span {
 .operational-log-heading>span {
     flex:none;
     padding:6px 9px;
-    border-radius:999px;
+    border-radius:var(--radius-pill);
     background:#fff;
     color:var(--red);
     font-weight:700;
@@ -1441,6 +1452,12 @@ td:first-child span {
 .toast svg {
     width:18px;
     color:#63d9a8
+}
+.toast.error svg {
+    color:#f28b82
+}
+.toast.warning svg {
+    color:#ffc72c
 }
 .hidden-by-search {
     display:none!important
@@ -1575,7 +1592,7 @@ td:first-child span {
     grid-column:1/-1;
     height:7px;
     overflow:hidden;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     background:#eee8e4;
 }
 .area-comparison-bar span {
@@ -1607,7 +1624,7 @@ td:first-child span {
     .area-workflow-modal .modal-card {
         width:100%;
         max-height:94vh;
-        border-radius:18px 18px 0 0;
+        border-radius:var(--radius-lg) 18px 0 0;
         padding:22px 18px;
     }
     .area-modal-grid,.area-detail-summary {
@@ -1775,7 +1792,7 @@ td:first-child span {
     margin:7px -9px;
     padding:13px 10px;
     border:1px solid #f0c2c9;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:#fff7f8
 }
 .supply-check-blocked em {
@@ -1806,7 +1823,7 @@ td:first-child span {
     display:grid;
     place-items:center;
     border:1px solid #f3cfd4;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:#fff;
     color:var(--red)
 }
@@ -1899,7 +1916,7 @@ td:first-child span {
     font-size:11px;
     line-height:1.7
 }
-.launch-message-preview:focus {
+.launch-message-preview:focus-visible {
     border-color:#9D3B3B;
     box-shadow:0 0 0 3px rgba(123,29,29,.08)
 }
@@ -2001,7 +2018,7 @@ td:first-child span {
     flex:0 0 42px;
     display:grid;
     place-items:center;
-    border-radius:12px
+    border-radius:var(--radius-md)
 }
 .clearance-status-strip.conditional>span {
     color:#b45a05;
@@ -2056,8 +2073,8 @@ td:first-child span {
     font-size:12px;
     outline:none
 }
-.clearance-date-field input:focus,
-.clearance-remarks-field textarea:focus {
+.clearance-date-field input:focus-visible,
+.clearance-remarks-field textarea:focus-visible {
     border-color:#9D3B3B;
     box-shadow:0 0 0 3px rgba(123,29,29,.08)
 }
@@ -2082,7 +2099,7 @@ td:first-child span {
 .remarks-heading button {
     width:auto;
     padding:6px 9px;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     background:var(--soft-red);
     color:var(--red);
     font-size:9px;
@@ -2101,7 +2118,7 @@ td:first-child span {
     font-size:11px;
     line-height:1.75
 }
-.clearance-remarks-field textarea:focus {
+.clearance-remarks-field textarea:focus-visible {
     box-shadow:none
 }
 .remarks-footer {
@@ -2254,7 +2271,13 @@ td:first-child span {
     border-radius:9px;
     background:#fff;
     font-size:11px;
-    height:40px
+    height:40px;
+    min-width:0
+}
+.filter-control input {
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis
 }
 .filter-control.has-icon input {
     padding-left:37px
@@ -2352,7 +2375,7 @@ td:first-child span {
     top:0;
     background:#fff;
     z-index:3;
-    border-radius:18px 18px 0 0
+    border-radius:var(--radius-lg) 18px 0 0
 }
 .detail-header h2 {
     padding-right:35px
@@ -2367,7 +2390,7 @@ td:first-child span {
 }
 .detail-section {
     border:1px solid var(--border);
-    border-radius:12px;
+    border-radius:var(--radius-md);
     margin-bottom:17px;
     overflow:hidden
 }
@@ -2506,7 +2529,7 @@ td:first-child span {
 .decision-actions button {
     width:auto;
     padding:10px 13px;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     font-size:10px
 }
 .approve-btn {
@@ -2533,7 +2556,7 @@ button:disabled {
 }
 .attention-card,.batch-card,.readiness-card {
     border:1px solid var(--border);
-    border-radius:12px;
+    border-radius:var(--radius-md);
     padding:16px;
     background:#fff
 }
@@ -2814,7 +2837,7 @@ table td:nth-child(4)>span {
 #dashboardPage .pipeline-step {
     background:#faf8f5;
     border:1px solid var(--border);
-    border-radius:12px;
+    border-radius:var(--radius-md);
     padding:16px;
     text-align:center;
     transition:.25s;
@@ -2846,7 +2869,7 @@ table td:nth-child(4)>span {
 }
 .score div {
     height:7px;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     overflow:hidden;
     background:#ece7e3;
 }
@@ -2896,7 +2919,7 @@ table td:nth-child(4)>span {
     margin-bottom:26px;
 }
 .alert-banner button {
-    border-radius:8px;
+    border-radius:var(--radius-sm);
 }
 .alert-banner button:hover {
     background:#fff2e7;
@@ -3141,7 +3164,7 @@ table td:nth-child(4)>span {
     margin:0 20px 20px;
     background:#f8f8f8;
     padding:14px 16px;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     display:flex;
     flex-direction:column;
     gap:2px;
@@ -3162,7 +3185,7 @@ table td:nth-child(4)>span {
     margin:2px 20px 16px;
     overflow:hidden;
     border:1px solid var(--border);
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:var(--border);
 }
 .site-card-facts>div {
@@ -3253,7 +3276,7 @@ table td:nth-child(4)>span {
     min-width:28px;
     height:28px;
     padding:0 8px;
-    border-radius:999px;
+    border-radius:var(--radius-pill);
     background:#f3efec;
     color:#655d59;
     font-size:11px;
@@ -3327,7 +3350,7 @@ table td:nth-child(4)>span {
     margin-bottom:20px;
     padding:15px 17px;
     border:1px solid #f0cec5;
-    border-radius:12px;
+    border-radius:var(--radius-md);
     background:#fff7f3;
 }
 .site-detail-alert svg {
@@ -3364,7 +3387,7 @@ table td:nth-child(4)>span {
     height:6px;
     margin-top:7px;
     overflow:hidden;
-    border-radius:999px;
+    border-radius:var(--radius-pill);
     background:#eee9e6;
     clear:both;
 }
@@ -3526,7 +3549,7 @@ table td:nth-child(4)>span {
     height:18px;
     padding:0 5px;
     border:2px solid #fff;
-    border-radius:999px;
+    border-radius:var(--radius-pill);
     background:var(--red);
     color:#fff;
     font-size:9px;
@@ -3824,14 +3847,14 @@ table td:nth-child(4)>span {
     min-height:44px;
     padding:10px 12px;
     border:1px solid #d8dce0;
-    border-radius:8px;
+    border-radius:var(--radius-sm);
     background:#fff;
     color:#24272a;
     font:400 .85rem Poppins, sans-serif;
 }
-.report-export-form input:focus,.report-export-form select:focus { outline:2px solid rgba(123,29,29,.18); border-color:#7B1D1D; }
+.report-export-form input:focus-visible,.report-export-form select:focus-visible { outline:2px solid rgba(123,29,29,.18); border-color:#7B1D1D; }
 .report-date-grid { display:grid; grid-template-columns:1fr 1fr; gap:13px; }
-.report-access-note { display:flex; justify-content:space-between; gap:15px; padding:12px 14px; border-radius:8px; background:#FBF5F1; color:#6b323b; font-size:.78rem; }
+.report-access-note { display:flex; justify-content:space-between; gap:15px; padding:12px 14px; border-radius:var(--radius-sm); background:#FBF5F1; color:#6b323b; font-size:.78rem; }
 .report-access-note span { text-align:right; }
 .report-export-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:4px; }
 

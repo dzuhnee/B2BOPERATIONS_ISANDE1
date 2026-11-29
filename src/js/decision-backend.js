@@ -41,14 +41,14 @@ async function saveSettingsSection(button) {
   if (!session) return window.B2B.toast('Still connecting to Firebase.');
   button.disabled = true;
   try { settings = readSettingsForm(document.getElementById('pageContent')); await saveSettings(session,settings); window.B2B.toast('Settings saved.'); }
-  catch(error) { window.B2B.toast(describeError(error,'save settings')); }
+  catch(error) { window.B2B.toast(describeError(error,'save settings'),'error'); }
   finally { button.disabled = false; }
 }
 
 async function init() {
   session = await requireRole(`${department} Head`);
   config.backend = {saveDecision,describeError:error=>describeError(error,'save this decision'),saveSettings:saveSettingsSection,afterRender:(section,root)=>{if(section==='settings')applySettingsForm(root,settings)}};
-  loadSettings(session).then(value=>{settings=value}).catch(error=>window.B2B.toast(describeError(error,'load settings')));
+  loadSettings(session).then(value=>{settings=value}).catch(error=>window.B2B.toast(describeError(error,'load settings'),'error'));
   onSnapshot(collection(db,reviews),snapshot=>{
     const saved = new Map(snapshot.docs.map(item=>[item.id,item.data()]));
     window.departmentHeadData.proposals.forEach(proposal=>{
@@ -59,6 +59,6 @@ async function init() {
       proposal.history=[...(base?.history || proposal.history || []),...(review.history || []).map(item=>[department,item.reviewer,item.status,item.remarks,new Date(item.decidedAt).toLocaleString()])];
     });
     controller.refresh();
-  },error=>window.B2B.toast(describeError(error,'load saved decisions')));
+  },error=>window.B2B.toast(describeError(error,'load saved decisions'),'error'));
 }
-init().catch(error=>{console.error(error);window.B2B.toast(describeError(error,'connect to Firebase'))});
+init().catch(error=>{console.error(error);window.B2B.toast(describeError(error,'connect to Firebase'),'error')});

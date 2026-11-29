@@ -218,12 +218,16 @@ function performanceTemplate(){
 
 const sectionTemplates = {branches:branchesTemplate,reports:reportsTemplate,incidents:incidentsTemplate,actions:actionsTemplate,performance:performanceTemplate,settings:()=>`
   <div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage ${escapeHtml(session?.name || 'Bea Hernandez')}'s Area Manager dashboard preferences.</p></div></div>
-  <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in reports and management reviews</p></div></div><div class="settings-form"><label>Full Name</label><input value="${escapeHtml(session?.name || 'Bea Hernandez')}"><label>Role</label><input value="Area Manager" disabled><label>Email Address</label><input value="${escapeHtml(session?.email || 'bea.hernandez@5joys.com')}"><button class="primary-btn compact save-settings" type="button">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> High-priority incident alerts</label><label><input type="checkbox" checked> Missing daily report reminders</label><label><input type="checkbox" checked> Corrective action due-date alerts</label><label><input type="checkbox"> Weekly performance summary email</label><button class="primary-btn compact save-settings" type="button">Update Preferences</button></div></section></div>`};
+  <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in reports and management reviews</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeHtml(session?.name || 'Bea Hernandez')}"></label><label>Role<input value="Area Manager" disabled></label><label>Email Address<input value="${escapeHtml(session?.email || 'bea.hernandez@5joys.com')}"></label><button class="primary-btn compact save-settings" type="button">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> High-priority incident alerts</label><label><input type="checkbox" checked> Missing daily report reminders</label><label><input type="checkbox" checked> Corrective action due-date alerts</label><label><input type="checkbox"> Weekly performance summary email</label><button class="primary-btn compact save-settings" type="button">Update Preferences</button></div></section></div>`};
 
 function initIcons(){ if(window.lucide) window.lucide.createIcons(); }
-function showToast(message='Changes saved successfully.'){
+const TOAST_ICONS={success:'circle-check',error:'circle-alert',warning:'triangle-alert'};
+function showToast(message='Changes saved successfully.',type='success'){
   toast.querySelector('span').textContent=message;
-  toast.classList.add('show');
+  toast.classList.remove('success','error','warning');
+  toast.classList.add(type,'show');
+  const i=toast.querySelector('i');
+  if(i){i.setAttribute('data-lucide',TOAST_ICONS[type]||TOAST_ICONS.success);if(window.lucide)window.lucide.createIcons();}
   window.setTimeout(()=>toast.classList.remove('show'),2600);
 }
 function applySearch(query=document.getElementById('globalSearch').value){
@@ -448,7 +452,7 @@ async function saveDialog(){
     showToast(message);
   }catch(error){
     if(!(error instanceof ValidationError)) console.error(`Could not save ${kind}:`,error);
-    showToast(describeError(error,'save this update'));
+    showToast(describeError(error,'save this update'),'error');
   }finally{
     setBusy(saveButton,false);
   }
@@ -465,7 +469,7 @@ async function sendReminder(button){
     showToast(`Reminder sent to ${report.branch}.`);
   }catch(error){
     console.error('Could not record reminder:',error);
-    showToast(describeError(error,'send this reminder'));
+    showToast(describeError(error,'send this reminder'),'error');
     setBusy(button,false);
   }
 }
@@ -480,7 +484,7 @@ async function saveSettingsSection(button){
     showToast('Settings saved.');
   }catch(error){
     if(!(error instanceof ValidationError)) console.error('Could not save settings:',error);
-    showToast(describeError(error,'save your settings'));
+    showToast(describeError(error,'save your settings'),'error');
   }finally{
     setBusy(button,false);
   }
@@ -524,7 +528,7 @@ async function connectBackend(){
   let lastError=0;
   const reportError=name=>error=>{
     console.error(`Firestore ${name} listener failed:`,error);
-    if(Date.now()-lastError>3000){ lastError=Date.now(); showToast(describeError(error,'load Area Manager records')); }
+    if(Date.now()-lastError>3000){ lastError=Date.now(); showToast(describeError(error,'load Area Manager records'),'error'); }
   };
   Object.entries(STORES).forEach(([name,store])=>{
     watchCollection(name,store.seed,records=>{

@@ -1518,114 +1518,6 @@ function calculateViability(lat,lng){
     
     
     
-    /* ==========================================================
-       FUTURE API CONNECTIONS
-    ========================================================== */
-    
-    
-    
-    async function getLocationData(lat,lng){
-    
-    
-    
-    /*
-    
-    Example future structure:
-    
-    
-    return {
-    
-    schools:12,
-    
-    competitors:8,
-    
-    malls:4,
-    
-    transportStops:15,
-    
-    populationDensity:8500,
-    
-    trafficScore:90
-    
-    }
-    
-    
-    */
-    
-    
-    
-    return null;
-    
-    
-    }
-    
-    
-    
-    
-    
-    async function analyzeRealLocation(lat,lng){
-    
-    
-    
-    const data =
-    await getLocationData(
-    lat,
-    lng
-    );
-    
-    
-    
-    if(!data){
-    
-    console.log(
-    "No API connected yet"
-    );
-    
-    return;
-    
-    }
-    
-    
-    
-    const score =
-    calculateRealScore(
-    data
-    );
-    
-    
-    
-    return score;
-    
-    
-    }
-    
-    
-    
-    
-    
-    function calculateRealScore(data){
-    
-    
-    
-    return Math.round(
-    
-    
-    data.trafficScore * .30 +
-    
-    data.schoolsScore * .15 +
-    
-    data.commercialScore * .20 +
-    
-    data.accessibilityScore * .20 +
-    
-    data.competitionScore * .15
-    
-    
-    );
-    
-    
-    }
-    
     
     
     
@@ -1856,6 +1748,11 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
             const location=data[0];
             const address=location.address||{};
+            const specificPlace=address.city||address.municipality||address.town||address.village||address.suburb||address.road;
+            if(!specificPlace){
+                setProposalLocationMessage("That matched a country/region, not a specific site. Try a municipality, landmark, or complete address.","error");
+                return;
+            }
             applyProposalLocation({
                 latitude:Number(location.lat),
                 longitude:Number(location.lon),
@@ -2303,7 +2200,10 @@ async function submitNewSiteProposal(event){
     if(!form.checkValidity()){form.reportValidity();return;}
     if(!currentProposalAssessment){B2B.toast("Assess the site before submitting.");return;}
 
-    const location=document.getElementById("locationSearch").value.trim();
+    // Sourced from the verified geocode result, not the free-text search box: the
+    // box's text can be edited after a successful search without re-triggering one,
+    // letting the stored location drift from what was actually geocoded.
+    const location=document.getElementById("formattedAddress")?.value?.trim()||document.getElementById("locationSearch").value.trim();
     const isPulilan=normalizeProposalLocation(location).includes("pulilan junction");
     const generatedId=isPulilan?"PROP-2026-014":`SP-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
     const municipality=document.getElementById("municipality").value.trim();

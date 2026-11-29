@@ -33,6 +33,15 @@ service cloud.firestore {
       return !(field in request.resource.data)
         || (request.resource.data[field] is string && request.resource.data[field].size() <= max);
     }
+    // Defense in depth for FE-002: the UI now sources `location` from a verified
+    // geocode result, not free text, but a direct API/console write could still
+    // bypass that. Require a plausible address string and real coordinates.
+    function validSiteApplication() {
+      return request.resource.data.location is string
+        && request.resource.data.location.size() >= 3 && request.resource.data.location.size() <= 200
+        && !request.resource.data.location.matches('^(.)\\1{2,}$')
+        && request.resource.data.latitude is number && request.resource.data.longitude is number;
+    }
 
     // ---------- Area Manager ----------
     match /areaBranches/{id} {
@@ -138,7 +147,8 @@ service cloud.firestore {
 
     // ---------- Existing collections (assumed current access; owners should tighten) ----------
     match /siteApplications/{id} {
-      allow read, write: if signedIn();
+      allow read: if signedIn();
+      allow create, update: if signedIn() && validSiteApplication();
     }
     match /siteArchives/{id} {
       allow read, write: if signedIn();

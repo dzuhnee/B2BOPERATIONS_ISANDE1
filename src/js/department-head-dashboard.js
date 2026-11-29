@@ -391,12 +391,9 @@ window.B2BDepartmentHead = (() => {
                             </div>
                         </div>
                         <div class="settings-form">
-                            <label>Full Name</label>
-                            <input value="${user.name}">
-                            <label>Role</label>
-                            <input value="${department} Head" disabled>
-                            <label>Email</label>
-                            <input value="${user.email}">
+                            <label>Full Name<input value="${user.name}"></label>
+                            <label>Role<input value="${department} Head" disabled></label>
+                            <label>Email<input value="${user.email}"></label>
                             <button class="primary-btn compact save-settings">Save Changes</button>
                         </div>
                     </section>
@@ -739,7 +736,7 @@ window.B2BDepartmentHead = (() => {
                 });
             } catch (error) {
                 console.error('Could not save the department decision:', error);
-                B2B.toast(backend.describeError?.(error) || 'Could not save the decision. Please try again.');
+                B2B.toast(backend.describeError?.(error) || 'Could not save the decision. Please try again.', 'error');
                 return; // keep both modals open so the reviewer can retry
             } finally {
                 button.disabled = false;

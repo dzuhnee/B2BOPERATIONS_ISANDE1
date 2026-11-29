@@ -64,7 +64,16 @@ const correctiveAction = {
 
 let operationalLogSaved = false;
 
-let branchStage = 'pre-launch';
+// Store Manager is shared by two accounts representing different lifecycle
+// stages (pre-opening vs. post-opening) for the same branch. branchStage and
+// the signed-in identity below drive which content each one lands on.
+let signedInAccount = {};
+try{ signedInAccount = JSON.parse(localStorage.getItem('loggedInUser') || '{}'); }catch{ /* ignore */ }
+const isPostOpeningAccount = signedInAccount.email === 'ruth.torres@5joys.com';
+const accountDisplayName = signedInAccount.name || (isPostOpeningAccount ? 'Ruth Torres' : 'Ruth Reyes');
+const accountFirstName = accountDisplayName.split(' ')[0];
+
+let branchStage = isPostOpeningAccount ? 'post-launch' : 'pre-launch';
 let clearanceStatus = 'Conditional Clearance';
 let clearanceRemarks = 'Pulilan is 92% complete. Full opening clearance remains conditional until the remaining two POS terminals are received and activation is verified. Exterior signage is non-mandatory and continues to be monitored.';
 let proposedOpeningDate = '2026-08-01';
@@ -92,18 +101,26 @@ const buildClearanceSummary = () => canRequestClearance()
   : 'Pulilan is 92% complete. Full opening clearance remains conditional until the remaining two POS terminals are received and activation is verified. Exterior signage is non-mandatory and continues to be monitored.';
 
 function initIcons(){ if(window.lucide) lucide.createIcons(); }
-function showToast(message){ toast.querySelector('span').textContent = message; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 2600); }
+const TOAST_ICONS = {success:'circle-check',error:'circle-alert',warning:'triangle-alert'};
+function showToast(message, type='success'){
+  toast.querySelector('span').textContent = message;
+  toast.classList.remove('success','error','warning');
+  toast.classList.add(type,'show');
+  const i = toast.querySelector('i');
+  if(i){ i.setAttribute('data-lucide', TOAST_ICONS[type] || TOAST_ICONS.success); if(window.lucide) window.lucide.createIcons(); }
+  setTimeout(() => toast.classList.remove('show'), 2600);
+}
 function updateBadges(){ document.getElementById('readinessBadge').textContent = readinessItems.filter(item => item.status !== 'Complete').length; document.getElementById('issueBadge').textContent = openIssues().length; }
 function header(eyebrow, title, description, action=''){ return `<div class="welcome-row"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1><p>${description}</p></div>${action}</div>`; }
 
 function overviewTemplate(){
   const percent = readinessPercent();
-  return `${header('PULILAN, BULACAN • LAUNCH PREPARATION','Good morning, Ruth!','Monitor branch readiness, resolve launch issues, and prepare the store for opening.','<div class="date-control">'+icon('calendar-days')+'<span>July 21, 2026</span></div>')}
+  return `${header('PULILAN, BULACAN • LAUNCH PREPARATION',`Good morning, ${escapeStoreHtml(accountFirstName)}!`,'Monitor branch readiness, resolve launch issues, and prepare the store for opening.','<div class="date-control">'+icon('calendar-days')+'<span>July 21, 2026</span></div>')}
   <div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${readinessItems.filter(i=>i.status!=='Complete').length} launch requirements still need attention</strong><span>Complete all mandatory requirements and resolve critical issues before requesting opening clearance.</span></div><button data-open-section="readiness">Review readiness ${icon('arrow-right')}</button></div>
   <div class="stats-grid">
     <article class="stat-card"><div class="stat-icon green">${icon('clipboard-check')}</div><div><span>Launch Readiness</span><strong>${percent}%</strong><small><b>${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length}</b> requirements complete</small></div></article>
-    <article class="stat-card"><div class="stat-icon yellow">${icon('list-checks')}</div><div><span>Remaining Tasks</span><strong>${tasks.filter(t=>t.status!=='Complete').length}</strong><small>${tasks.filter(t=>t.priority==='High'&&t.status!=='Complete').length} high-priority tasks</small></div></article>
-    <article class="stat-card"><div class="stat-icon orange">${icon('triangle-alert')}</div><div><span>Open Issues</span><strong>${openIssues().length}</strong><small>${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length} critical issue</small></div></article>
+    <article class="stat-card"><div class="stat-icon yellow">${icon('list-checks')}</div><div><span>Remaining Tasks</span><strong>${tasks.filter(t=>t.status!=='Complete').length}</strong><small>${tasks.filter(t=>t.priority==='High'&&t.status!=='Complete').length} high-priority task${tasks.filter(t=>t.priority==='High'&&t.status!=='Complete').length===1?'':'s'}</small></div></article>
+    <article class="stat-card"><div class="stat-icon orange">${icon('triangle-alert')}</div><div><span>Open Issues</span><strong>${openIssues().length}</strong><small>${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length} critical issue${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length===1?'':'s'}</small></div></article>
     <article class="stat-card"><div class="stat-icon red">${icon('badge-check')}</div><div><span>Clearance Status</span><strong style="font-size:1.35rem">${clearanceStatus}</strong><small>${canRequestClearance()?'Ready for submission':'Requirements incomplete'}</small></div></article>
   </div>
   <div class="dashboard-grid">
@@ -138,7 +155,7 @@ function clearanceTemplate(){
     <article class="stat-card"><div class="stat-icon green">${icon('wrench')}</div><div><span>Equipment & Systems</span><strong>${Math.round(readinessItems.filter(i=>['Equipment','Systems'].includes(i.category)&&i.status==='Complete').length/readinessItems.filter(i=>['Equipment','Systems'].includes(i.category)).length*100)}%</strong><small>Installation and testing</small></div></article>
     <article class="stat-card"><div class="stat-icon yellow">${icon('building-2')}</div><div><span>Facility</span><strong>${Math.round(readinessItems.filter(i=>i.category==='Facility'&&i.status==='Complete').length/readinessItems.filter(i=>i.category==='Facility').length*100)}%</strong><small>Signage is non-mandatory</small></div></article>
     <article class="stat-card"><div class="stat-icon orange">${icon('users')}</div><div><span>Staffing</span><strong>${Math.round(readinessItems.filter(i=>i.category==='Staffing'&&i.status==='Complete').length/Math.max(1,readinessItems.filter(i=>i.category==='Staffing').length)*100)}%</strong><small>Certified crew assigned</small></div></article>
-    <article class="stat-card"><div class="stat-icon red">${icon('triangle-alert')}</div><div><span>Unresolved Issues</span><strong>${openIssues().length}</strong><small>${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length} critical blocker</small></div></article>
+    <article class="stat-card"><div class="stat-icon red">${icon('triangle-alert')}</div><div><span>Unresolved Issues</span><strong>${openIssues().length}</strong><small>${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length} critical blocker${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length===1?'':'s'}</small></div></article>
   </div>
   <div class="clearance-layout">
     <section class="panel clearance-validation-card">
@@ -191,7 +208,7 @@ function postLaunchTemplate(){
     </div></section>`;
 }
 
-function settingsTemplate(){ return `${header('ACCOUNT PREFERENCES','Settings','Manage Ruth Torres’s Store Manager dashboard preferences.','')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name</label><input value="Ruth Torres"><label>Role</label><input value="Store Manager" disabled><label>Assigned Branch</label><input value="Pulilan, Bulacan" disabled><label>Email Address</label><input value="ruth.torres@5joys.com"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
+function settingsTemplate(){ return `${header('ACCOUNT PREFERENCES','Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="Pulilan, Bulacan" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || (isPostOpeningAccount ? 'ruth.torres@5joys.com' : 'ruth.reyes@5joys.com'))}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
 
 const templates = {overview:overviewTemplate, readiness:readinessTemplate, tasks:tasksTemplate, issues:issuesTemplate, clearance:clearanceTemplate, postlaunch:postLaunchTemplate, settings:settingsTemplate};
 function renderSection(section=activeSection){ activeSection=section; pageContent.innerHTML=templates[section](); pageContent.dataset.currentSection=section; updateBadges(); initIcons(); applySearch(document.getElementById('globalSearch').value); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -368,4 +385,6 @@ document.addEventListener('input',event=>{
   }
 });
 document.getElementById('logoutBtn').addEventListener('click',()=>{localStorage.removeItem('b2bUserRole');localStorage.removeItem('b2bUserName');window.location.href='index.html';});
-renderSection('overview');
+const initialSection = isPostOpeningAccount ? 'postlaunch' : 'overview';
+document.querySelectorAll('.nav-item[data-section]').forEach(nav=>nav.classList.toggle('active', nav.dataset.section===initialSection));
+renderSection(initialSection);
