@@ -87,7 +87,8 @@ Demo limitations and blocked integration points:
 
 - `firestore.rules` must be merged with the rules in the Firebase console and published; until then, role enforcement is client-side only.
 - Not yet exercised against live Firebase: needs a sign-in with each role's password. Test each action, then reload to confirm it persists.
-- Overview pages, Area Manager stat cards, Legal metric cards, and Inventory "Available 1,284" remain static demo figures.
+- Overview pages, stat cards, sidebar counters, activity feeds, and Legal metrics/focus items are computed from Firestore records (29 November 2026). Area Manager report-date and performance-period pickers filter records; dates other than the seeded 20 July 2026 / July 2026 show empty states until reports for those dates exist.
+- Notification bell items and report export (`notifications.js`, `report-export.js`) are shared demo modules and still show sample content on every dashboard.
 - Supply launch confirmation is stored but not yet shown on the Store Manager dashboard (IG2S5-41).
 - Legal shares one proposal status with the other department-head pages, which still save in memory only (IG2S5-40, IG2S5-41).
 

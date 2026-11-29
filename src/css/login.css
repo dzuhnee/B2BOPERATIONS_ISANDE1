@@ -23,7 +23,7 @@
 .field-label svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .login-card input[type="email"],.login-card input[type="password"],.login-card input[type="text"]{display:block;width:100%;height:58px;padding:0 21px;margin:0;border:1.5px solid #d8c7c6;border-radius:14px;background:rgba(255,255,255,.45);color:#372b2c;font-size:18px;font-weight:400;outline:none}
 .login-card input::placeholder{color:#8c7c7d;opacity:1}
-.login-card input:focus{border-color:#90262c;box-shadow:0 0 0 3px rgba(144,38,44,.12)}
+.login-card input:focus-visible{border-color:#90262c;box-shadow:0 0 0 3px rgba(144,38,44,.12)}
 .password-label{margin-top:27px}
 .password-wrapper{position:relative}
 .password-wrapper input{padding-right:62px!important}

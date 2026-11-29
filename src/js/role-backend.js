@@ -35,7 +35,10 @@ export const ROLE_ACCOUNTS = {
     "Supply Chain Officer": ["joel.navarro@5joys.com"],
     "Legal Head": ["atty.maya.santos@5joys.com"],
     "Engineering Head": ["engr.nina.cruz@5joys.com"],
-    "Store Trainer": ["michael.dela.cruz@5joys.com"]
+    "Store Trainer": ["michael.dela.cruz@5joys.com"],
+    "Finance Head": ["carlo.lim@5joys.com"],
+    "Operations Head": ["carlos.reyes@5joys.com"],
+    "HR Specialist": ["angela.santos@5joys.com"]
 };
 
 const SESSION_KEYS = ["loggedInUser", "b2bUserRole", "b2bUserName", "b2bDepartment"];
@@ -47,13 +50,13 @@ function clearSession(){
     SESSION_KEYS.forEach(key=>localStorage.removeItem(key));
 }
 
-function waitForUser(){
-    return new Promise(resolve=>{
-        const unsubscribe = onAuthStateChanged(auth, user=>{
-            unsubscribe();
-            resolve(user);
-        });
-    });
+// Waits for Firebase's persisted session (IndexedDB) to finish rehydrating
+// before reading auth.currentUser, instead of trusting the first
+// onAuthStateChanged callback -- which can fire with a transient null on a
+// freshly-opened tab, before rehydration settles, and get misread as "signed out".
+async function waitForUser(){
+    await auth.authStateReady();
+    return auth.currentUser;
 }
 
 let signOutBound = false;
@@ -94,6 +97,11 @@ export async function requireRole(role){
             ? `This account is not authorized to use the ${role} dashboard.`
             : "Your session has expired. Please sign in again.");
         location.replace("index.html");
+        // Deliberately never resolves/rejects: the redirect above is already
+        // navigating away, and callers `await`ing this should simply stop
+        // executing rather than continue with an unauthorized session. Do not
+        // combine this call with Promise.all()/race() elsewhere -- doing so
+        // would hang on this promise forever instead of settling.
         return new Promise(()=>{});
     }
 

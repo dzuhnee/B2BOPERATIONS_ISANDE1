@@ -17,7 +17,6 @@
 ========================================================== */
 
 import { auth, db } from "./firebase.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
     collection,
     doc,
@@ -37,13 +36,12 @@ const localData = window.businessDevelopmentData;
 // Snapshot of the bundled demo data, used only to seed an empty database.
 const seedData = localData ? structuredClone(localData) : null;
 
-function waitForSignedInUser(){
-    return new Promise(resolve=>{
-        const unsubscribe = onAuthStateChanged(auth, user=>{
-            unsubscribe();
-            resolve(user);
-        });
-    });
+// Waits for Firebase's persisted session to finish rehydrating before reading
+// auth.currentUser, instead of trusting the first onAuthStateChanged callback
+// (which can fire with a transient null on a freshly-opened tab).
+async function waitForSignedInUser(){
+    await auth.authStateReady();
+    return auth.currentUser;
 }
 
 async function seedFirestore(){

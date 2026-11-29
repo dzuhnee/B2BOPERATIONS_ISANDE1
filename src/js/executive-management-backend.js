@@ -1,5 +1,4 @@
 import { auth, db } from "./firebase.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
     collection,
     doc,
@@ -169,12 +168,11 @@ async function saveReview(){
 }
 
 async function initialize(){
-    const user = await new Promise(resolve=>{
-        const unsubscribe = onAuthStateChanged(auth, signedInUser=>{
-            unsubscribe();
-            resolve(signedInUser);
-        });
-    });
+    // Waits for Firebase's persisted session to finish rehydrating before reading
+    // auth.currentUser, instead of trusting the first onAuthStateChanged callback
+    // (which can fire with a transient null on a freshly-opened tab).
+    await auth.authStateReady();
+    const user = auth.currentUser;
 
     if(!user){
         localStorage.removeItem("loggedInUser");

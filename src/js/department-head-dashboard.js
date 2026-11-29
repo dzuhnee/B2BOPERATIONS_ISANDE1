@@ -181,13 +181,13 @@ window.B2BDepartmentHead = (() => {
                                     'Approved',
                                     'Rejected',
                                     'Overdue'
-                                ].map(status => `<option>${status}</option>`).join('')}
+                                ].map(status => `<option>${escapeHtml(status)}</option>`).join('')}
                             </select>
                         </div>
                         <div class="filter-control">
                             <select id="locationFilter" aria-label="Filter location">
                                 <option value="">All locations</option>
-                                ${locations.map(location => `<option>${location}</option>`).join('')}
+                                ${locations.map(location => `<option>${escapeHtml(location)}</option>`).join('')}
                             </select>
                         </div>
                         <div class="filter-control">
@@ -239,20 +239,20 @@ window.B2BDepartmentHead = (() => {
 
             body.innerHTML = proposals.map(proposal => `
                 <tr
-                    data-id="${proposal.id}"
-                    data-search="${proposal.id} ${proposal.site} ${proposal.location} ${proposal.submittedBy} ${proposal.status}"
-                    data-status="${proposal.status}"
-                    data-location="${proposal.location}"
+                    data-id="${escapeHtml(proposal.id)}"
+                    data-search="${escapeHtml(proposal.id)} ${escapeHtml(proposal.site)} ${escapeHtml(proposal.location)} ${escapeHtml(proposal.submittedBy)} ${escapeHtml(proposal.status)}"
+                    data-status="${escapeHtml(proposal.status)}"
+                    data-location="${escapeHtml(proposal.location)}"
                 >
-                    <td><strong>${proposal.site}</strong><span>${proposal.id}</span></td>
-                    <td>${proposal.location}</td>
-                    <td>${proposal.submittedBy}</td>
-                    <td><strong>${proposal.score}%</strong><span>${proposal.classification}</span></td>
-                    <td>${B2B.badge(proposal.status)}</td>
-                    <td>${proposal.submitted}</td>
-                    <td>${proposal.deadline}</td>
+                    <td><strong>${escapeHtml(proposal.site)}</strong><span>${escapeHtml(proposal.id)}</span></td>
+                    <td>${escapeHtml(proposal.location)}</td>
+                    <td>${escapeHtml(proposal.submittedBy)}</td>
+                    <td><strong>${escapeHtml(proposal.score)}%</strong><span>${escapeHtml(proposal.classification)}</span></td>
+                    <td>${B2B.badge(escapeHtml(proposal.status))}</td>
+                    <td>${escapeHtml(proposal.submitted)}</td>
+                    <td>${escapeHtml(proposal.deadline)}</td>
                     <td>
-                        <button class="review-btn proposal-review" data-id="${proposal.id}">
+                        <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">
                             ${getReviewButtonLabel(proposal.status)}
                         </button>
                     </td>
@@ -322,10 +322,10 @@ window.B2BDepartmentHead = (() => {
                                 <article class="attention-card ${tone}">
                                     <div class="focus-card-top">
                                         <i data-lucide="${getAttentionIcon()}"></i>
-                                        ${B2B.badge(status)}
+                                        ${B2B.badge(escapeHtml(status))}
                                     </div>
-                                    <h3>${site}</h3>
-                                    <p>${description}</p>
+                                    <h3>${escapeHtml(site)}</h3>
+                                    <p>${escapeHtml(description)}</p>
                                     <button class="review-btn proposal-review" data-id="${proposal?.id || ''}">
                                         Open review <i data-lucide="arrow-up-right"></i>
                                     </button>
@@ -352,23 +352,23 @@ window.B2BDepartmentHead = (() => {
                             <thead>
                                 <tr>
                                     <th>Proposal</th>
-                                    ${data.progress.map(stage => `<th>${stage}</th>`).join('')}
+                                    ${data.progress.map(stage => `<th>${escapeHtml(stage)}</th>`).join('')}
                                     <th></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 ${data.proposals.map(proposal => `
                                     <tr>
-                                        <td><strong>${proposal.site}</strong><span>${proposal.id}</span></td>
+                                        <td><strong>${escapeHtml(proposal.site)}</strong><span>${escapeHtml(proposal.id)}</span></td>
                                         ${data.progress.map((stage, index) => {
                                             const currentIndex = data.progress.indexOf(getEffectiveStage(proposal));
                                             const status = index < currentIndex
                                                 ? 'Completed'
                                                 : stage === getEffectiveStage(proposal) ? proposal.status : 'Pending';
-                                            return `<td>${B2B.badge(status)}</td>`;
+                                            return `<td>${B2B.badge(escapeHtml(status))}</td>`;
                                         }).join('')}
                                         <td>
-                                            <button class="review-btn proposal-review" data-id="${proposal.id}">View</button>
+                                            <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">View</button>
                                         </td>
                                     </tr>
                                 `).join('')}
@@ -391,12 +391,9 @@ window.B2BDepartmentHead = (() => {
                             </div>
                         </div>
                         <div class="settings-form">
-                            <label>Full Name</label>
-                            <input value="${user.name}">
-                            <label>Role</label>
-                            <input value="${department} Head" disabled>
-                            <label>Email</label>
-                            <input value="${user.email}">
+                            <label>Full Name<input value="${user.name}"></label>
+                            <label>Role<input value="${department} Head" disabled></label>
+                            <label>Email<input value="${user.email}"></label>
                             <button class="primary-btn compact save-settings">Save Changes</button>
                         </div>
                     </section>
@@ -463,9 +460,9 @@ window.B2BDepartmentHead = (() => {
             document.getElementById('proposalId').textContent = selectedProposal.id;
             document.getElementById('proposalTitle').textContent = selectedProposal.site;
             document.getElementById('proposalHeaderMeta').innerHTML = `
-                ${B2B.badge(selectedProposal.status)}
+                ${B2B.badge(escapeHtml(selectedProposal.status))}
                 <span style="font-size:10px;color:#777;margin-left:7px">
-                    ${selectedProposal.location} • Review deadline ${selectedProposal.deadline}
+                    ${escapeHtml(selectedProposal.location)} • Review deadline ${escapeHtml(selectedProposal.deadline)}
                 </span>
             `;
 
@@ -567,14 +564,14 @@ window.B2BDepartmentHead = (() => {
                         <section class="detail-section">
                             <h3>Proposal Overview</h3>
                             <div class="detail-section-body info-grid">
-                                <div class="info-item full"><span>Address</span><strong>${selectedProposal.address}</strong></div>
-                                <div class="info-item"><span>Proposed Opening</span><strong>${selectedProposal.opening}</strong></div>
-                                <div class="info-item"><span>Business Development Officer</span><strong>${selectedProposal.submittedBy}</strong></div>
-                                <div class="info-item"><span>Viability Score</span><strong class="score-large">${selectedProposal.score}%</strong></div>
-                                <div class="info-item"><span>Classification</span><strong>${selectedProposal.classification}</strong></div>
-                                <div class="info-item full"><span>Strengths</span><strong>${selectedProposal.strengths}</strong></div>
-                                <div class="info-item full"><span>Risks</span><strong>${selectedProposal.risks}</strong></div>
-                                <div class="info-item full"><span>Recommendations</span><strong>${selectedProposal.recommendations}</strong></div>
+                                <div class="info-item full"><span>Address</span><strong>${escapeHtml(selectedProposal.address)}</strong></div>
+                                <div class="info-item"><span>Proposed Opening</span><strong>${escapeHtml(selectedProposal.opening)}</strong></div>
+                                <div class="info-item"><span>Business Development Officer</span><strong>${escapeHtml(selectedProposal.submittedBy)}</strong></div>
+                                <div class="info-item"><span>Viability Score</span><strong class="score-large">${escapeHtml(selectedProposal.score)}%</strong></div>
+                                <div class="info-item"><span>Classification</span><strong>${escapeHtml(selectedProposal.classification)}</strong></div>
+                                <div class="info-item full"><span>Strengths</span><strong>${escapeHtml(selectedProposal.strengths)}</strong></div>
+                                <div class="info-item full"><span>Risks</span><strong>${escapeHtml(selectedProposal.risks)}</strong></div>
+                                <div class="info-item full"><span>Recommendations</span><strong>${escapeHtml(selectedProposal.recommendations)}</strong></div>
                             </div>
                         </section>
 
@@ -586,8 +583,8 @@ window.B2BDepartmentHead = (() => {
                                         || (index === 2 ? 'Needs Clarification' : 'Satisfied');
                                     return `
                                     <div class="check-row">
-                                        <strong style="flex:1">${requirement}</strong>
-                                        <select aria-label="${requirement} status" data-requirement="${requirement}">
+                                        <strong style="flex:1">${escapeHtml(requirement)}</strong>
+                                        <select aria-label="${escapeHtml(requirement)} status" data-requirement="${escapeHtml(requirement)}">
                                             ${CHECKLIST_OPTIONS.map(option => `
                                                 <option ${option === chosen ? 'selected' : ''}>${option}</option>
                                             `).join('')}
@@ -636,11 +633,11 @@ window.B2BDepartmentHead = (() => {
                                     <div class="document-row">
                                         <i data-lucide="file-text"></i>
                                         <div>
-                                            <strong>${document[0]}</strong>
-                                            <small>${document[1]} • Uploaded ${document[2]}</small>
+                                            <strong>${escapeHtml(document[0])}</strong>
+                                            <small>${escapeHtml(document[1])} • Uploaded ${escapeHtml(document[2])}</small>
                                         </div>
-                                        ${B2B.badge(document[3])}
-                                        <button class="document-action" aria-label="View ${document[0]}">
+                                        ${B2B.badge(escapeHtml(document[3]))}
+                                        <button class="document-action" aria-label="View ${escapeHtml(document[0])}">
                                             <i data-lucide="eye"></i>
                                         </button>
                                     </div>
@@ -663,7 +660,7 @@ window.B2BDepartmentHead = (() => {
                                     return `
                                         <div class="progress-row">
                                             <span class="progress-icon ${tone}"><i data-lucide="${icon}"></i></span>
-                                            <div><strong>${stage}</strong><small>${status}</small></div>
+                                            <div><strong>${escapeHtml(stage)}</strong><small>${escapeHtml(status)}</small></div>
                                         </div>
                                     `;
                                 }).join('')}
@@ -739,7 +736,7 @@ window.B2BDepartmentHead = (() => {
                 });
             } catch (error) {
                 console.error('Could not save the department decision:', error);
-                B2B.toast(backend.describeError?.(error) || 'Could not save the decision. Please try again.');
+                B2B.toast(backend.describeError?.(error) || 'Could not save the decision. Please try again.', 'error');
                 return; // keep both modals open so the reviewer can retry
             } finally {
                 button.disabled = false;

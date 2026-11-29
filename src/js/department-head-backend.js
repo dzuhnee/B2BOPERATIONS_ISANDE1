@@ -1,14 +1,12 @@
 import { auth, db } from "./firebase.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-function waitForSignedInUser(){
-    return new Promise(resolve=>{
-        const unsubscribe = onAuthStateChanged(auth, user=>{
-            unsubscribe();
-            resolve(user);
-        });
-    });
+// Waits for Firebase's persisted session to finish rehydrating before reading
+// auth.currentUser, instead of trusting the first onAuthStateChanged callback
+// (which can fire with a transient null on a freshly-opened tab).
+async function waitForSignedInUser(){
+    await auth.authStateReady();
+    return auth.currentUser;
 }
 
 function formatDate(value){

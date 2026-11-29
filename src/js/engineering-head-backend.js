@@ -64,7 +64,10 @@ function formatDecisionTime(iso){
 function applyReviews(reviews){
     const byId = new Map(reviews.map(review=>[review.id, review]));
     proposals.forEach(proposal=>{
-        const seed = seedState.get(proposal.id);
+        const seed = seedState.get(proposal.id) || {
+            status:proposal.status || "Pending Review",
+            history:proposal.history || []
+        };
         const review = byId.get(proposal.id);
         proposal.status = review?.status || seed.status;
         proposal.checklists = review?.checklist ? { Engineering:review.checklist } : {};
@@ -184,7 +187,7 @@ async function saveSettingsSection(button){
         window.B2B.toast("Settings saved.");
     }catch(error){
         if(!(error instanceof ValidationError)) console.error("Could not save settings:", error);
-        window.B2B.toast(describeError(error, "save your settings"));
+        window.B2B.toast(describeError(error, "save your settings"), 'error');
     }finally{
         button.disabled = false;
         button.textContent = label;
@@ -209,7 +212,7 @@ async function initialize(){
     // No seed: proposals without a saved review keep their bundled state.
     watchCollection(REVIEWS, [], applyReviews, error=>{
         console.error("Could not load engineering reviews:", error);
-        window.B2B.toast(describeError(error, "load saved engineering decisions"));
+        window.B2B.toast(describeError(error, "load saved engineering decisions"), 'error');
     });
 }
 

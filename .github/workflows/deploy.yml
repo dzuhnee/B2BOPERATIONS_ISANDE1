@@ -20,3 +20,17 @@ jobs:
       - run: npx vercel@latest pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
       - run: npx vercel@latest build --prod --token=${{ secrets.VERCEL_TOKEN }}
       - run: npx vercel@latest deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+
+  deploy-firestore-rules:
+    # FE-001: publishes firestore.rules on every push to main, so role
+    # enforcement can't silently drift out of sync with what's committed
+    # (previously this was a manual, easy-to-forget step -- see
+    # ISANDE2_JIRA_PLAN.md's 12 Nov note). Requires repo secrets
+    # FIREBASE_TOKEN (`firebase login:ci`) and FIREBASE_PROJECT_ID.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npx firebase-tools@latest deploy --only firestore:rules --project "${{ secrets.FIREBASE_PROJECT_ID }}" --token "${{ secrets.FIREBASE_TOKEN }}"

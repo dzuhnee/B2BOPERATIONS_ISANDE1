@@ -180,7 +180,7 @@ async function saveSettingsSection(button){
         window.B2B.toast("Settings saved.");
     }catch(error){
         if(!(error instanceof ValidationError)) console.error("Could not save settings:", error);
-        window.B2B.toast(describeError(error, "save your settings"));
+        window.B2B.toast(describeError(error, "save your settings"), 'error');
     }finally{
         button.disabled = false;
         button.textContent = label;
@@ -205,7 +205,7 @@ async function initialize(){
     // No seed: proposals without a saved review keep their bundled state.
     watchCollection(REVIEWS, [], applyReviews, error=>{
         console.error("Could not load legal reviews:", error);
-        window.B2B.toast(describeError(error, "load saved legal decisions"));
+        window.B2B.toast(describeError(error, "load saved legal decisions"), 'error');
     });
 }
 

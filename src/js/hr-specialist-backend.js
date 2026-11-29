@@ -14,8 +14,8 @@ async function init(){
     if(batches.empty)data.batches.forEach(b=>batch.set(doc(db,'hrBatches',b.id),{...b,updatedBy:session.email}));
     await batch.commit();
   }
-  onSnapshot(collection(db,'hrApplicants'),snapshot=>{data.applicants=snapshot.docs.map(d=>({...d.data(),id:d.id}));notify()},error=>window.B2B.toast(describeError(error,'load applicants')));
-  onSnapshot(collection(db,'hrBatches'),snapshot=>{data.batches=snapshot.docs.map(d=>({...d.data(),id:d.id}));notify()},error=>window.B2B.toast(describeError(error,'load training batches')));
+  onSnapshot(collection(db,'hrApplicants'),snapshot=>{data.applicants=snapshot.docs.map(d=>({...d.data(),id:d.id}));notify()},error=>window.B2B.toast(describeError(error,'load applicants'),'error'));
+  onSnapshot(collection(db,'hrBatches'),snapshot=>{data.batches=snapshot.docs.map(d=>({...d.data(),id:d.id}));notify()},error=>window.B2B.toast(describeError(error,'load training batches'),'error'));
   settings=await loadSettings(session).catch(()=>null);
   ready=true;notify();
 }
@@ -44,4 +44,4 @@ window.hrBackend={
   applySettings(root){applySettingsForm(root,settings)},
   describeError
 };
-init().catch(error=>{console.error(error);window.B2B?.toast(describeError(error,'load HR records'))});
+init().catch(error=>{console.error(error);window.B2B?.toast(describeError(error,'load HR records'),'error')});

@@ -18,7 +18,9 @@ const saveButton = document.getElementById('saveReview');
 const cancelButton = document.getElementById('cancelModal');
 const toast = document.getElementById('toast');
 const pageContent = document.querySelector('.page-content');
-const overviewHTML = pageContent.innerHTML;
+// Seeded reports and performance rows have no date/period field; they belong to these.
+const SEED_REPORT_DATE = '2026-07-20';
+const SEED_PERIOD = '2026-07';
 
 const branches = [
   {id:'BR-001',name:'Pulilan, Bulacan',region:'Bulacan',manager:'Andrea Cruz',report:'Submitted 8:42 AM',score:96,status:'Strong',note:''},
@@ -96,13 +98,65 @@ const tableStatusClass = status => ['Action Required','Overdue','Pending'].inclu
 const formatDate = value => new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric'}).format(new Date(`${value}T00:00:00`));
 const formatMonth = value => new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric'}).format(new Date(`${value}-01T00:00:00`));
 
-function branchesTemplate(){
-  return `<div class="welcome-row"><div><p class="eyebrow">BRANCH NETWORK</p><h1>Branches</h1><p>Monitor all franchise branches assigned to Bea Hernandez.</p></div><button class="primary-btn compact" type="button" data-area-action="branch-note">${icon('message-square-plus')} Add Branch Note</button></div>
+/* ---------- Derived figures (all computed from the live Firestore records) ---------- */
+const reportDateOf = report => report.date || SEED_REPORT_DATE;
+const periodOf = row => row.period || SEED_PERIOD;
+const reportsForDate = () => dailyReports.filter(report => reportDateOf(report) === reportDate);
+const performanceForPeriod = () => performanceRows.filter(row => periodOf(row) === performancePeriod);
+const openIncidents = () => incidents.filter(item => item.status !== 'Resolved');
+const average = values => values.length ? Math.round(values.reduce((sum, value) => sum + Number(value || 0), 0) / values.length) : 0;
+const userFirstName = () => (session?.name || 'Bea Hernandez').replace(/^(Engr\.|Atty\.)\s*/, '').split(/\s+/)[0];
+const greeting = () => { const hour = new Date().getHours(); return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'; };
+const todayLabel = () => new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric'}).format(new Date());
+const activityWhen = item => item.createdAt ? formatWhen(item.createdAt) : item.when;
+const emptyRow = (columns, text) => `<tr><td colspan="${columns}">${escapeHtml(text)}</td></tr>`;
+
+function incidentRow(item){
+  return `<tr data-search="${escapeHtml(`${item.title} ${item.branch} ${item.priority} ${item.status}`)}"><td><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.id)}</span></td><td>${escapeHtml(item.branch)}</td><td>${escapeHtml(item.reported)}</td><td><span class="priority ${escapeHtml(String(item.priority).toLowerCase())}">${escapeHtml(item.priority)}</span></td><td><span class="table-status ${tableStatusClass(item.status)}">${escapeHtml(item.status)}</span></td><td><button class="review-btn" type="button" data-area-action="incident-review" data-id="${escapeHtml(item.id)}">Review</button></td></tr>`;
+}
+
+function overviewTemplate(){
+  const open = openIncidents();
+  const high = open.filter(item => item.priority === 'High');
+  const overdue = correctiveActions.filter(item => item.status === 'Overdue');
+  const todays = reportsForDate();
+  const submitted = todays.filter(report => report.status !== 'Pending').length;
+  const ranked = [...branches].sort((left, right) => right.score - left.score);
+  const attentionCount = high.length + overdue.length;
+  const banner = attentionCount
+    ? `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${attentionCount} ${attentionCount === 1 ? 'item requires' : 'items require'} your attention</strong><span>${high.length} high-priority ${high.length === 1 ? 'incident' : 'incidents'} and ${overdue.length} overdue corrective ${overdue.length === 1 ? 'action' : 'actions'} need review.</span></div><button data-open-section="${high.length ? 'incidents' : 'actions'}">Review now ${icon('arrow-right')}</button></div>`
+    : '';
+  return `<div class="welcome-row"><div><p class="eyebrow">AREA OPERATIONS</p><h1>${greeting()}, ${escapeHtml(userFirstName())}!</h1><p>Here is the current performance overview for your assigned franchise branches.</p></div><div class="date-control">${icon('calendar-days')}<span>${todayLabel()}</span></div></div>
+  ${banner}
   <div class="stats-grid">
-    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Total Branches</span><strong>8</strong><small>All currently active</small></div></article>
-    <article class="stat-card"><div class="stat-icon green">${icon('badge-check')}</div><div><span>Strong Performing</span><strong>5</strong><small>Score of 90% or above</small></div></article>
-    <article class="stat-card"><div class="stat-icon yellow">${icon('clock-3')}</div><div><span>Reports Pending</span><strong>${dailyReports.filter(report=>report.status==='Pending').length}</strong><small>Due before 5:00 PM</small></div></article>
-    <article class="stat-card"><div class="stat-icon orange">${icon('circle-alert')}</div><div><span>Needs Attention</span><strong>1</strong><small>Paombong, Bulacan</small></div></article>
+    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Branches Monitored</span><strong>${branches.length}</strong><small><b>${branches.length} active</b> across ${escapeHtml([...new Set(branches.map(branch => branch.region))].join(' and '))}</small></div></article>
+    <article class="stat-card"><div class="stat-icon yellow">${icon('file-check-2')}</div><div><span>Reports Submitted</span><strong>${submitted}<span>/${todays.length}</span></strong><small>${todays.length - submitted} pending for ${formatDate(reportDate)}</small></div></article>
+    <article class="stat-card"><div class="stat-icon orange">${icon('triangle-alert')}</div><div><span>Open Incidents</span><strong>${open.length}</strong><small><b>${high.length} high priority</b> for review</small></div></article>
+    <article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Average Performance</span><strong>${average(branches.map(branch => branch.score))}%</strong><small>Across ${branches.length} branches</small></div></article>
+  </div>
+  <div class="dashboard-grid">
+    <section class="panel branch-panel"><div class="panel-heading"><div><h2>Branch Performance</h2><p>Current operational standing of assigned branches</p></div><button class="text-btn" data-open-section="branches">View all ${icon('arrow-up-right')}</button></div><div class="branch-list">
+      ${ranked.slice(0, 4).map((branch, index) => `<article class="branch-row" data-search="${escapeHtml(`${branch.name} ${branch.status} ${branch.score}`)}"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(branch.name)}</strong><span>${escapeHtml(branch.id)} • ${escapeHtml(branch.region)}</span></div><div class="score"><strong>${branch.score}%</strong><div><span style="width:${Math.max(0, Math.min(100, Number(branch.score) || 0))}%"></span></div></div><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></article>`).join('')}
+    </div></section>
+    <section class="panel activity-panel"><div class="panel-heading"><div><h2>Recent Activity</h2><p>Latest branch updates</p></div><button class="icon-btn" type="button" data-area-action="activity-history" aria-label="View activity history">${icon('more-horizontal')}</button></div><div class="timeline">
+      ${activityHistory.slice(0, 4).map(item => `<div class="timeline-item"><span class="dot ${escapeHtml(item.tone)}">${icon(item.tone === 'red' ? 'alert-triangle' : item.tone === 'green' ? 'check' : item.tone === 'yellow' ? 'clipboard-check' : 'message-square')}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description)}</p><small>${escapeHtml(activityWhen(item))}</small></div></div>`).join('') || '<p>No activity yet.</p>'}
+    </div></section>
+  </div>
+  <section class="panel incident-panel"><div class="panel-heading"><div><h2>Incidents Requiring Review</h2><p>Open items that may affect branch operations</p></div><button class="text-btn" data-open-section="incidents">View incident log ${icon('arrow-right')}</button></div><div class="table-wrap"><table><thead><tr><th>Incident</th><th>Branch</th><th>Reported</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>
+    ${open.slice(0, 5).map(incidentRow).join('') || emptyRow(6, 'No open incidents. All reported incidents are resolved.')}
+  </tbody></table></div></section>`;
+}
+
+function branchesTemplate(){
+  const strong = branches.filter(branch => Number(branch.score) >= 90);
+  const attention = branches.filter(branch => branch.status === 'Needs Attention');
+  const pending = reportsForDate().filter(report => report.status === 'Pending').length;
+  return `<div class="welcome-row"><div><p class="eyebrow">BRANCH NETWORK</p><h1>Branches</h1><p>Monitor all franchise branches assigned to ${escapeHtml(session?.name || 'Bea Hernandez')}.</p></div><button class="primary-btn compact" type="button" data-area-action="branch-note">${icon('message-square-plus')} Add Branch Note</button></div>
+  <div class="stats-grid">
+    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Total Branches</span><strong>${branches.length}</strong><small>All currently active</small></div></article>
+    <article class="stat-card"><div class="stat-icon green">${icon('badge-check')}</div><div><span>Strong Performing</span><strong>${strong.length}</strong><small>Score of 90% or above</small></div></article>
+    <article class="stat-card"><div class="stat-icon yellow">${icon('clock-3')}</div><div><span>Reports Pending</span><strong>${pending}</strong><small>For ${formatDate(reportDate)}</small></div></article>
+    <article class="stat-card"><div class="stat-icon orange">${icon('circle-alert')}</div><div><span>Needs Attention</span><strong>${attention.length}</strong><small>${escapeHtml(attention.map(branch => branch.name).join(', ') || 'No branch flagged')}</small></div></article>
   </div>
   <section class="panel"><div class="panel-heading"><div><h2>Assigned Franchise Branches</h2><p>Operational status, manager, and latest report</p></div></div><div class="table-wrap"><table><thead><tr><th>Branch</th><th>Branch Manager</th><th>Daily Report</th><th>Performance</th><th>Status</th><th></th></tr></thead><tbody>
     ${branches.map(branch=>`<tr data-search="${escapeHtml(`${branch.name} ${branch.region} ${branch.manager} ${branch.status}`)}"><td><strong>${escapeHtml(branch.name)}</strong><span>${branch.id} • ${escapeHtml(branch.region)}</span></td><td>${escapeHtml(branch.manager)}</td><td>${escapeHtml(branch.report)}</td><td>${branch.score}%</td><td><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></td><td><button class="review-btn" type="button" data-area-action="branch-detail" data-id="${branch.id}">View</button></td></tr>`).join('')}
@@ -110,12 +164,14 @@ function branchesTemplate(){
 }
 
 function reportsTemplate(){
-  const reviewed=dailyReports.filter(report=>report.status==='Reviewed').length;
-  const pending=dailyReports.filter(report=>report.status==='Pending').length;
+  const reports=reportsForDate();
+  const reviewed=reports.filter(report=>report.status==='Reviewed').length;
+  const pending=reports.filter(report=>report.status==='Pending').length;
   return `<div class="welcome-row"><div><p class="eyebrow">DAILY OPERATIONS</p><h1>Daily Reports</h1><p>Review branch submissions, sales summaries, staffing, and operational notes.</p></div><button class="date-control" type="button" data-area-action="report-date">${icon('calendar-days')}<span>${formatDate(reportDate)}</span></button></div>
-  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('file-check-2')}</div><div><span>Submitted</span><strong>${dailyReports.length-pending}</strong><small>Out of 8 branches</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('hourglass')}</div><div><span>Pending</span><strong>${pending}</strong><small>Missing daily submissions</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('receipt-text')}</div><div><span>For Review</span><strong>${dailyReports.filter(report=>report.status==='For Review').length}</strong><small>Flagged operational notes</small></div></article><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Reviewed</span><strong>${reviewed}</strong><small>Completed by Bea</small></div></article></div>
+  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('file-check-2')}</div><div><span>Submitted</span><strong>${reports.length-pending}</strong><small>Out of ${branches.length} branches</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('hourglass')}</div><div><span>Pending</span><strong>${pending}</strong><small>Missing daily submissions</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('receipt-text')}</div><div><span>For Review</span><strong>${reports.filter(report=>report.status==='For Review').length}</strong><small>Flagged operational notes</small></div></article><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Reviewed</span><strong>${reviewed}</strong><small>Completed reviews</small></div></article></div>
   <section class="panel"><div class="panel-heading"><div><h2>Branch Reports for ${formatDate(reportDate)}</h2><p>Open a submission to inspect and record the management review</p></div></div><div class="table-wrap"><table><thead><tr><th>Branch</th><th>Submitted</th><th>Sales Status</th><th>Operations</th><th>Review Status</th><th></th></tr></thead><tbody>
-  ${dailyReports.map(report=>`<tr data-search="${escapeHtml(`${report.branch} ${report.status} ${report.sales} ${report.operations}`)}"><td><strong>${escapeHtml(report.branch)}</strong><span>${report.id}</span></td><td>${escapeHtml(report.submitted)}</td><td>${escapeHtml(report.sales)}</td><td>${escapeHtml(report.operations)}</td><td><span class="table-status ${tableStatusClass(report.status)}">${escapeHtml(report.status)}</span></td><td>${report.status==='Pending'?`<button class="review-btn" type="button" data-area-action="send-reminder" data-id="${report.id}" ${report.reminderSent?'disabled':''}>${report.reminderSent?'Reminder Sent':'Send Reminder'}</button>`:`<button class="review-btn" type="button" data-area-action="report-review" data-id="${report.id}">${report.status==='Reviewed'?'Open':'Review'}</button>`}</td></tr>`).join('')}
+  ${reports.length?'':emptyRow(6,`No branch reports were filed for ${formatDate(reportDate)}. Choose another date.`)}
+  ${reports.map(report=>`<tr data-search="${escapeHtml(`${report.branch} ${report.status} ${report.sales} ${report.operations}`)}"><td><strong>${escapeHtml(report.branch)}</strong><span>${report.id}</span></td><td>${escapeHtml(report.submitted)}</td><td>${escapeHtml(report.sales)}</td><td>${escapeHtml(report.operations)}</td><td><span class="table-status ${tableStatusClass(report.status)}">${escapeHtml(report.status)}</span></td><td>${report.status==='Pending'?`<button class="review-btn" type="button" data-area-action="send-reminder" data-id="${report.id}" ${report.reminderSent?'disabled':''}>${report.reminderSent?'Reminder Sent':'Send Reminder'}</button>`:`<button class="review-btn" type="button" data-area-action="report-review" data-id="${report.id}">${report.status==='Reviewed'?'Open':'Review'}</button>`}</td></tr>`).join('')}
   </tbody></table></div></section>`;
 }
 
@@ -135,22 +191,43 @@ function actionsTemplate(){
   </tbody></table></div></section>`;
 }
 
+function focusItems(){
+  const items=[];
+  const high=openIncidents().find(item=>item.priority==='High');
+  if(high) items.push(['red','triangle-alert',`Resolve ${high.branch} incident`,high.title,'High priority']);
+  const overdue=correctiveActions.find(item=>item.status==='Overdue');
+  if(overdue) items.push(['yellow','clipboard-check',`Follow up ${overdue.id}`,`${overdue.title} — ${overdue.owner}`,`Due ${formatDate(overdue.due)}`]);
+  const top=[...performanceForPeriod()].sort((left,right)=>right.score-left.score)[0];
+  if(top) items.push(['green','award',`Recognize ${top.branch} performance`,'Share branch practices with the area network.','Recommended']);
+  return items;
+}
+
 function performanceTemplate(){
-  return `<div class="welcome-row"><div><p class="eyebrow">PERFORMANCE ANALYTICS</p><h1>Performance</h1><p>Compare branch operations and identify improvement opportunities.</p></div><div class="area-heading-actions"><button class="secondary-btn compact" type="button" data-area-action="performance-compare">Compare Branches</button><button class="date-control" type="button" data-area-action="performance-period">${icon('calendar-range')}<span>${formatMonth(performancePeriod)}</span></button></div></div>
-  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Area Average</span><strong>91%</strong><small><b>+3.2%</b> vs. last month</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('trophy')}</div><div><span>Top Branch</span><strong>96%</strong><small>Pulilan, Bulacan</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('star')}</div><div><span>Target Met</span><strong>6/8</strong><small>Two branches below 90%</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('arrow-up-right')}</div><div><span>Most Improved</span><strong>+8%</strong><small>Mexico, Pampanga</small></div></article></div>
+  const rows=[...performanceForPeriod()].sort((left,right)=>right.score-left.score);
+  const top=rows[0];
+  const metTarget=rows.filter(item=>Number(item.score)>=90).length;
+  const improving=rows.filter(item=>item.trend==='Improving');
+  const focus=focusItems();
+  return `<div class="welcome-row"><div><p class="eyebrow">PERFORMANCE ANALYTICS</p><h1>Performance</h1><p>Compare branch operations and identify improvement opportunities.</p></div><div class="area-heading-actions"><button class="secondary-btn compact" type="button" data-area-action="performance-compare" ${rows.length?'':'disabled'}>Compare Branches</button><button class="date-control" type="button" data-area-action="performance-period">${icon('calendar-range')}<span>${formatMonth(performancePeriod)}</span></button></div></div>
+  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Area Average</span><strong>${average(rows.map(item=>item.score))}%</strong><small>${rows.length} branches scored</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('trophy')}</div><div><span>Top Branch</span><strong>${top?`${top.score}%`:'—'}</strong><small>${escapeHtml(top?.branch||'No data for this period')}</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('star')}</div><div><span>Target Met</span><strong>${metTarget}/${rows.length}</strong><small>${rows.length-metTarget} below 90%</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('arrow-up-right')}</div><div><span>Improving</span><strong>${improving.length}</strong><small>${escapeHtml(improving.map(item=>item.branch).join(', ')||'No improving trend')}</small></div></article></div>
   <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Branch Ranking</h2><p>Composite score from reports, incidents, and compliance</p></div></div><div class="branch-list">
-    ${performanceRows.map((item,index)=>`<article class="branch-row performance-branch-row" data-search="${escapeHtml(`${item.branch} ${item.status} ${item.trend}`)}"><div class="branch-rank">${index+1}</div><div class="branch-name"><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.summary)}</span></div><div class="score"><strong>${item.score}%</strong><div><span style="width:${item.score}%"></span></div></div><span class="status ${statusClass(item.status)}">${escapeHtml(item.status)}</span><button class="review-btn" type="button" data-area-action="performance-detail" data-id="${item.id}">View</button></article>`).join('')}
-  </div></section><section class="panel"><div class="panel-heading"><div><h2>Area Manager Focus</h2><p>Recommended priorities</p></div></div><div class="timeline"><div class="timeline-item"><span class="dot red">${icon('triangle-alert')}</span><div><strong>Resolve Paombong equipment incident</strong><p>Confirm technician visit and food-safety controls.</p><small>High priority</small></div></div><div class="timeline-item"><span class="dot yellow">${icon('users')}</span><div><strong>Review Malolos staffing plan</strong><p>Prevent another delayed branch opening.</p><small>Due tomorrow</small></div></div><div class="timeline-item"><span class="dot green">${icon('award')}</span><div><strong>Recognize Pulilan performance</strong><p>Share branch practices with the area network.</p><small>Recommended</small></div></div></div></section></div>`;
+    ${rows.length?'':`<p>No performance scores were recorded for ${formatMonth(performancePeriod)}. Choose another period.</p>`}
+    ${rows.map((item,index)=>`<article class="branch-row performance-branch-row" data-search="${escapeHtml(`${item.branch} ${item.status} ${item.trend}`)}"><div class="branch-rank">${index+1}</div><div class="branch-name"><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.summary)}</span></div><div class="score"><strong>${item.score}%</strong><div><span style="width:${item.score}%"></span></div></div><span class="status ${statusClass(item.status)}">${escapeHtml(item.status)}</span><button class="review-btn" type="button" data-area-action="performance-detail" data-id="${item.id}">View</button></article>`).join('')}
+  </div></section><section class="panel"><div class="panel-heading"><div><h2>Area Manager Focus</h2><p>Recommended priorities</p></div></div><div class="timeline">${focus.map(([tone,name,title,text,note])=>`<div class="timeline-item"><span class="dot ${tone}">${icon(name)}</span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(text)}</p><small>${escapeHtml(note)}</small></div></div>`).join('')||'<p>No open priorities. Every incident and action is on track.</p>'}</div></section></div>`;
 }
 
 const sectionTemplates = {branches:branchesTemplate,reports:reportsTemplate,incidents:incidentsTemplate,actions:actionsTemplate,performance:performanceTemplate,settings:()=>`
-  <div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Bea Hernandez's Area Manager dashboard preferences.</p></div></div>
-  <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in reports and management reviews</p></div></div><div class="settings-form"><label>Full Name</label><input value="Bea Hernandez"><label>Role</label><input value="Area Manager" disabled><label>Email Address</label><input value="bea.hernandez@5joys.com"><button class="primary-btn compact save-settings" type="button">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> High-priority incident alerts</label><label><input type="checkbox" checked> Missing daily report reminders</label><label><input type="checkbox" checked> Corrective action due-date alerts</label><label><input type="checkbox"> Weekly performance summary email</label><button class="primary-btn compact save-settings" type="button">Update Preferences</button></div></section></div>`};
+  <div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage ${escapeHtml(session?.name || 'Bea Hernandez')}'s Area Manager dashboard preferences.</p></div></div>
+  <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in reports and management reviews</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeHtml(session?.name || 'Bea Hernandez')}"></label><label>Role<input value="Area Manager" disabled></label><label>Email Address<input value="${escapeHtml(session?.email || 'bea.hernandez@5joys.com')}"></label><button class="primary-btn compact save-settings" type="button">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> High-priority incident alerts</label><label><input type="checkbox" checked> Missing daily report reminders</label><label><input type="checkbox" checked> Corrective action due-date alerts</label><label><input type="checkbox"> Weekly performance summary email</label><button class="primary-btn compact save-settings" type="button">Update Preferences</button></div></section></div>`};
 
 function initIcons(){ if(window.lucide) window.lucide.createIcons(); }
-function showToast(message='Changes saved successfully.'){
+const TOAST_ICONS={success:'circle-check',error:'circle-alert',warning:'triangle-alert'};
+function showToast(message='Changes saved successfully.',type='success'){
   toast.querySelector('span').textContent=message;
-  toast.classList.add('show');
+  toast.classList.remove('success','error','warning');
+  toast.classList.add(type,'show');
+  const i=toast.querySelector('i');
+  if(i){i.setAttribute('data-lucide',TOAST_ICONS[type]||TOAST_ICONS.success);if(window.lucide)window.lucide.createIcons();}
   window.setTimeout(()=>toast.classList.remove('show'),2600);
 }
 function applySearch(query=document.getElementById('globalSearch').value){
@@ -159,7 +236,7 @@ function applySearch(query=document.getElementById('globalSearch').value){
 }
 function renderSection(section=currentSection,{scroll=true}={}){
   currentSection=section;
-  pageContent.innerHTML=section==='overview'?overviewHTML:sectionTemplates[section]();
+  pageContent.innerHTML=section==='overview'?overviewTemplate():sectionTemplates[section]();
   pageContent.dataset.currentSection=section;
   if(section==='settings') applySettingsForm(pageContent,savedSettings);
   applySearch();
@@ -168,8 +245,10 @@ function renderSection(section=currentSection,{scroll=true}={}){
 }
 function rerender(){ renderSection(currentSection,{scroll:false}); }
 function updateBadges(){
-  const badge=document.querySelector('.nav-item[data-section="incidents"] em');
-  if(badge) badge.textContent=incidents.filter(item=>item.status!=='Resolved').length;
+  const incidentBadge=document.querySelector('.nav-item[data-section="incidents"] em');
+  if(incidentBadge) incidentBadge.textContent=openIncidents().length;
+  const reportBadge=document.querySelector('.nav-item[data-section="reports"] em');
+  if(reportBadge) reportBadge.textContent=reportsForDate().filter(report=>['For Review','Pending'].includes(report.status)).length;
 }
 
 function fieldGrid(contents){ return `<div class="area-modal-grid">${contents}</div>`; }
@@ -222,7 +301,7 @@ function openDialog(kind,id){
   }
   if(kind==='performance-compare'){
     title='Branch Performance Comparison'; description=`Composite operational indicators for ${formatMonth(performancePeriod)}.`; saveButton.textContent='Done'; cancelButton.hidden=true;
-    fields=`<div class="area-comparison">${performanceRows.map(item=>`<article><div><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.trend)}</span></div><b>${item.score}%</b><div class="area-comparison-bar"><span style="width:${item.score}%"></span></div></article>`).join('')}</div>`;
+    fields=`<div class="area-comparison">${[...performanceForPeriod()].sort((left,right)=>right.score-left.score).map(item=>`<article><div><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.trend)}</span></div><b>${item.score}%</b><div class="area-comparison-bar"><span style="width:${item.score}%"></span></div></article>`).join('')}</div>`;
   }
   if(kind==='performance-detail'){
     const item=performanceRows.find(row=>row.id===id); title=`${item.branch} Performance`; description=`${formatMonth(performancePeriod)} • ${item.summary}`; saveButton.textContent='Save Coaching Note';
@@ -362,7 +441,7 @@ async function saveDialog(){
   const {kind,id}=activeWorkflow;
   if(['activity-history','performance-compare'].includes(kind)){ closeDialog(); return; }
   // Reporting date and period only change what is displayed, so they stay local.
-  if(kind==='report-date'){ reportDate=value('areaReportDate'); closeDialog(); renderSection(currentSection); showToast(`Showing reports for ${formatDate(reportDate)}.`); return; }
+  if(kind==='report-date'){ reportDate=value('areaReportDate'); closeDialog(); renderSection(currentSection); updateBadges(); showToast(`Showing reports for ${formatDate(reportDate)}.`); return; }
   if(kind==='performance-period'){ performancePeriod=value('areaPeriod'); closeDialog(); renderSection(currentSection); showToast(`Performance period changed to ${formatMonth(performancePeriod)}.`); return; }
   if(!ensureConnected()) return;
 
@@ -373,7 +452,7 @@ async function saveDialog(){
     showToast(message);
   }catch(error){
     if(!(error instanceof ValidationError)) console.error(`Could not save ${kind}:`,error);
-    showToast(describeError(error,'save this update'));
+    showToast(describeError(error,'save this update'),'error');
   }finally{
     setBusy(saveButton,false);
   }
@@ -390,7 +469,7 @@ async function sendReminder(button){
     showToast(`Reminder sent to ${report.branch}.`);
   }catch(error){
     console.error('Could not record reminder:',error);
-    showToast(describeError(error,'send this reminder'));
+    showToast(describeError(error,'send this reminder'),'error');
     setBusy(button,false);
   }
 }
@@ -405,7 +484,7 @@ async function saveSettingsSection(button){
     showToast('Settings saved.');
   }catch(error){
     if(!(error instanceof ValidationError)) console.error('Could not save settings:',error);
-    showToast(describeError(error,'save your settings'));
+    showToast(describeError(error,'save your settings'),'error');
   }finally{
     setBusy(button,false);
   }
@@ -420,8 +499,6 @@ document.querySelectorAll('.nav-item[data-section]').forEach(item=>item.addEvent
 document.addEventListener('click',event=>{
   const opener=event.target.closest('[data-open-section]');
   if(opener){ document.querySelector(`.nav-item[data-section="${opener.dataset.openSection}"]`)?.click(); return; }
-  const legacyIncident=event.target.closest('[data-incident]');
-  if(legacyIncident){ const incident=incidents.find(item=>item.title===legacyIncident.dataset.incident); if(incident) openDialog('incident-review',incident.id); return; }
   const action=event.target.closest('[data-area-action]');
   if(action){
     if(action.dataset.areaAction==='send-reminder'){ sendReminder(action); return; }
@@ -439,24 +516,26 @@ document.addEventListener('keydown',event=>{ if(event.key==='Escape'&&modal.clas
 document.getElementById('globalSearch').addEventListener('input',event=>applySearch(event.target.value));
 // Fallback only: once requireRole() resolves, role-backend.js handles logout and also ends the Firebase session.
 document.getElementById('logoutBtn').addEventListener('click',()=>{ localStorage.removeItem('loggedInUser'); localStorage.removeItem('b2bUserRole'); localStorage.removeItem('b2bUserName'); window.location.href='index.html'; });
-initIcons();
+renderSection('overview',{scroll:false});
+updateBadges();
 
 async function connectBackend(){
   session=await requireRole('Area Manager');
+  if(currentSection!=='settings') rerender(); // greeting and profile use the signed-in name
   loadSettings(session).then(settings=>{ savedSettings=settings; if(currentSection==='settings') rerender(); })
     .catch(error=>console.error('Could not load settings:',error));
 
   let lastError=0;
   const reportError=name=>error=>{
     console.error(`Firestore ${name} listener failed:`,error);
-    if(Date.now()-lastError>3000){ lastError=Date.now(); showToast(describeError(error,'load Area Manager records')); }
+    if(Date.now()-lastError>3000){ lastError=Date.now(); showToast(describeError(error,'load Area Manager records'),'error'); }
   };
   Object.entries(STORES).forEach(([name,store])=>{
     watchCollection(name,store.seed,records=>{
       store.records.splice(0,store.records.length,...records);
       updateBadges();
-      // Overview is static markup and Settings holds unsaved typing, so neither is redrawn.
-      if(!['overview','settings'].includes(currentSection)) rerender();
+      // Settings may hold unsaved typing, so it is not redrawn.
+      if(currentSection!=='settings') rerender();
     },reportError(name));
   });
 }
