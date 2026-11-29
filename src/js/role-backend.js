@@ -35,6 +35,7 @@ export const ROLE_ACCOUNTS = {
     "Supply Chain Officer": ["joel.navarro@5joys.com"],
     "Legal Head": ["atty.maya.santos@5joys.com"],
     "Engineering Head": ["engr.nina.cruz@5joys.com"],
+    "Store Trainer": ["michael.dela.cruz@5joys.com"],
     "Finance Head": ["carlo.lim@5joys.com"],
     "Operations Head": ["carlos.reyes@5joys.com"],
     "HR Specialist": ["angela.santos@5joys.com"]
