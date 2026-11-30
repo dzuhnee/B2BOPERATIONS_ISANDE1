@@ -20,11 +20,20 @@ window.B2BDepartmentHead = (() => {
     const VALID_DEPARTMENTS = ['Operations', 'Legal', 'Finance', 'Engineering'];
     const CHECKLIST_OPTIONS = ['Not Reviewed', 'Satisfied', 'Needs Clarification', 'Incomplete', 'Not Applicable'];
     const BLOCKING_CHECKLIST_VALUES = ['Not Reviewed', 'Needs Clarification', 'Incomplete'];
-    const money = value => `₱${Number(value || 0).toLocaleString('en-PH', { maximumFractionDigits: 0 })}`;
+    const money = value => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[character]));
 
+    const financeFields = [
+        ['projectedInvestment', 'Projected investment (PHP)', 'Total capital required before opening.'],
+        ['annualNetReturn', 'Expected annual net return (PHP)', 'Annual profit after operating costs; may be negative.'],
+        ['monthlyOperatingCost', 'Monthly operating cost (PHP)', 'Recurring costs including rent, payroll and utilities.'],
+        ['availableBudget', 'Available budget (PHP)', 'Confirmed funding available for this proposal.'],
+        ['hurdleRate', 'Required annual ROI (%)', 'Finance-approved minimum annual return on investment.']
+    ];
+
+    const TODAY_ISO = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
     function initialize(roleConfig) {
         const data = window.departmentHeadData;
         const department = typeof roleConfig === 'string'
@@ -55,6 +64,15 @@ window.B2BDepartmentHead = (() => {
         let pendingDecision = null;
         let uploadedDocuments = new Map();
         let dataLoaded = false;
+        let loadError = '';
+        let savedReviews = new Map();
+        let sourceApplications = [];
+        function mergeReviews() {
+            data.proposals.splice(0, data.proposals.length, ...sourceApplications.map(proposal => {
+                const review = savedReviews.get(proposal.id);
+                return review ? {...proposal, status: review.status, financialAssessment: review.financialAssessment || proposal.financialAssessment, checklists: {[department]: review.checklist}, history: [...(proposal.history || []), ...(review.history || []).map(item => [department, item.reviewer, item.status, item.remarks + (item.financialAssessment ? ` | Investment: ${Number.isFinite(item.financialAssessment.projectedInvestment) ? money(item.financialAssessment.projectedInvestment) : 'Not provided'}. Source: ${item.financialAssessment.evidence || 'Not provided'}` : ''), new Date(item.decidedAt).toLocaleString('en-PH')])]} : {...proposal};
+            }));
+        }
 
         setRoleIdentity();
         bindPageEvents();
@@ -73,9 +91,13 @@ window.B2BDepartmentHead = (() => {
             /** Replaces the proposal list with the latest live Firestore applications. */
             setApplications(applications) {
                 dataLoaded = true;
-                data.proposals.splice(0, data.proposals.length, ...applications);
+                loadError = '';
+                sourceApplications = applications;
+                mergeReviews();
                 this.refresh();
-            }
+            },
+            setReviews(reviews) { savedReviews = reviews; mergeReviews(); this.refresh(); },
+            setLoadError(message) { loadError = message; this.refresh(); }
         };
         window.departmentHeadController = controller;
         return controller;
@@ -90,17 +112,25 @@ window.B2BDepartmentHead = (() => {
                 department === 'Operations' ? 'Assigned Proposals' : 'Assigned Reviews';
         }
 
-        const TODAY_ISO = () => new Date().toISOString().slice(0, 10);
+
 
         /** A proposal is overdue only while it's still genuinely undecided past its deadline. */
         function isOverdue(proposal) {
             return ['Pending Review', 'Under Review'].includes(proposal.status)
-                && proposal.deadline < TODAY_ISO();
+                && Boolean(proposal.deadline) && proposal.deadline < TODAY_ISO();
         }
 
+        function financeAttention(proposal) {
+            if (department !== 'Finance' || ['Approved', 'Rejected'].includes(proposal.status)) return '';
+            const f = proposal.financialAssessment || {};
+            if (financeFields.some(([key]) => !Number.isFinite(f[key])) || !f.evidence) return 'Financial evidence is incomplete. Open the review to verify investment, returns, operating costs and confirmed budget.';
+            if (f.projectedInvestment > f.availableBudget) return `Investment exceeds available budget by ${money(f.projectedInvestment - f.availableBudget)}.`;
+            if (f.projectedInvestment > 0 && f.annualNetReturn / f.projectedInvestment * 100 < f.hurdleRate) return `Expected annual ROI is below the required ${f.hurdleRate}%.`;
+            return '';
+        }
         function getAttentionItems() {
             return data.proposals.filter(proposal =>
-                proposal.status === 'Revision Requested' || isOverdue(proposal));
+                proposal.status === 'Revision Requested' || isOverdue(proposal) || financeAttention(proposal));
         }
 
         function updateSidebarCounts() {
@@ -164,6 +194,7 @@ window.B2BDepartmentHead = (() => {
 
         function renderStatCards() {
             return `
+                ${department === 'Finance' ? `<section class="panel"><div class="panel-heading"><div><h2>Lease exposure in assigned proposals</h2><p>${dataLoaded ? `${money(data.proposals.reduce((sum,p) => sum + (p.monthlyRent > 0 ? p.monthlyRent * 12 : 0), 0))} per year across ${data.proposals.filter(p => p.monthlyRent > 0).length} proposals with submitted rent. ${data.proposals.filter(p => !(p.monthlyRent > 0)).length} proposals have no rent figure. Annual exposure = monthly rent × 12; excludes deposits, fit-out and other costs.` : 'Waiting for live application figures…'}</p><button class="secondary-btn" type="button" id="exportFinanceReport">Export finance CSV</button></div></div></section>` : ''}
                 <div class="stats-grid five">
                     ${getStats().map(stat => `
                         <article class="stat-card">
@@ -185,7 +216,7 @@ window.B2BDepartmentHead = (() => {
             return `
                 <div class="welcome-row">
                     <div>
-                        <p class="eyebrow">${profile.eyebrow}</p>
+
                         <h1>${profile.title}</h1>
                         <p>${profile.subtitle}</p>
                     </div>
@@ -264,8 +295,8 @@ window.B2BDepartmentHead = (() => {
                     </div>
 
                     <div class="empty-state" id="proposalEmpty">
-                        <strong>${dataLoaded ? 'No proposals match these filters' : 'Loading your proposals…'}</strong>
-                        <p>${dataLoaded ? 'Try changing the search or selected filters.' : 'Connecting to Firebase.'}</p>
+                        <strong>${loadError || (dataLoaded ? 'No proposals match these filters' : 'Loading your proposals…')}</strong>
+                        <p>${loadError ? 'Check your connection. Proposals will update automatically when connectivity returns.' : dataLoaded ? 'Try changing the search or selected filters.' : 'Connecting to Firebase.'}</p>
                     </div>
                 </section>
             `;
@@ -297,7 +328,7 @@ window.B2BDepartmentHead = (() => {
                     <td><strong>${escapeHtml(proposal.score)}%</strong><span>${escapeHtml(proposal.classification)}</span></td>
                     <td>${B2B.badge(escapeHtml(proposal.status))}</td>
                     <td>${escapeHtml(proposal.submitted)}</td>
-                    <td>${escapeHtml(proposal.deadline)}</td>
+                    <td>${escapeHtml(proposal.deadline || 'Not set')}</td>
                     <td>
                         <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">
                             ${getReviewButtonLabel(proposal.status)}
@@ -325,7 +356,7 @@ window.B2BDepartmentHead = (() => {
             document.querySelectorAll('#proposalRows tr').forEach(row => {
                 const matches = (!query
                     || row.dataset.search.toLowerCase().includes(query.toLowerCase()))
-                    && (!status || row.dataset.status === status)
+                    && (!status || (status === 'Overdue' ? isOverdue(data.proposals.find(p => p.id === row.dataset.id)) : row.dataset.status === status))
                     && (!location || row.dataset.location === location);
 
                 row.hidden = !matches;
@@ -349,6 +380,7 @@ window.B2BDepartmentHead = (() => {
             if (isOverdue(proposal)) {
                 return { description: `Deadline was ${escapeHtml(proposal.deadline)} and this is still ${proposal.status.toLowerCase()}.`, tone: 'danger' };
             }
+            if (financeAttention(proposal)) return { description: escapeHtml(financeAttention(proposal)), tone: 'warning' };
             return { description: `${department} requested a revision; awaiting updated evidence from Business Development.`, tone: 'warning' };
         }
 
@@ -384,7 +416,7 @@ window.B2BDepartmentHead = (() => {
                         }).join('') : `
                             <article class="attention-card success">
                                 <h3>Nothing needs attention right now</h3>
-                                <p>No ${department.toLowerCase()} reviews are overdue or awaiting a revision response.</p>
+                                <p>No ${department.toLowerCase()} reviews are overdue, awaiting revision, or flagged for financial evidence.</p>
                             </article>
                         `}
                     </div>
@@ -518,13 +550,25 @@ window.B2BDepartmentHead = (() => {
             document.getElementById('proposalHeaderMeta').innerHTML = `
                 ${B2B.badge(escapeHtml(selectedProposal.status))}
                 <span style="font-size:10px;color:#777;margin-left:7px">
-                    ${escapeHtml(selectedProposal.location)} • Review deadline ${escapeHtml(selectedProposal.deadline)}
+                    ${escapeHtml(selectedProposal.location)} • Review deadline ${escapeHtml(selectedProposal.deadline || 'Not set')}
                 </span>
             `;
 
             document.getElementById('proposalDetail').innerHTML = renderProposalDetail();
+            if (department === 'Finance') {
+                document.querySelectorAll('#proposalDetail .detail-section').forEach(section => {
+                    if (!['Proposal Overview', 'Approval Progress', 'Previous Comments & Approval History'].includes(section.querySelector('h3')?.textContent)) return;
+                    const details = document.createElement('details');
+                    details.className = section.className;
+                    const summary = document.createElement('summary');
+                    summary.textContent = section.querySelector('h3').textContent;
+                    details.append(summary, section.querySelector('.detail-section-body'));
+                    section.replaceWith(details);
+                });
+            }
             B2B.openModal('proposalModal');
             B2B.icon();
+            updateFinanceResult();
             updateApproveGate();
             loadUploadedDocuments(selectedProposal.id);
         }
@@ -544,6 +588,9 @@ window.B2BDepartmentHead = (() => {
                 select.closest('[data-check-row]')?.classList.toggle('needs-attention', isBlocking);
                 if (isBlocking) blocked = true;
             });
+            if (department === 'Finance' && financeProblems().length) blocked = true;
+            const hint = document.getElementById('approvalHint');
+            if (hint) hint.textContent = blocked ? 'Approval blocked: resolve highlighted requirements and complete financial evidence. Revision and rejection remain available.' : 'Requirements resolved. Record your rationale before approving.';
             approveButton.disabled = blocked;
             approveButton.title = blocked
                 ? 'Resolve every requirement (none may stay Not Reviewed, Needs Clarification, or Incomplete) before approving.'
@@ -631,6 +678,38 @@ window.B2BDepartmentHead = (() => {
             return `${(size / 1048576).toFixed(1)} MB`;
         }
 
+        function readFinance() {
+            const values = {};
+            document.querySelectorAll('[data-finance]').forEach(input => { values[input.dataset.finance] = input.value === '' ? null : Number(input.value); });
+            values.evidence = document.getElementById('financeEvidence')?.value.trim() || '';
+            return values;
+        }
+        function financeProblems() {
+            const f = readFinance();
+            const problems = financeFields.filter(([key]) => !Number.isFinite(f[key]) || (key !== 'annualNetReturn' && f[key] < 0) || (key === 'projectedInvestment' && f[key] <= 0)).map(([,label]) => label);
+            if (!f.evidence) problems.push('Source reference and assumptions');
+            if (Number.isFinite(f.availableBudget) && f.projectedInvestment > f.availableBudget) problems.push('Investment exceeds available budget');
+            if (f.projectedInvestment > 0 && Number.isFinite(f.annualNetReturn) && f.annualNetReturn / f.projectedInvestment * 100 < f.hurdleRate) problems.push('Expected ROI is below the required return');
+            return problems;
+        }
+        function renderFinanceAssessment() {
+            if (department !== 'Finance') return '';
+            const f = selectedProposal.financialAssessment || {};
+            return `<section class="detail-section finance-assessment"><h3>Financial assessment</h3><div class="detail-section-body">
+                <p>Enter verified figures from the supporting evidence. Missing values are unknown, never zero. Saved decisions retain these figures and their source.</p>
+                <div class="info-grid">${financeFields.map(([key,label,help]) => `<label class="finance-field">${label}<input type="number" step="0.01" ${key === 'annualNetReturn' ? '' : 'min="0"'} data-finance="${key}" value="${Number.isFinite(f[key]) ? f[key] : ''}" aria-describedby="help-${key}"><small id="help-${key}">${help}</small></label>`).join('')}</div>
+                <label class="finance-field">Source reference and assumptions<textarea id="financeEvidence" maxlength="1000" placeholder="Document name, version/date, budget authorization, and return assumptions">${escapeHtml(f.evidence || '')}</textarea></label>
+                <p id="financeResult" role="status"></p>
+            </div></section>`;
+        }
+        function updateFinanceResult() {
+            const result = document.getElementById('financeResult');
+            if (!result) return;
+            const f = readFinance();
+            const roi = f.projectedInvestment > 0 && Number.isFinite(f.annualNetReturn) ? (f.annualNetReturn / f.projectedInvestment * 100).toFixed(2) + '%' : 'Not available';
+            const gap = Number.isFinite(f.availableBudget) && Number.isFinite(f.projectedInvestment) ? money(f.availableBudget - f.projectedInvestment) : 'Not available';
+            result.textContent = `Annual ROI: ${roi}. Budget remaining after investment: ${gap}. ${financeProblems().join('; ')}`;
+        }
         function renderProposalDetail() {
             const requirements = roleRequirements;
             const savedChecklist = selectedProposal.checklists?.[department] || {};
@@ -645,7 +724,7 @@ window.B2BDepartmentHead = (() => {
                                 <div class="info-item full"><span>Address</span><strong>${escapeHtml(selectedProposal.address)}</strong></div>
                                 <div class="info-item"><span>Proposed Opening</span><strong>${escapeHtml(selectedProposal.opening)}</strong></div>
                                 <div class="info-item"><span>Business Development Officer</span><strong>${escapeHtml(selectedProposal.submittedBy)}</strong></div>
-                                <div class="info-item"><span>Viability Score</span><strong class="score-large">${escapeHtml(selectedProposal.score)}%</strong></div>
+                                <div class="info-item"><span>Overall site viability (not financial ROI)</span><strong class="score-large">${escapeHtml(selectedProposal.score)}%</strong></div>
                                 <div class="info-item"><span>Classification</span><strong>${escapeHtml(selectedProposal.classification)}</strong></div>
                                 <div class="info-item full"><span>Strengths</span><strong>${escapeHtml(selectedProposal.strengths)}</strong></div>
                                 <div class="info-item full"><span>Risks</span><strong>${escapeHtml(selectedProposal.risks)}</strong></div>
@@ -660,7 +739,7 @@ window.B2BDepartmentHead = (() => {
                                     <div class="info-item"><span>Monthly Rent</span><strong>${money(selectedProposal.monthlyRent)}</strong></div>
                                     <div class="info-item"><span>Annual Lease Exposure</span><strong>${money(selectedProposal.annualLeaseExposure)}</strong></div>
                                     <div class="info-item"><span>Lease Term</span><strong>${escapeHtml(selectedProposal.leaseTerm || 'Not provided')}</strong></div>
-                                    <div class="info-item"><span>Lease Affordability</span><strong>${selectedProposal.leaseAffordabilityScore != null ? `${escapeHtml(selectedProposal.leaseAffordabilityScore)}%` : 'Not scored'}</strong></div>
+                                    <div class="info-item"><span>AI lease assessment (not ROI)</span><strong>${selectedProposal.leaseAffordabilityScore != null ? `${escapeHtml(selectedProposal.leaseAffordabilityScore)}%` : 'Not scored'}</strong></div>
                                     <div class="info-item"><span>Floor / Lot Area</span><strong>${selectedProposal.floorArea || '—'} sqm / ${selectedProposal.lotArea || '—'} sqm</strong></div>
                                     <div class="info-item"><span>Property Type</span><strong>${escapeHtml(selectedProposal.propertyType || 'Not provided')}</strong></div>
                                 ` : `
@@ -669,6 +748,7 @@ window.B2BDepartmentHead = (() => {
                             </div>
                         </section>
 
+                        ${renderFinanceAssessment()}
                         <section class="detail-section">
                             <h3>${department} Requirements Checklist</h3>
                             <div class="detail-section-body checklist">
@@ -693,9 +773,9 @@ window.B2BDepartmentHead = (() => {
                             <div class="detail-section-body">
                                 <label for="decisionRemarks">Remarks</label>
                                 <textarea id="decisionRemarks"
-                                    placeholder="Record your decision rationale or requested changes..."></textarea>
+                                    maxlength="1000" required placeholder="Record your decision rationale or requested changes..."></textarea>
                                 <p id="decisionError" style="font-size:10px;color:var(--red);min-height:15px"></p>
-                                <div class="decision-actions">
+                                <p id="approvalHint" role="status"></p><p>To amend a saved decision, submit a new decision with your reason. Earlier decisions remain in the history.</p><div class="decision-actions">
                                     <button class="approve-btn decision" data-decision="Approved">Approve</button>
                                     <button class="revision-btn decision" data-decision="Revision Requested">Request Revision</button>
                                     <button class="reject-btn decision" data-decision="Rejected">Reject</button>
@@ -782,6 +862,10 @@ window.B2BDepartmentHead = (() => {
         }
 
         function beginDecision(decision) {
+            if (decision === 'Approved') {
+                updateApproveGate();
+                if (document.querySelector('#proposalDetail .approve-btn').disabled) { document.getElementById('approvalHint').scrollIntoView({block: 'center'}); return; }
+            }
             const remarks = document.getElementById('decisionRemarks').value.trim();
 
             // Approving carries at least as much exposure as rejecting or
@@ -797,7 +881,7 @@ window.B2BDepartmentHead = (() => {
                 checklist[select.dataset.requirement] = select.value;
             });
 
-            pendingDecision = { status: decision, remarks, checklist };
+            pendingDecision = { status: decision, remarks, checklist, ...(department === 'Finance' ? {financialAssessment: readFinance()} : {}) };
 
             const exposure = selectedProposal.monthlyRent
                 ? ` This proposal carries ${money(selectedProposal.annualLeaseExposure)} in annual lease exposure.`
@@ -806,7 +890,7 @@ window.B2BDepartmentHead = (() => {
             document.getElementById('confirmTitle').textContent = `Confirm ${confirmVerb}?`;
             document.getElementById('confirmMessage').textContent =
                 `This will record your ${department} department decision for `
-                + `${selectedProposal.site} and add it to the approval history.${exposure}`;
+                + `${selectedProposal.site} and add it to the approval history.${exposure}` + (department === 'Finance' && Number.isFinite(pendingDecision.financialAssessment.projectedInvestment) ? ` Projected investment: ${money(pendingDecision.financialAssessment.projectedInvestment)}.` : '');
             B2B.openModal('confirmModal');
         }
 
@@ -831,6 +915,8 @@ window.B2BDepartmentHead = (() => {
                 });
             } catch (error) {
                 console.error('Could not save the department decision:', error);
+                updateApproveGate();
+                document.getElementById('decisionError').textContent = backend.describeError?.(error) || 'Could not save the decision. Please retry.';
                 B2B.toast(backend.describeError?.(error) || 'Could not save the decision. Please try again.', 'error');
                 return; // keep both modals open so the reviewer can retry
             } finally {
@@ -840,7 +926,7 @@ window.B2BDepartmentHead = (() => {
 
             B2B.closeModal('confirmModal');
             B2B.closeModal('proposalModal');
-            B2B.toast(result?.message || `Proposal ${pendingDecision.status.toLowerCase()} successfully.`);
+            B2B.toast((result?.message || `Proposal ${pendingDecision.status.toLowerCase()} successfully.`) + (department === 'Finance' && Number.isFinite(pendingDecision.financialAssessment.projectedInvestment) ? ` Investment: ${money(pendingDecision.financialAssessment.projectedInvestment)}.` : ''));
             pendingDecision = null;
             // The backend's live listener calls refresh() with the saved state.
         }
@@ -900,12 +986,14 @@ window.B2BDepartmentHead = (() => {
             });
 
             document.addEventListener('input', event => {
+                if (event.target.matches('[data-finance], #financeEvidence, [data-requirement]')) { updateFinanceResult(); updateApproveGate(); }
                 if (event.target.matches('#tableSearch, #statusFilter, #locationFilter')) {
                     applyFilters();
                 }
             });
 
             document.addEventListener('change', event => {
+                if (event.target.matches('[data-requirement]')) updateApproveGate();
                 if (event.target.id === 'sortFilter') renderProposalRows();
             });
 

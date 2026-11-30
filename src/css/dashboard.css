@@ -3944,3 +3944,72 @@ table td:nth-child(4)>span {
     flex-shrink: 0;
     background: #f0eeea;
 }
+
+/* Finance review: readable evidence and controls at desktop and phone sizes. */
+.finance-dashboard .finance-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin-block: 12px;
+    font-size: 14px;
+}
+.finance-dashboard .finance-field input,
+.finance-dashboard .finance-field textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px;
+    border: 1px solid #b8ada5;
+    border-radius: 6px;
+    background: #fff;
+    color: #30251e;
+    font: inherit;
+    font-size: 16px;
+    box-sizing: border-box;
+}
+.finance-dashboard .finance-field small,
+.finance-dashboard .detail-section-body p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #5b4c43;
+}
+.finance-dashboard .check-row strong,
+.finance-dashboard .check-row select,
+.finance-dashboard .info-item strong,
+.finance-dashboard .info-item span {
+    font-size: 14px;
+}
+.finance-dashboard .check-row select { min-height: 44px; }
+.finance-dashboard .check-row.needs-attention {
+    background: #fff5df;
+    outline: 1px solid #c69527;
+    padding-inline: 8px;
+}
+.finance-dashboard .decision-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.finance-dashboard #decisionError { font-size: 14px !important; }
+.finance-dashboard input:focus-visible,
+.finance-dashboard textarea:focus-visible,
+.finance-dashboard select:focus-visible,
+.finance-dashboard button:focus-visible,
+.finance-dashboard summary:focus-visible { outline: 3px solid #a82a21; outline-offset: 3px; }
+.finance-dashboard .info-item strong,
+.finance-dashboard #financeResult { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.finance-dashboard details > summary { cursor: pointer; padding: 14px; font-size: 16px; font-weight: 600; }
+@media (max-width: 600px) {
+    .finance-dashboard .check-row { align-items: stretch; flex-direction: column; }
+    .finance-dashboard .check-row select { width: 100%; font-size: 16px; }
+    .finance-dashboard .finance-assessment .info-grid { grid-template-columns: 1fr; }
+}
+.finance-dashboard .finance-field small { font-weight: 400; }
+.finance-dashboard .detail-section > h3 { font-size: 16px; }
+.finance-dashboard .info-item span { color: #65564c; }
+.finance-dashboard #exportFinanceReport {
+    min-height: 44px;
+    margin-top: 12px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+.finance-dashboard #exportFinanceReport:hover { background: #e5dcd5; }

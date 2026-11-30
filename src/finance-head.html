@@ -13,7 +13,7 @@
     <script src="https://unpkg.com/lucide@1.84.0/dist/umd/lucide.min.js"></script>
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
-<body class="dashboard-body">
+<body class="dashboard-body finance-dashboard">
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="brand">
@@ -80,7 +80,7 @@
             <button class="modal-close" type="button" data-close-modal aria-label="Close proposal">
                 <i data-lucide="x"></i>
             </button>
-            <p class="eyebrow" id="proposalId">SITE PROPOSAL</p>
+            <p id="proposalId">SITE PROPOSAL</p>
             <h2 id="proposalTitle">Finance proposal review</h2>
             <div id="proposalHeaderMeta"></div>
         </div>
@@ -94,8 +94,6 @@
         <button class="modal-close" type="button" data-close-modal aria-label="Close confirmation">
             <i data-lucide="x"></i>
         </button>
-        <div class="modal-icon"><i data-lucide="clipboard-check"></i></div>
-        <p class="eyebrow">CONFIRM FINANCE DECISION</p>
         <h2 id="confirmTitle">Submit decision?</h2>
         <p id="confirmMessage"></p>
         <div class="modal-actions">
@@ -116,7 +114,7 @@
 <script type="module" src="js/department-head-backend.js"></script>
 <script type="module" src="js/decision-backend.js"></script>
 <script type="module" src="js/site-documents.js"></script>
-<script src="js/report-export.js"></script>
+<script src="js/finance-report.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 <script type="module" src="js/auth-guard.js"></script>

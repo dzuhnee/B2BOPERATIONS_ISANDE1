@@ -10,9 +10,9 @@ async function waitForSignedInUser(){
 }
 
 function formatDate(value){
-    if(!value) return new Date().toISOString().slice(0, 10);
+    if(!value) return "";
     const date = value?.toDate ? value.toDate() : new Date(value);
-    return Number.isNaN(date.getTime()) ? new Date().toISOString().slice(0, 10) : date.toISOString().slice(0, 10);
+    return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
 function mapApplication(application){
@@ -29,6 +29,7 @@ function mapApplication(application){
         // Real figures Business Development already collects, surfaced here so
         // every department (not just Finance) can see them instead of needing
         // to open a separate PDF. 0/empty means not provided, not "zero cost".
+        financialAssessment: application.financialAssessment || application.departmentProposal?.financialAssessment || null,
         monthlyRent,
         annualLeaseExposure:monthlyRent * 12,
         leaseTerm:application.leaseTerm || "",
@@ -81,11 +82,11 @@ async function initialize(){
         window.departmentHeadController?.setApplications(applications);
     }, error=>{
         console.error("Could not load department proposals from Firebase:", error);
-        window.B2B?.toast("Could not load proposals from Firebase.");
+        window.departmentHeadController?.setLoadError("Could not load proposals from Firebase.");
     });
 }
 
 initialize().catch(error=>{
     console.error("Could not connect department dashboards to Firebase:", error);
-    window.B2B?.toast("Could not connect to Firebase. Department proposals may be out of date.");
+    window.departmentHeadController?.setLoadError("Could not connect to Firebase. Please reload to retry.");
 });

@@ -163,12 +163,34 @@ service cloud.firestore {
         && shortText('remarks', 1000);
     }
 
+    // Finance approval must be backed by explicit evidence and reviewed requirements.
+    function validFinanceApproval() {
+      let d = request.resource.data;
+      let f = d.financialAssessment;
+      let c = d.checklist;
+      return f.projectedInvestment is number && f.projectedInvestment > 0
+        && f.annualNetReturn is number
+        && f.monthlyOperatingCost is number && f.monthlyOperatingCost >= 0
+        && f.availableBudget is number && f.availableBudget >= f.projectedInvestment
+        && f.hurdleRate is number && f.hurdleRate >= 0
+        && f.annualNetReturn / f.projectedInvestment * 100 >= f.hurdleRate
+        && f.evidence is string && f.evidence.size() > 0 && f.evidence.size() <= 1000
+        && c['Projected investment'] in ['Satisfied', 'Not Applicable']
+        && c['Expected return'] in ['Satisfied', 'Not Applicable']
+        && c['Operating cost estimate'] in ['Satisfied', 'Not Applicable']
+        && c['Financial feasibility'] in ['Satisfied', 'Not Applicable']
+        && c['Budget availability'] in ['Satisfied', 'Not Applicable'];
+    }
+
     // ---------- Finance Head ----------
     match /financeReviews/{proposalId} {
       allow read: if isFinanceHead() || isExecutive();
       allow write: if isFinanceHead() && stamped()
         && request.resource.data.status in ['Approved', 'Revision Requested', 'Rejected']
-        && shortText('remarks', 1000);
+        && request.resource.data.remarks is string
+        && request.resource.data.remarks.size() > 0
+        && shortText('remarks', 1000)
+        && (request.resource.data.status != 'Approved' || validFinanceApproval());
     }
 
     // ---------- Operations Head ----------
