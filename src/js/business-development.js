@@ -342,7 +342,7 @@ function openSiteDetails(siteId){
                 <section class="detail-section">
                     <h3>Department Workflow</h3>
                     <div class="detail-section-body progress-list">
-                        ${Object.entries({"Business Development Review":workflow.departmentReview,"Legal Review":workflow.legal,"Engineering Review":workflow.engineering,"Finance Review":workflow.finance,"Operations Review":workflow.operations}).map(([label,value])=>`<div class="progress-row"><span class="progress-icon"><i data-lucide="circle"></i></span><div><strong>${label}</strong><small>${escapeProposalHtml(value || "Not available")}</small></div>${B2B.badge(escapeProposalHtml(value || "Not available"))}</div>`).join("")}
+                        ${Object.entries({"Business Development Review":workflow.departmentReview || "Completed","Legal Review":workflow.legal,"Engineering Review":workflow.engineering,"Finance Review":workflow.finance,"Operations Review":workflow.operations}).map(([label,value])=>`<div class="progress-row"><span class="progress-icon"><i data-lucide="circle"></i></span><div><strong>${label}</strong><small>${escapeProposalHtml(value || "Not available")}</small></div>${B2B.badge(escapeProposalHtml(value || "Not available"))}</div>`).join("")}
                     </div>
                 </section>
             </div>
