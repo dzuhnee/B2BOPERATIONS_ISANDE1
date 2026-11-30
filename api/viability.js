@@ -17,9 +17,11 @@ const { getCache } = require("@vercel/functions");
 // getCategoryCount) so a later request gets a fresh chance to succeed.
 const COUNTS_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7;
 
+// overpass.kumi.systems was dropped: it never completed a connection in
+// testing (no response to even a plain GET across multiple attempts),
+// unlike the two mirrors below which at least connect and respond.
 const OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter"
 ];
 
