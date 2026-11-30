@@ -63,8 +63,11 @@
             window.bdProposalError('Draft restored. Reconfirm the map location, assess the site, and reattach files before submission.');}
     }catch{}
     window.addEventListener('beforeunload',event=>{if(window.bdDraftDirty || window.bdSubmitting){event.preventDefault();event.returnValue='';}});
-    const coordinateButton=Object.assign(document.createElement('button'),{type:'button',className:'secondary-btn',textContent:'Resolve entered coordinates'});
-    document.getElementById('locationResults').after(coordinateButton);
+    const coordinateButton=Object.assign(document.createElement('button'),{type:'button',className:'secondary-btn coordinate-resolve-btn',textContent:'Resolve entered coordinates'});
+    // Anchored after the lat/lng field grid (not #locationResults) so it reads as
+    // acting on the coordinates just typed below the search box, not above them.
+    const coordinateFieldGrid=document.getElementById('locationResults').nextElementSibling;
+    (coordinateFieldGrid||document.getElementById('locationResults')).after(coordinateButton);
     coordinateButton.addEventListener('click',()=>{
         const lat=Number(document.getElementById('latitude').value),lng=Number(document.getElementById('longitude').value);
         if(!document.getElementById('latitude').value || !document.getElementById('longitude').value || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat)>90 || Math.abs(lng)>180){window.bdProposalError('Enter latitude from −90 to 90 and longitude from −180 to 180.');return;}

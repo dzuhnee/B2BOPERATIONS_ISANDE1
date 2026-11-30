@@ -120,6 +120,7 @@
 .bd-dashboard .site-photo-placeholder { height:140px; min-height:140px; }
 .bd-dashboard .application-card .card-top { flex-wrap:wrap; gap:8px; }
 .bd-dashboard .application-card .site-id { overflow-wrap:anywhere; }
+.bd-dashboard .coordinate-resolve-btn { margin-top:12px; }
 
 .bd-dashboard #analysisScore.is-loading { animation:bdScorePulse 1.1s ease-in-out infinite; }
 @keyframes bdScorePulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }

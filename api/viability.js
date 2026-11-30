@@ -28,7 +28,7 @@ function clamp(value, min, max) {
 
 function buildQuery(lat, lng) {
     return `
-[out:json][timeout:10];
+[out:json][timeout:15];
 node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"]->.schools;
 (
   node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];
@@ -51,7 +51,7 @@ way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"]->.
 `.trim();
 }
 
-const REQUEST_TIMEOUT_MS = 10000;
+const REQUEST_TIMEOUT_MS = 18000;
 
 async function queryOverpassEndpoint(endpoint, lat, lng) {
     const controller = new AbortController();
