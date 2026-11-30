@@ -5,6 +5,7 @@
 .bd-dashboard :focus-visible { outline:3px solid var(--red); outline-offset:3px; }
 .bd-dashboard * { scrollbar-color:#aaa #f6f6f5; scrollbar-width:thin; }
 .bd-dashboard .page-content { display:flex; flex-direction:column; gap:24px; min-width:0; }
+.bd-dashboard .page-content:has(.bd-application-header) { gap:12px; }
 .bd-dashboard :is(.page-header,.stats-grid,.dashboard-section) { margin:0; }
 .bd-dashboard .page-header { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
 .bd-dashboard .page-header > div { flex:1; min-width:0; }
@@ -113,6 +114,8 @@
 }
 .bd-dashboard .bd-application-actions { display:flex; justify-content:flex-end; }
 .bd-dashboard .bd-application-actions button { width:auto; }
+.bd-dashboard .bd-application-header { align-items:center; }
+.bd-dashboard .bd-application-header > div { flex:1 1 auto; }
 .bd-dashboard .application-card p { font-size:.875rem; line-height:1.6; }
 .bd-dashboard .application-card :is(.site-id,.badge,.site-card-facts span,.site-card-insight > span) { font-size:.75rem; }
 .bd-dashboard .application-card .card-click-hint { font-size:.875rem; }

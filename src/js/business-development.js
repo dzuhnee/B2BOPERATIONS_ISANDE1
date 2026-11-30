@@ -634,7 +634,7 @@ function handleNavigation(section){
     content.innerHTML = `
     
     
-    <div class="page-header">
+    <div class="page-header bd-application-header">
     
     
     <div>
@@ -655,6 +655,7 @@ function handleNavigation(section){
     
     
     </div>
+    <button class="primary-btn" id="newSiteProposalBtn" type="button"><i data-lucide="plus"></i>New Site Proposal</button>
     
     
     </div>
@@ -662,7 +663,6 @@ function handleNavigation(section){
     
     
     
-    <div class="bd-application-actions"><button class="primary-btn" id="newSiteProposalBtn" type="button"><i data-lucide="plus"></i>New Site Proposal</button></div>
     <div class="application-grid">
     
     
