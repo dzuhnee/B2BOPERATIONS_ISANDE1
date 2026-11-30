@@ -73,7 +73,29 @@ window.B2BDepartmentHead = (() => {
         let reviewError = '';
         let applicationError = '';
         const drafts = new Map();
+        const pageSize = {proposals: 8, progress: 8, attention: 6};
+        const currentPage = {proposals: 1, progress: 1, attention: 1};
         window.operationsLoadState = {loaded:false, error:''};
+
+        function pageInfo(section, count) {
+            const total = Math.ceil(count / pageSize[section]);
+            currentPage[section] = Math.min(Math.max(currentPage[section], 1), Math.max(total, 1));
+            return {page: total ? currentPage[section] : 0, total};
+        }
+
+        function pagination(section, count) {
+            if (!dataLoaded || loadError) return '';
+            const {page, total} = pageInfo(section, count);
+            return `<nav class="list-pagination" aria-label="${{
+                proposals: 'Operations Site Reviews',
+                progress: 'Cross-Department Approval Progress',
+                attention: 'Operational Readiness Focus'
+            }[section]} pages">
+                <button type="button" data-page-section="${section}" data-page-direction="-1" aria-label="Previous page" ${page <= 1 ? 'disabled' : ''}><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+                <span class="pagination-copy" tabindex="-1" aria-live="polite" aria-atomic="true">Page <strong>${page}</strong> of ${total}</span>
+                <button type="button" data-page-section="${section}" data-page-direction="1" aria-label="Next page" ${page >= total ? 'disabled' : ''}><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+            </nav>`;
+        }
         function mergeReviews() {
             data.proposals.splice(0, data.proposals.length, ...sourceApplications.filter(p => !p.unchangedFixture || p.hasUploadedEvidence || savedReviews.has(p.id)).map(proposal => {
                 const review = savedReviews.get(proposal.id);
@@ -321,6 +343,7 @@ window.B2BDepartmentHead = (() => {
                         <strong>${escapeHtml(loadError) || (dataLoaded ? (!data.proposals.length ? 'No Operations reviews available' : 'No proposals match these filters') : 'Loading your assigned reviews…')}</strong>
                         ${loadError ? '<button class="secondary-btn" data-operations-retry type="button">Retry loading reviews</button>' : ''}<p>${loadError ? 'Check your connection. Proposals will update automatically when connectivity returns.' : dataLoaded ? (!data.proposals.length ? 'New proposals will appear here when the Operations source provides them.' : 'Change your search or filters to see more proposals.') : 'Your reviews will appear when loading is complete.'}</p>
                     </div>
+                    <div id="proposalPagination"></div>
                 </section>
             `;
         }
@@ -338,7 +361,16 @@ window.B2BDepartmentHead = (() => {
                 proposals.sort((a, b) => String(b.submitted || '').localeCompare(String(a.submitted || '')));
             }
 
-            body.innerHTML = proposals.map(proposal => `
+            const query = (document.getElementById('tableSearch')?.value || document.getElementById('globalSearch')?.value || '').toLowerCase();
+            const status = document.getElementById('statusFilter')?.value || '';
+            const location = document.getElementById('locationFilter')?.value || '';
+            const filtered = proposals.filter(proposal =>
+                (!query || [proposal.id, proposal.site, proposal.location, proposal.submittedBy, proposal.status].some(value => String(value || '').toLowerCase().includes(query)))
+                && (!status || (status === 'Overdue' ? isOverdue(proposal) : proposal.status === status))
+                && (!location || proposal.location === location)
+            );
+            const {page} = pageInfo('proposals', filtered.length);
+            body.innerHTML = filtered.slice((page - 1) * pageSize.proposals, page * pageSize.proposals).map(proposal => `
                 <tr
                     data-id="${escapeHtml(proposal.id)}"
                     data-search="${escapeHtml(proposal.id)} ${escapeHtml(proposal.site)} ${escapeHtml(proposal.location)} ${escapeHtml(proposal.submittedBy)} ${escapeHtml(proposal.status)}"
@@ -360,7 +392,9 @@ window.B2BDepartmentHead = (() => {
                 </tr>
             `).join('');
 
-            applyFilters();
+            document.getElementById('proposalEmpty')?.classList.toggle('visible', dataLoaded && !loadError && !filtered.length || !dataLoaded || Boolean(loadError));
+            document.getElementById('proposalPagination').innerHTML = pagination('proposals', filtered.length);
+            B2B.icon();
         }
 
         function getReviewButtonLabel(status) {
@@ -370,23 +404,8 @@ window.B2BDepartmentHead = (() => {
         }
 
         function applyFilters() {
-            const query = document.getElementById('tableSearch')?.value
-                || document.getElementById('globalSearch').value;
-            const status = document.getElementById('statusFilter')?.value || '';
-            const location = document.getElementById('locationFilter')?.value || '';
-            let visibleRows = 0;
-
-            document.querySelectorAll('#proposalRows tr').forEach(row => {
-                const matches = (!query
-                    || row.dataset.search.toLowerCase().includes(query.toLowerCase()))
-                    && (!status || (status === 'Overdue' ? isOverdue(data.proposals.find(p => p.id === row.dataset.id)) : row.dataset.status === status))
-                    && (!location || row.dataset.location === location);
-
-                row.hidden = !matches;
-                if (matches) visibleRows += 1;
-            });
-
-            document.getElementById('proposalEmpty')?.classList.toggle('visible', !visibleRows);
+            currentPage.proposals = 1;
+            renderProposalRows();
         }
 
         function getAttentionIcon() {
@@ -409,6 +428,7 @@ window.B2BDepartmentHead = (() => {
 
         function renderAttentionItems() {
             const items = getAttentionItems();
+            const {page} = pageInfo('attention', items.length);
 
             return `
                 <section class="panel focus-panel">
@@ -421,7 +441,7 @@ window.B2BDepartmentHead = (() => {
                     </div>
 
                     <div class="attention-grid focus-grid">
-                        ${(!dataLoaded || loadError) ? `<div class="list-empty"><strong>${loadError ? 'Could not check reviews needing attention' : 'Checking Operations requirements…'}</strong>${loadError ? '<button class="secondary-btn" data-operations-retry type="button">Retry loading reviews</button>' : ''}<p>${loadError ? 'Check your connection. This list will update when reviews are available.' : 'We need your assigned reviews before checking deadlines and operational evidence.'}</p></div>` : items.length ? items.map(proposal => {
+                        ${(!dataLoaded || loadError) ? `<div class="list-empty"><strong>${loadError ? 'Could not check reviews needing attention' : 'Checking Operations requirements…'}</strong>${loadError ? '<button class="secondary-btn" data-operations-retry type="button">Retry loading reviews</button>' : ''}<p>${loadError ? 'Check your connection. This list will update when reviews are available.' : 'We need your assigned reviews before checking deadlines and operational evidence.'}</p></div>` : items.length ? items.slice((page - 1) * pageSize.attention, page * pageSize.attention).map(proposal => {
                             const { description, tone } = describeAttention(proposal);
                             return `
                                 <article class="attention-card ${tone}">
@@ -443,11 +463,13 @@ window.B2BDepartmentHead = (() => {
                             </article>
                         `}
                     </div>
+                    ${pagination('attention', items.length)}
                 </section>
             `;
         }
 
         function renderApprovalProgress() {
+            const {page} = pageInfo('progress', data.proposals.length);
             return `
                 ${renderIntro()}
                 <section class="panel">
@@ -466,7 +488,7 @@ window.B2BDepartmentHead = (() => {
                                 </tr>
                             </thead>
                             <tbody>
-                                ${data.proposals.map(proposal => `
+                                ${data.proposals.slice((page - 1) * pageSize.progress, page * pageSize.progress).map(proposal => `
                                     <tr>
                                         <td><strong title="${escapeHtml(proposal.site)}">${escapeHtml(proposal.site)}</strong><span>${escapeHtml(proposal.id)}</span></td>
                                         ${data.progress.map((stage, index) => {
@@ -478,10 +500,11 @@ window.B2BDepartmentHead = (() => {
                                             <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">View</button>
                                         </td>
                                     </tr>
-                                `).join('')}
+                                `).join('') || `<tr><td colspan="${data.progress.length + 2}">${loadError ? escapeHtml(loadError) : dataLoaded ? 'No proposals available.' : 'Loading approval progress…'}</td></tr>`}
                             </tbody>
                         </table>
                     </div>
+                    ${pagination('progress', data.proposals.length)}
                 </section>
             `;
         }
@@ -1037,6 +1060,16 @@ window.B2BDepartmentHead = (() => {
                 }
             }, true);
             document.addEventListener('click', event => {
+                const pageButton = event.target.closest('[data-page-section]');
+                if (pageButton && !pageButton.disabled) {
+                    const section = pageButton.dataset.pageSection;
+                    if (Object.hasOwn(currentPage, section)) {
+                        currentPage[section] += Number(pageButton.dataset.pageDirection);
+                        controller.refresh();
+                        const nextButton = document.querySelector(`[data-page-section="${section}"][data-page-direction="${pageButton.dataset.pageDirection}"]`);
+                        (nextButton?.disabled ? nextButton.closest('.list-pagination').querySelector('span') : nextButton)?.focus();
+                    }
+                }
                 const reviewButton = event.target.closest('.proposal-review');
                 if (reviewButton) openProposal(reviewButton.dataset.id);
 
@@ -1075,7 +1108,7 @@ window.B2BDepartmentHead = (() => {
 
             document.addEventListener('change', event => {
                 if (event.target.matches('[data-requirement]')) updateApproveGate();
-                if (event.target.id === 'sortFilter') renderProposalRows();
+                if (event.target.matches('#statusFilter, #locationFilter, #sortFilter')) applyFilters();
             });
 
             document.getElementById('globalSearch').addEventListener('input', applyFilters);
