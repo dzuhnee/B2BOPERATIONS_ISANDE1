@@ -203,7 +203,7 @@ service cloud.firestore {
     // ---------- Store Trainer ----------
     match /trainingBatches/{id} {
       allow read: if isStoreTrainer();
-      allow write: if isStoreTrainer() && stamped();
+      allow create, update: if (isStoreTrainer() || isHrSpecialist()) && stamped();
     }
 
     match /trainingSessions/{id} {

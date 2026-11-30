@@ -42,6 +42,13 @@ window.hrBackend={
       const old=new Map(previous.map(r=>[r.id,JSON.stringify(r)]));
       records.filter(r=>JSON.stringify(r)!==old.get(r.id)).forEach(record=>batch.set(doc(db,name,record.id),{...record,updatedAt:serverTimestamp(),updatedBy:session.email}));
     }
+    // Store Trainer reads the operational trainingBatches collection. Mirror
+    // HR batch changes there so both roles observe the same batch document.
+    const oldBatches=new Map(before.batches.map(r=>[r.id,JSON.stringify(r)]));
+    data.batches.filter(r=>JSON.stringify(r)!==oldBatches.get(r.id)).forEach(record=>batch.set(doc(db,'trainingBatches',record.id),{
+      ...record, traineeCount:record.assigned, periodLabel:`${record.start}–${record.end}`,
+      updatedAt:serverTimestamp(),updatedBy:session.email
+    }));
     await batch.commit();
   },
   async saveSettings(){

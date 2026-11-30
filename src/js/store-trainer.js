@@ -553,7 +553,10 @@ function renderBatches() {
         const notesHtml = notes.length
           ? `<ul style="margin:0;padding-left:16px;font-size:13px;line-height:1.5;">${notes.map(n => `<li><b>${escapeHtml(formatLocalDate(n.createdAt) || 'Note')}:</b> ${escapeHtml(n.text || '')}</li>`).join('')}</ul>`
           : '—';
-        return `<tr data-search="${escapeHtml(`${batch.name} ${batch.location} ${batch.traineeCount} trainees ${batch.status}`.toLowerCase())}" data-batch-id="${escapeHtml(batch.id)}"><td><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)}</span></td><td>${escapeHtml(batch.location || '—')}</td><td>${escapeHtml(batch.traineeCount ?? '—')}</td><td>${escapeHtml(batch.periodLabel || '—')}</td><td>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</td><td><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></td><td class="batch-notes" data-empty="${notes.length ? 'false' : 'true'}">${notesHtml}</td></tr>`;
+        const traineeCount = batch.traineeCount ?? batch.assigned;
+        const period = batch.periodLabel || (batch.start && batch.end ? `${batch.start}–${batch.end}` : '—');
+        const progress = batch.progress ?? (Number(batch.capacity) > 0 ? Math.round(Number(batch.assigned || 0) / Number(batch.capacity) * 100) : null);
+        return `<tr data-search="${escapeHtml(`${batch.name} ${batch.location} ${traineeCount} trainees ${batch.status}`.toLowerCase())}" data-batch-id="${escapeHtml(batch.id)}"><td><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)}${batch.trainer ? ` • ${escapeHtml(batch.trainer)}` : ''}</span></td><td>${escapeHtml(batch.location || '—')}</td><td>${escapeHtml(traineeCount ?? '—')}${batch.capacity ? ` / ${escapeHtml(batch.capacity)}` : ''}</td><td>${escapeHtml(period)}</td><td>${Number.isFinite(Number(progress)) && progress != null ? Math.max(0,Math.min(100,Number(progress))) : '—'}%</td><td><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></td><td class="batch-notes" data-empty="${notes.length ? 'false' : 'true'}">${notesHtml}</td></tr>`;
       }).join('') || '<tr><td colspan="7">No training batches yet.</td></tr>'}
     </tbody></table></div></section>`;
 
