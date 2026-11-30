@@ -51,7 +51,7 @@ way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"]->.
 `.trim();
 }
 
-const REQUEST_TIMEOUT_MS = 18000;
+const REQUEST_TIMEOUT_MS = 8000;
 
 async function queryOverpassEndpoint(endpoint, lat, lng) {
     const controller = new AbortController();
@@ -79,18 +79,16 @@ async function queryOverpassEndpoint(endpoint, lat, lng) {
     }
 }
 
-// Public Overpass instances get rate-limited or go down independently, so the
-// same lookup is tried against each mirror in turn before giving up.
+// Public Overpass instances get rate-limited or go down independently and
+// unpredictably, so all mirrors are queried at once and whichever answers
+// first wins — this bounds the wait to one timeout window instead of the
+// sum of every mirror's timeout when tried one at a time.
 async function queryOverpass(lat, lng) {
-    let lastError;
-    for (const endpoint of OVERPASS_ENDPOINTS) {
-        try {
-            return await queryOverpassEndpoint(endpoint, lat, lng);
-        } catch (error) {
-            lastError = error;
-        }
+    try {
+        return await Promise.any(OVERPASS_ENDPOINTS.map(endpoint => queryOverpassEndpoint(endpoint, lat, lng)));
+    } catch (error) {
+        throw error.errors?.[error.errors.length - 1] || error;
     }
-    throw lastError;
 }
 
 async function fetchNearbyCounts(lat, lng) {
