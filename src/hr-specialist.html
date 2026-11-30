@@ -18,6 +18,7 @@ Recruitment and Training Dashboard | Bee-to-Bee Operations
 <link rel="stylesheet" href="css/style.css">
 
 <link rel="stylesheet" href="css/dashboard.css?v=20261112-1">
+<link rel="stylesheet" href="css/hr-specialist.css">
 
 
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -29,7 +30,8 @@ Recruitment and Training Dashboard | Bee-to-Bee Operations
 </head>
 
 
-<body class="dashboard-body">
+<body class="dashboard-body hr-dashboard">
+<a class="hr-skip-link" href="#pageContent">Skip to HR dashboard content</a>
 
 
 <div class="app-shell">
@@ -60,7 +62,7 @@ Operations
 
 
 
-<nav class="nav-menu">
+<nav class="nav-menu" aria-label="HR Specialist navigation">
 
 
 <button class="nav-item active" data-section="overview">
@@ -84,7 +86,7 @@ Applicants
 </span>
 
 <em>
-8
+—
 </em>
 
 </button>
@@ -124,12 +126,14 @@ Deployment Readiness
 </span>
 
 <em class="danger">
-3
+—
 </em>
 
 </button>
 
 
+<button class="nav-item" data-section="attention" type="button"><i data-lucide="triangle-alert"></i><span>Needs Attention</span><em id="hrAttentionCount">—</em></button>
+<button class="nav-item" data-section="reports" type="button"><i data-lucide="file-chart-column"></i><span>Reports</span></button>
 </nav>
 
 
@@ -259,6 +263,8 @@ Log Out
     <section 
     class="page-content" 
     id="pageContent"
+    tabindex="-1"
+    aria-label="HR dashboard content"
     ></section>
     
     
@@ -299,7 +305,7 @@ Log Out
     
     
     
-    <p class="eyebrow" id="applicantId">
+    <p class="hr-record-id" id="applicantId">
     APPLICANT
     </p>
     
@@ -389,6 +395,7 @@ Update applicant
 
 
 <div id="workflowFields"></div>
+<p id="workflowError" role="alert" aria-live="assertive"></p>
 
 
 
@@ -459,8 +466,10 @@ Changes saved.
 <script src="js/dashboard-utils.js"></script>
 
 <script src="js/hr-specialist-data.js"></script>
+<script src="js/hr-utils.js"></script>
 
 <script src="js/hr-specialist.js"></script>
+<script src="js/hr-report.js"></script>
 <script type="module" src="js/hr-specialist-backend.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
