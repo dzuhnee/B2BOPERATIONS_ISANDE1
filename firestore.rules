@@ -173,7 +173,7 @@ service cloud.firestore {
         && f.monthlyOperatingCost is number && f.monthlyOperatingCost >= 0
         && f.availableBudget is number && f.availableBudget >= f.projectedInvestment
         && f.hurdleRate is number && f.hurdleRate >= 0
-        && f.annualNetReturn / f.projectedInvestment * 100 >= f.hurdleRate
+        && f.annualNetReturn * 100 >= f.hurdleRate * f.projectedInvestment
         && f.evidence is string && f.evidence.size() > 0 && f.evidence.size() <= 1000
         && c['Projected investment'] in ['Satisfied', 'Not Applicable']
         && c['Expected return'] in ['Satisfied', 'Not Applicable']

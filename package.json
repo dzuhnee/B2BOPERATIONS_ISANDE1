@@ -5,5 +5,9 @@
   "devDependencies": {
     "firebase-admin": "^14.5.1",
     "firebase-tools": "^15.37.0"
+  },
+  "scripts": {
+    "test:finance": "node --test scripts/tests/finance-review.cjs",
+    "test:finance:firestore": "firebase emulators:exec --only firestore --project demo-b2b-operations 'node --test scripts/tests/finance-firestore.cjs'"
   }
 }

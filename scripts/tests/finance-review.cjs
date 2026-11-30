@@ -5,23 +5,26 @@ const vm = require('node:vm');
 
 const requirements = ['Projected investment', 'Expected return', 'Operating cost estimate', 'Financial feasibility', 'Budget availability'];
 const valid = {projectedInvestment:1000000, annualNetReturn:200000, monthlyOperatingCost:50000, availableBudget:1200000, hurdleRate:15, evidence:'Budget authorization and forecast, version 2'};
-function backend() {
+function backend({applicationExists=true}={}) {
   const writes = [];
+  const updates = [];
   const context = {window:{departmentRole:{config:{department:'Finance'},controller:{}}}, console,
     ValidationError:Error, oneOf(value, choices) {assert.ok(choices.includes(value)); return value;},
     requiredText(value){assert.ok(value.trim()); return value.trim();},
     doc:(db,collection,id)=>({collection,id}), db:{}, serverTimestamp:()=> 'timestamp',
-    runTransaction:async(db,fn)=>fn({get:async()=>({data:()=>({history:[]})}),set:(ref,value)=>writes.push(value)}),
+    runTransaction:async(db,fn)=>fn({get:async()=>({exists:()=>applicationExists,data:()=>({history:[]})}),set:(ref,value)=>writes.push(value),update:(ref,value)=>updates.push({ref,value})}),
     getDoc:async()=>({exists:()=>false})};
   let source = fs.readFileSync('src/js/decision-backend.js','utf8').replace(/^import .*;\n/gm,'');
   source = source.slice(0,source.indexOf('async function saveSettingsSection'));
   vm.createContext(context);
   vm.runInContext(source + "\nsession = {name:'Reviewer', email:'reviewer@example.com'}; this.save = saveDecision;",context);
-  return {save: financialAssessment => context.save({proposal:{id:'real-id',site:'Real site'},department:'Finance',requirements,status:'Approved',remarks:'Verified against the cited evidence.',checklist:Object.fromEntries(requirements.map(r=>[r,'Satisfied'])),financialAssessment}), writes};
+  return {save: financialAssessment => context.save({proposal:{id:'real-id',site:'Real site'},department:'Finance',requirements,status:'Approved',remarks:'Verified against the cited evidence.',checklist:Object.fromEntries(requirements.map(r=>[r,'Satisfied'])),financialAssessment}), writes, updates};
 }
 test('Finance saves verified values and a historical financial snapshot',async()=>{
   const b = backend(); await b.save(valid);
   assert.equal(b.writes[0].financialAssessment.projectedInvestment,1000000);
+  assert.equal(b.updates[0].ref.collection,'siteApplications');
+  assert.equal(b.updates[0].value['workflowStatus.finance'],'Approved');
   assert.equal(b.writes[0].history[0].financialAssessment.evidence,valid.evidence);
 });
 test('Finance blocks missing, invalid, unfunded and below-hurdle approvals',async()=>{
@@ -42,4 +45,10 @@ test('review and application streams merge in either arrival order and survive r
   const p=context.window.departmentHeadData.proposals[0];
   assert.equal(p.status,'Approved'); assert.equal(p.site,'Updated site'); assert.equal(p.financialAssessment.availableBudget,1200000); assert.equal(p.history.length,1);
   controller.setReviews(new Map([['real-id',review]])); assert.equal(context.window.departmentHeadData.proposals[0].history.length,1);
+});
+
+test('Finance rejects a removed proposal before writing a decision',async()=>{
+  const b=backend({applicationExists:false});
+  await assert.rejects(()=>b.save(valid),/no longer exists/);
+  assert.equal(b.writes.length,0); assert.equal(b.updates.length,0);
 });

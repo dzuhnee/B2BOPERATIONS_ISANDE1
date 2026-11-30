@@ -21,10 +21,16 @@ Continued the existing implementation on November 30, 2026. The original critiqu
 
 ## Verification
 
-- `node --test scripts/tests/finance-review.cjs`: three passing tests covering financial persistence/history, invalid approval rejection, and listener ordering/refresh.
+- `node --test scripts/tests/finance-review.cjs`: four passing tests covering financial persistence/history, invalid approval rejection, listener ordering/refresh, and rejecting deleted proposals before writes.
 - JavaScript syntax checks and `git diff --check`: pass.
 - Impeccable detector: one confirmation icon-tile warning; removed that icon tile.
 - Direct headless Chrome: 1440px and 390px, using isolated test records only. Checked initial disabled approval, complete assessment enabling approval, insufficient budget blocking approval, and no page JavaScript errors. Inspected screenshots; corrected mobile export placement and evidence text styling.
+
+## Firebase follow-up
+
+Five additional Firestore emulator tests passed, including the actual Finance save function with the Firebase SDK. Verified role permissions, missing-evidence rejection, ROI and budget checks, saved review reload/amendment, atomic workflow updates, preservation of other department statuses, and rollback on denied application writes. Fixed a security-rule integer-division issue by comparing return × 100 against required ROI × investment. Finance now commits the review and application status in one transaction.
+
+Use [Finance Firebase verification](FINANCE_FIREBASE_VERIFICATION.md) for the exact live project, account and verification steps. The emulator default project and the frontend's live project are different; the guide explicitly targets the live project for rules deployment.
 
 ## Remaining release checks
 

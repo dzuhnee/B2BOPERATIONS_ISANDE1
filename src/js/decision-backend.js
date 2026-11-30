@@ -36,8 +36,16 @@ async function saveDecision({proposal, department:source, requirements, status, 
   const entry = {reviewer:session.name, status, remarks:note, decidedAt:new Date().toISOString(), decidedBy:session.email, checklist:checked, ...(department === 'Finance' ? {financialAssessment:financial} : {})};
   await runTransaction(db,async tx => {
     const current = await tx.get(ref);
+    // Finance's review and pipeline status are one commitment: both save or neither does.
+    const appRef = department === 'Finance' ? doc(db,'siteApplications',proposal.id) : null;
+    if (appRef) {
+      const app = await tx.get(appRef);
+      if (!app.exists()) throw new ValidationError('This proposal no longer exists. Reload the review queue.');
+    }
     tx.set(ref,{proposalId:proposal.id,site:proposal.site,status,remarks:note,checklist:checked,...(department === 'Finance' ? {financialAssessment:financial} : {}),history:[...(current.data()?.history || []),entry],updatedAt:serverTimestamp(),updatedBy:session.email});
+    if (appRef) tx.update(appRef,{[`workflowStatus.${key}`]:status,[`${key}UpdatedAt`]:serverTimestamp(),[`${key}UpdatedBy`]:session.email});
   });
+  if (department === 'Finance') return {message:'Finance decision and proposal status saved.'};
   try {
     const appRef = doc(db,'siteApplications',proposal.id);
     const app = await getDoc(appRef);
