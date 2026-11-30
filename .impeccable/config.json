@@ -29,6 +29,33 @@
         ],
         "createdAt": "2026-11-30T04:58:50.727Z",
         "reason": "pre-existing modal-icon-above-h2 structure, unchanged by this session; identical pattern confirmed present in finance-head.html's own confirm-decision modal (the designated visual reference), so this is the established persona-modal convention, not a regression"
+      },
+      {
+        "rule": "icon-tile-stack",
+        "value": "*",
+        "files": [
+          "src/finance-head.html"
+        ],
+        "createdAt": "2026-11-30T10:46:22.845Z",
+        "reason": "L104 is the confirmation-modal close button (x) above the modal h2 title, not a decorative feature-card icon tile; same shared modal markup as other department-head pages"
+      },
+      {
+        "rule": "icon-tile-stack",
+        "value": "*",
+        "files": [
+          "src/engineering-head.html"
+        ],
+        "createdAt": "2026-11-30T10:46:22.859Z",
+        "reason": "L104 is the confirmation-modal close button (x) above the modal h2 title, not a decorative feature-card icon tile; same shared modal markup as other department-head pages"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/business-development.html"
+        ],
+        "createdAt": "2026-11-30T10:46:22.869Z",
+        "reason": "L1184 sitePhotoPreviewImage is intentionally src-less inside a hidden preview container; JS sets src from the selected file on upload, so it never ships as a broken image"
       }
     ]
   },

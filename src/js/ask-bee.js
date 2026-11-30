@@ -105,9 +105,10 @@
   }
   const messages=panel.querySelector('.bee-messages'), input=panel.querySelector('#beeInput');
   const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const sectionLabel=item=>item.innerText.trim().replace(/\s+/g,' ').replace(/\s0$/,'');
   const addMessage=(text,who='bee',item=null)=>{
     const bubble=document.createElement('div'); bubble.className=`bee-message bee-message-${who}`;
-    bubble.innerHTML=`<div class="bee-bubble">${escapeHtml(text)}${item?`<button class="bee-jump" type="button" data-bee-section="${escapeHtml(item.dataset.section)}">Open ${escapeHtml(item.innerText.trim().replace(/\s+/g,' '))}<span aria-hidden="true"> ↗</span></button>`:''}</div>`;
+    bubble.innerHTML=`<div class="bee-bubble">${escapeHtml(text)}${item?`<button class="bee-jump" type="button" data-bee-section="${escapeHtml(item.dataset.section)}">Open ${escapeHtml(sectionLabel(item))}<span aria-hidden="true"> ↗</span></button>`:''}</div>`;
     messages.append(bubble); messages.scrollTop=messages.scrollHeight;
   };
   const sectionText=item=>`${item.dataset.section} ${item.innerText}`.toLowerCase().replace(/\s+/g,' ');
@@ -154,7 +155,7 @@
       addMessage('I can guide you to the right section, but I can’t read live records or account data. Tell me what you want to find and I’ll point you there.');return;
     }
     const target=findTarget(q);
-    if(target){addMessage(`For ${role}, open “${target.innerText.trim().replace(/\s+/g,' ')}” to work on that.`, 'bee', target);return;}
+    if(target){addMessage(`For ${role}, open “${sectionLabel(target)}” to work on that.`, 'bee', target);return;}
     if(/where|start|help|do|find|navigate|what can/.test(q)){
       const choices=navItems.slice(0,4).map(item=>item.innerText.trim().replace(/\s+/g,' ')).join(', ');
       addMessage(`I can help with ${choices || 'your dashboard sections'}, plus the role-specific areas listed in your sidebar. Try asking for a section by name, such as “Where are my reports?”`);return;

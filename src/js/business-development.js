@@ -692,91 +692,127 @@ function handleNavigation(section){
     </h1>
     
     
-    <p class="subtitle">Estimate location indicators from OpenStreetMap features. Traffic and accessibility scores are proxies, not measured footfall or site verification.</p>
-    
-    
+    <p class="subtitle">Search a location or drop a map pin, add the basic property and lease details, and get an instant, fully transparent viability score — the same scoring used for Proposed Expansion Sites.</p>
+
+
     </div>
-    
-    
+
+
     </div>
-    
-    
-    
-    
-    
+
+
+
+
+
     <div class="dashboard-section">
-    
-    
-    
-    <div class="analysis-search">
-    
-    
-    <label>
-    Enter Site Location
-    </label>
-    
-    
-    <div class="location-search-wrapper">
-
-<input
-id="analysisLocation"
-type="text"
-placeholder="Search location..."
-autocomplete="off"
->
 
 
-<div id="locationSuggestions"></div>
+    <div class="location-search-row">
 
+        <div class="field-group location-query-field">
+            <label for="analysisLocationSearch">Search a location</label>
+            <div class="input-with-icon">
+                <i data-lucide="search"></i>
+                <input id="analysisLocationSearch" type="search" placeholder="Example: Ayala Avenue, Makati City" autocomplete="off">
+            </div>
+        </div>
 
-</div>
-    
-    
-    
-    <button
-    
-    class="primary-btn"
-    
-    id="analyzeLocationBtn"
-    
-    >
-    
-    Analyze Location
-    
-    </button>
-    
-    
+        <button class="secondary-btn search-location-btn" id="analysisSearchBtn" type="button">
+            <i data-lucide="map-pin"></i>
+            Search Map
+        </button>
+
     </div>
-    
-    
-    
-    
-    
+
+    <div class="location-results" id="analysisLocationResults" role="status" aria-live="polite"></div>
+
+    <input type="hidden" id="analysisLatitude">
+    <input type="hidden" id="analysisLongitude">
+
+    <p class="subtitle" style="margin-top:10px">Or click anywhere on the map to drop a pin.</p>
+
     <div
-    
+
     id="analysisMap"
-    
+
     style="
-    height:450px;
-    margin-top:20px;
+    height:380px;
+    margin-top:14px;
     border-radius:15px;
     "
-    
+
     ></div>
-    
-    
-    
-    
-    
+
+
+    <div class="form-grid proposal-form-grid" style="margin-top:20px">
+
+        <div class="field-group">
+            <label for="analysisMonthlyRent">Monthly rent (₱)</label>
+            <input id="analysisMonthlyRent" type="number" min="0" step="any" placeholder="50000">
+        </div>
+
+        <div class="field-group">
+            <label for="analysisFloorArea">Floor area (sqm)</label>
+            <input id="analysisFloorArea" type="number" min="0" step="any" placeholder="120">
+        </div>
+
+        <div class="field-group">
+            <label for="analysisFrontage">Frontage (m)</label>
+            <input id="analysisFrontage" type="number" min="0" step="any" placeholder="10">
+        </div>
+
+        <div class="field-group">
+            <label for="analysisParkingSlots">Parking slots</label>
+            <input id="analysisParkingSlots" type="number" min="0" step="1" placeholder="4">
+        </div>
+
+        <div class="field-group">
+            <label for="analysisPropertyType">Property type</label>
+            <select id="analysisPropertyType">
+                <option value="">Select property type</option>
+                <option value="standalone">Standalone Building</option>
+                <option value="commercial-strip">Commercial Strip</option>
+                <option value="mall-space">Mall Space</option>
+                <option value="mixed-use">Mixed-Use Development</option>
+                <option value="transport-hub">Transport Hub</option>
+                <option value="office-building">Office Building</option>
+            </select>
+        </div>
+
+        <div class="field-group">
+            <label for="analysisRoadAccess">Road access</label>
+            <select id="analysisRoadAccess">
+                <option value="">Select road access</option>
+                <option value="major-road">Major Road</option>
+                <option value="secondary-road">Secondary Road</option>
+                <option value="inner-road">Inner Road</option>
+                <option value="highway">Highway</option>
+            </select>
+        </div>
+
+    </div>
+
+    <button class="primary-btn" id="calculateAnalysisBtn" type="button" style="margin-top:16px">
+        <i data-lucide="sparkles"></i>
+        Calculate Viability
+    </button>
+
+
+    </div>
+
+
+
+
+
     <div class="score-breakdown-card">
-    
-    
+
+
     <h2>
     Viability Result
     </h2>
-    
-    
-    
+
+
+
     <div class="viability-result">
 
 
@@ -790,7 +826,7 @@ autocomplete="off"
 
     <p id="analysisSummary">
 
-    Waiting for location analysis...
+    Set a location and the property details above, then calculate.
 
     </p>
 
@@ -803,19 +839,16 @@ autocomplete="off"
     </div>
 
 
+    <div class="score-breakdown-row" id="leaseRow">
 
-
-
-    <div class="score-breakdown-row" id="trafficRow">
-
-    <span class="step-dot" id="trafficDot"></span>
+    <span class="step-dot" id="leaseDot"></span>
 
     <span>
-    Foot Traffic
+    Lease Affordability
     </span>
 
 
-    <strong id="trafficResult">
+    <strong id="leaseResult">
     --
     </strong>
 
@@ -823,24 +856,21 @@ autocomplete="off"
     </div>
 
 
+    <div class="score-breakdown-row" id="propertyRow">
 
-    <div class="score-breakdown-row" id="schoolRow">
-
-    <span class="step-dot" id="schoolDot"></span>
+    <span class="step-dot" id="propertyDot"></span>
 
     <span>
-    Schools Nearby
+    Property Suitability
     </span>
 
 
-    <strong id="schoolResult">
+    <strong id="propertyResult">
     --
     </strong>
 
 
     </div>
-
-
 
 
     <div class="score-breakdown-row" id="accessRow">
@@ -860,215 +890,101 @@ autocomplete="off"
     </div>
 
 
+    <div class="score-breakdown-row" id="trafficRow">
 
-    <div class="score-breakdown-row" id="competitionRow">
-
-    <span class="step-dot" id="competitionDot"></span>
+    <span class="step-dot" id="trafficDot"></span>
 
     <span>
-    Competition
+    Foot Traffic
     </span>
 
 
-    <strong id="competitionResult">
+    <strong id="trafficResult">
     --
     </strong>
 
 
     </div>
-    
-    
-    
-    
+
+
     </div>
-    
-    
-    
-    
+
+
+    <div class="score-breakdown-card" id="analysisTransparencyCard" hidden>
+
+        <h2>How This Score Was Calculated</h2>
+        <p class="subtitle">Every factor above is 25% of the final score and comes directly from the details you entered — nothing here is estimated from unverified external data.</p>
+        <ol class="score-formula-list" id="analysisFormulaList"></ol>
+
     </div>
-    
-    
+
+
+    <div class="intelligence-card" id="analysisLiveContextCard">
+
+        <div class="intelligence-header">
+            <div>
+                <p class="eyebrow">LOCATION INTELLIGENCE (OPTIONAL)</p>
+                <h3>Live Nearby Context</h3>
+            </div>
+            <span class="analysis-state" id="analysisLiveState">Not requested yet</span>
+        </div>
+
+        <div class="driver-grid">
+            <div class="driver-card"><i data-lucide="coffee"></i><span>Competitors</span><strong id="analysisCompetitorCount">—</strong></div>
+            <div class="driver-card"><i data-lucide="shopping-bag"></i><span>Malls / Retail</span><strong id="analysisMallCount">—</strong></div>
+            <div class="driver-card"><i data-lucide="school"></i><span>Schools</span><strong id="analysisSchoolCount">—</strong></div>
+            <div class="driver-card"><i data-lucide="bus-front"></i><span>Transport</span><strong id="analysisTransportCount">—</strong></div>
+        </div>
+
+        <p class="demo-data-note">Live map data is supplementary context only and does not affect the viability score above.</p>
+
+    </div>
+
+
     `;
-    
-    
-    
+
+
+
     initializeAnalysisMap();
-    
-    initializeLocationAutocomplete();
-    
+
+    bindAnalysisSearchControls();
+
     }
-
-    const analysisInput =
-document.getElementById("analysisLocation");
-
-
-const suggestions =
-document.getElementById("locationSuggestions");
-
-
-
-if(analysisInput){
-
-
-analysisInput.addEventListener(
-"input",
-async function(){
-
-
-const query =
-this.value;
-
-
-if(query.length < 3){
-
-suggestions.innerHTML="";
-return;
-
-}
-
-
-
-const response =
-await fetch(
-
-`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
-
-);
-
-
-
-const places =
-await response.json();
-
-
-
-suggestions.innerHTML="";
-
-
-
-places.forEach(place=>{
-
-
-const item =
-document.createElement("div");
-
-
-item.className =
-"location-suggestion";
-
-
-item.textContent =
-place.display_name;
-
-
-
-item.onclick = ()=>{
-
-
-analysisInput.value =
-place.display_name;
-
-
-suggestions.innerHTML="";
-
-
-
-pinSelectedLocation(
-parseFloat(place.lat),
-parseFloat(place.lon),
-place.display_name
-);
-
-
-
-};
-
-
-
-suggestions.appendChild(item);
-
-
-});
-
-
-
-});
 
 
 function pinSelectedLocation(lat,lng,address){
 
+    analysisMap.setView([lat,lng],16);
 
-
-    analysisMap.setView(
-    [lat,lng],
-    16
-    );
-    
-    
-    
     if(analysisMarker){
-    
-    analysisMap.removeLayer(
-    analysisMarker
-    );
-    
+        analysisMap.removeLayer(analysisMarker);
     }
-    
-    
-    
-    analysisMarker =
-    L.marker(
-    [lat,lng],
-    {
-    draggable:true
-    }
-    )
-    .addTo(
-    analysisMap
-    );
-    
-    
-    
-    analysisMarker.on(
-    "dragend",
-    function(e){
-    
-    
-    const position =
-    e.target.getLatLng();
-    
-    
-    updateLocationFromPin(
-    position.lat,
-    position.lng
-    );
-    
-    
-    calculateViability(
-    position.lat,
-    position.lng
-    );
-    
-    
+
+    analysisMarker=L.marker([lat,lng],{draggable:true}).addTo(analysisMap);
+    analysisMarker.on("dragend",function(e){
+        const position=e.target.getLatLng();
+        reverseAnalysisLocation(position.lat,position.lng);
     });
-    
-    
-    document.getElementById(
-    "analysisLocation"
-    ).value =
-    address;
-    
-    
-    
-    calculateViability(
-    lat,
-    lng
-    );
-    
-    
+
+    const input=document.getElementById("analysisLocationSearch");
+    if(input) input.value=address;
+    const latField=document.getElementById("analysisLatitude");
+    const lngField=document.getElementById("analysisLongitude");
+    if(latField) latField.value=lat;
+    if(lngField) lngField.value=lng;
+    setAnalysisLocationMessage(`Location set: ${address}`,"success");
+}
+
+async function reverseAnalysisLocation(lat,lng){
+    try{
+        const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
+        if(!response.ok) throw new Error("Address lookup failed");
+        const data=await response.json();
+        pinSelectedLocation(lat,lng,data.display_name||`${lat.toFixed(6)}, ${lng.toFixed(6)}`);
+    }catch(error){
+        console.error("Reverse geocode failed:",error);
+        pinSelectedLocation(lat,lng,`${lat.toFixed(6)}, ${lng.toFixed(6)}`);
     }
-
-
 }
     
     
@@ -1130,110 +1046,28 @@ function pinSelectedLocation(lat,lng,address){
 
 
     
-    analysisMap.on(
-    "click",
-    function(e){
-    
-    
-    if(analysisMarker){
-    
-    analysisMap.removeLayer(
-    analysisMarker
-    );
-    
-    }
-    
-    
-    
-    analysisMarker =
-    L.marker(
-    e.latlng,
-    {
-    draggable:true
-    }
-    
-    )
-    .addTo(
-    analysisMap
-    );
-
-    analysisMarker.on("dragend", function(e){
-
-        const position = e.target.getLatLng();
-    
-    
-        updateLocationFromPin(
-            position.lat,
-            position.lng
-        );
-    
-    
+    analysisMap.on("click",function(e){
+        reverseAnalysisLocation(e.latlng.lat,e.latlng.lng);
     });
-    
-    
-    
-    updateLocationFromPin(
-        e.latlng.lat,
-        e.latlng.lng
-    );
-    
-    
-    calculateViability(
-        e.latlng.lat,
-        e.latlng.lng
-    );
-    
-    
-    
+
     }
-    
-    
-    );
-    
-    
-    
-    
-    
-    const button =
-    document.getElementById(
-    "analyzeLocationBtn"
-    );
-    
-    
-    
-    if(button){
-    
-    
-        button.addEventListener(
-            "click",
-            ()=>{
-            
-            
-            const location =
-            document.getElementById(
-            "analysisLocation"
-            ).value;
-            
-            
-            
-            if(!location){
-            
-            return;
-            
-            }
-            
-            
+
+    function bindAnalysisSearchControls(){
+        const button=document.getElementById("analysisSearchBtn");
+        const input=document.getElementById("analysisLocationSearch");
+
+        button?.addEventListener("click",()=>{
+            const location=input?.value.trim();
+            if(!location) return;
             searchAnalysisLocation(location);
-            
-            
-            }
+        });
+
+        document.getElementById("calculateAnalysisBtn")?.addEventListener("click",()=>{
+            calculateViability(
+                Number(document.getElementById("analysisLatitude")?.value),
+                Number(document.getElementById("analysisLongitude")?.value)
             );
-    
-    
-    }
-    
-    
-    
+        });
     }
 
 
@@ -1242,48 +1076,51 @@ function pinSelectedLocation(lat,lng,address){
    VIABILITY SCORING ENGINE
 ========================================================== */
 
-async function searchAnalysisLocation(query){
+function setAnalysisLocationMessage(message,tone="info"){
+    const results=document.getElementById("analysisLocationResults");
+    if(!results) return;
+    const icon=tone==="error"?"map-pin-off":tone==="loading"?"loader-circle":"map-pin-check";
+    results.innerHTML=`<div class="proposal-location-message ${tone==="success"?"":tone}"><i data-lucide="${icon}"></i><span>${escapeProposalHtml(message)}</span></div>`;
+    B2B.icon();
+}
 
-    const summary = document.getElementById("analysisSummary");
-    if(summary) summary.textContent = "Searching map data…";
+async function searchAnalysisLocation(query){
+    setAnalysisLocationMessage("Searching map data…","loading");
 
     try{
-
-        const response = await fetch(
+        const response=await fetch(
             `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
         );
         if(!response.ok) throw new Error(`Location service returned ${response.status}`);
 
-        const places = await response.json();
-
+        const places=await response.json();
         if(!places.length){
-            if(summary) summary.textContent = "Location not found. Try a municipality, landmark, or complete address.";
+            setAnalysisLocationMessage("Location not found. Try a municipality, landmark, or complete address.","error");
             return;
         }
 
-        // prefer a result inside Bulacan if available, otherwise use the top match
-        const place = places.find(p => p.display_name.includes("Bulacan")) || places[0];
-
-        pinSelectedLocation(
-            parseFloat(place.lat),
-            parseFloat(place.lon),
-            place.display_name
-        );
+        const results=document.getElementById("analysisLocationResults");
+        results.replaceChildren();
+        const note=document.createElement("p");
+        note.textContent="Choose the intended address, or click the map to drop a pin instead.";
+        results.append(note);
+        places.forEach(place=>{
+            const button=Object.assign(document.createElement("button"),{type:"button",className:"bd-location-choice",textContent:place.display_name});
+            button.addEventListener("click",()=>pinSelectedLocation(parseFloat(place.lat),parseFloat(place.lon),place.display_name));
+            results.append(button);
+        });
 
     }catch(error){
-
         console.error("Search failed:", error);
-        if(summary) summary.textContent = "Map search is temporarily unavailable. Try again.";
-
+        setAnalysisLocationMessage("Map search is temporarily unavailable. You can place the pin manually.","error");
     }
-
 }
 
 const VIABILITY_STEPS = [
-    { row: "trafficRow", dot: "trafficDot", result: "trafficResult", label: "Scanning roads & transit for foot traffic…" },
-    { row: "schoolRow", dot: "schoolDot", result: "schoolResult", label: "Checking nearby schools & institutions…" },
-    { row: "accessRow", dot: "accessDot", result: "accessResult", label: "Mapping road access & connectivity…" },
-    { row: "competitionRow", dot: "competitionDot", result: "competitionResult", label: "Scanning nearby competitors…" }
+    { row: "leaseRow", dot: "leaseDot", result: "leaseResult", label: "Nice pick! Checking how affordable this lease is…" },
+    { row: "propertyRow", dot: "propertyDot", result: "propertyResult", label: "Looking great — sizing up the property fit…" },
+    { row: "accessRow", dot: "accessDot", result: "accessResult", label: "Almost there — scoring road access and parking…" },
+    { row: "trafficRow", dot: "trafficDot", result: "trafficResult", label: "One more second — estimating foot traffic potential…" }
 ];
 
 function setViabilityStepState(step, state){
@@ -1303,6 +1140,15 @@ async function calculateViability(lat,lng){
     const summary = document.getElementById("analysisSummary");
     const progressWrap = document.getElementById("viabilityProgress");
     const progressBar = document.getElementById("viabilityProgressBar");
+
+    const inputs={
+        monthlyRent: Number(document.getElementById("analysisMonthlyRent")?.value||0),
+        floorArea: Number(document.getElementById("analysisFloorArea")?.value||0),
+        frontage: Number(document.getElementById("analysisFrontage")?.value||0),
+        parkingSlots: Number(document.getElementById("analysisParkingSlots")?.value||0),
+        propertyType: document.getElementById("analysisPropertyType")?.value||"",
+        roadAccess: document.getElementById("analysisRoadAccess")?.value||""
+    };
 
     if(scoreElement){ scoreElement.textContent = "--"; scoreElement.classList.add("is-loading"); }
     if(progressWrap) progressWrap.hidden = false;
@@ -1325,48 +1171,29 @@ async function calculateViability(lat,lng){
             if(progressBar) progressBar.style.width = `${Math.min(88, 15 + stepIndex * 22)}%`;
         }else{
             clearInterval(stepTimer);
-            if(summary) summary.textContent = "Finishing up — almost there…";
-            if(progressBar) progressBar.style.width = "92%";
+            if(summary) summary.textContent = "Wrapping up — your score is ready!";
+            if(progressBar) progressBar.style.width = "96%";
         }
     };
     advanceStep();
-    const stepTimer = setInterval(advanceStep, 900);
+    const stepTimer = setInterval(advanceStep, 550);
 
-    const slowNoticeTimer = setTimeout(()=>{
-        if(summary) summary.textContent = "Public map data is taking longer than usual — still working…";
-    }, 8000);
+    // The score itself is computed instantly below; this short delay is purely
+    // a deliberate, upbeat reveal animation, not a real wait on anything.
+    const result = computeInstantSiteScore(inputs);
+    await new Promise(resolve=>setTimeout(resolve, 550*VIABILITY_STEPS.length + 200));
 
-    try{
-        const data = await fetchViability({ lat, lng });
+    clearInterval(stepTimer);
+    VIABILITY_STEPS.forEach(step=>setViabilityStepState(step,"is-done"));
+    if(progressBar) progressBar.style.width = "100%";
+    if(scoreElement) scoreElement.classList.remove("is-loading");
 
-        clearInterval(stepTimer);
-        clearTimeout(slowNoticeTimer);
-        VIABILITY_STEPS.forEach(step=>setViabilityStepState(step,"is-done"));
-        if(progressBar) progressBar.style.width = "100%";
-        if(scoreElement) scoreElement.classList.remove("is-loading");
+    updateAnalysisUI(result);
+    renderAnalysisFormulaList(result);
 
-        updateAnalysisUI(
-            data.score,
-            {
-                footTraffic: data.footTraffic,
-                schools: data.schools,
-                accessibility: data.accessibility,
-                competition: data.competition
-            }
-        );
+    if(progressWrap) setTimeout(()=>{ progressWrap.hidden = true; },500);
 
-        if(progressWrap) setTimeout(()=>{ progressWrap.hidden = true; },500);
-    }catch(error){
-        clearInterval(stepTimer);
-        clearTimeout(slowNoticeTimer);
-        console.error("Viability analysis failed:", error);
-        if(scoreElement) scoreElement.classList.remove("is-loading");
-        if(summary) summary.textContent = "Could not load live location data. Try again.";
-        if(progressWrap) progressWrap.hidden = true;
-        VIABILITY_STEPS.forEach(step=>setViabilityStepState(step,null));
-        B2B.toast?.("Could not load live location data.");
-    }
-
+    attachAnalysisLiveContext(lat,lng);
     }
     
     
@@ -1378,123 +1205,71 @@ async function calculateViability(lat,lng){
     ========================================================== */
     
     
-    function updateAnalysisUI(score,factors){
-    
-    
-    
-    const scoreElement =
-    document.getElementById(
-    "analysisScore"
-    );
-    
-    
-    
-    const summary =
-    document.getElementById(
-    "analysisSummary"
-    );
-    
-    
-    
-    
-    
-    if(scoreElement){
-    
-    scoreElement.textContent =
-    score + "/100";
-    
-    }
-    
-    
-    
-    
+    function updateAnalysisUI(result){
+
+    const {score,lease,property,accessibility,footTraffic}=result;
+    const scoreElement=document.getElementById("analysisScore");
+    const summary=document.getElementById("analysisSummary");
+
+    if(scoreElement) scoreElement.textContent=score+"/100";
+
     if(summary){
-    
-    
-    let message;
-    
-    
-    
-    if(score >= 85){
-    
-    message =
-    "Excellent potential location. Strong market drivers detected.";
-    
+        summary.textContent=score>=85
+            ? "Excellent! This site shows strong lease, property, and access indicators."
+            : score>=70
+            ? "Good potential — this site clears the bar, with a few factors worth a closer look."
+            : "Workable, but additional review is recommended before moving forward.";
     }
-    
-    
-    else if(score >=70){
-    
-    message =
-    "Good potential. Location shows positive expansion indicators.";
-    
-    }
-    
-    
-    else{
-    
-    
-    message =
-    "Moderate potential. Additional review recommended.";
-    
-    }
-    
-    
-    
-    summary.textContent =
-    message;
-    
-    
-    }
-    
-    
-    
-    
-    
-    const fields = {
-    
-    
-    trafficResult:
-    factors.footTraffic,
-    
-    
-    schoolResult:
-    factors.schools,
-    
-    
-    accessResult:
-    factors.accessibility,
-    
-    
-    competitionResult:
-    factors.competition
-    
-    
+
+    const fields={
+        leaseResult:`${lease.score}/100 — ${lease.reason}`,
+        propertyResult:`${property.score}/100 — ${property.reason}`,
+        accessResult:`${accessibility.score}/100 — ${accessibility.reason}`,
+        trafficResult:`${footTraffic.score}/100 — ${footTraffic.reason}`
     };
-    
-    
-    
-    
-    
-    Object.keys(fields).forEach(id=>{
-    
-    
-    const element =
-    document.getElementById(id);
-    
-    
-    
-    if(element){
-    
-    element.textContent =
-    fields[id]+"/100";
-    
-    }
-    
-    
+    Object.entries(fields).forEach(([id,value])=>{
+        const element=document.getElementById(id);
+        if(element) element.textContent=value;
     });
-    
-    
+    }
+
+    function renderAnalysisFormulaList(result){
+        const list=document.getElementById("analysisFormulaList");
+        const card=document.getElementById("analysisTransparencyCard");
+        if(!list||!card) return;
+
+        const rows=[
+            {label:"Lease Affordability",weight:25,detail:`Score = 94 − (Monthly Rent ÷ Floor Area) × 0.055, clamped to 45–96. ${result.lease.reason} → ${result.lease.score}/100.`},
+            {label:"Property Suitability",weight:25,detail:`Score = 62 + min(Floor Area ÷ 12, 18) + min(Frontage, 12) + min(Parking Slots, 8), clamped to 55–98. ${result.property.reason} → ${result.property.score}/100.`},
+            {label:"Accessibility",weight:25,detail:`Base score from the Road Access tier, plus up to +8 for frontage and +7 for parking slots. ${result.accessibility.reason} → ${result.accessibility.score}/100.`},
+            {label:"Foot Traffic",weight:25,detail:`Base score from the Property Type tier, plus up to +10 for frontage. ${result.footTraffic.reason} → ${result.footTraffic.score}/100.`}
+        ];
+
+        list.innerHTML=rows.map(row=>`<li><strong>${escapeProposalHtml(row.label)} (${row.weight}%)</strong><span>${escapeProposalHtml(row.detail)}</span></li>`).join("")
+            +`<li class="score-formula-total"><strong>Final Score</strong><span>Weighted average of the four factors above (25% each) = ${result.score}/100.</span></li>`;
+        card.hidden=false;
+    }
+
+    async function attachAnalysisLiveContext(lat,lng){
+        if(!Number.isFinite(lat)||!Number.isFinite(lng)) return;
+        const stateEl=document.getElementById("analysisLiveState");
+        if(stateEl) stateEl.textContent="Loading live map context…";
+
+        try{
+            const data=await fetchViability({lat,lng});
+            if(!data.counts) return;
+            const fields={
+                analysisCompetitorCount:data.counts.competitorCount ?? "—",
+                analysisMallCount:data.counts.mallCount ?? "—",
+                analysisSchoolCount:data.counts.schoolCount ?? "—",
+                analysisTransportCount:data.counts.transportCount ?? "—"
+            };
+            Object.entries(fields).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
+            if(stateEl) stateEl.textContent="Live map context loaded";
+        }catch(error){
+            console.error("Live market context unavailable:",error);
+            if(stateEl) stateEl.textContent="Live map context unavailable — score above is unaffected";
+        }
     }
     
     
