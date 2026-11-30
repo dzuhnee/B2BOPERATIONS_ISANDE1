@@ -43,5 +43,25 @@ async function saveSiteProposal(application){
         return {isNew:true};
     });
 }
+// Lets Business Development correct its own proposal (e.g. the site photo) while it still
+// reads "Pending Review" everywhere. Once any department has acted, the record they reviewed
+// must stay exactly as reviewed, so the update is refused rather than silently diverging from it.
+async function updateSiteProposal(application){
+    if (auth.currentUser?.email?.toLowerCase() !== 'sophia.ramirez@5joys.com') throw new Error('Your Business Development session expired. Sign in again.');
+    return runTransaction(db,async transaction=>{
+        const ref=doc(db,'siteApplications',application.id);
+        const existing=await transaction.get(ref);
+        if (!existing.exists()) throw new Error('This proposal no longer exists. Reload the page.');
+        const persisted=existing.data();
+        if (persisted.createdBy !== auth.currentUser.uid) throw new Error('You can only edit proposals your account submitted.');
+        const workflow=persisted.workflowStatus || {};
+        if (['legal','engineering','finance','operations'].some(dept=>workflow[dept] && workflow[dept]!=='Pending Review')) {
+            throw new Error('A department has already reviewed this proposal, so it can no longer be edited.');
+        }
+        const {id,submissionToken,workflowStatus,submittedAt,createdAt,createdBy,...editable}=application;
+        transaction.update(ref,{...editable,updatedAt:serverTimestamp()});
+        return {application:{...persisted,...editable,id:application.id}};
+    });
+}
 const ready=loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;});
-window.bdBackend={ready,reload:()=>loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;}),saveSiteProposal};
+window.bdBackend={ready,reload:()=>loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;}),saveSiteProposal,updateSiteProposal};

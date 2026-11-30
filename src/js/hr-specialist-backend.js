@@ -8,7 +8,10 @@ const queuedSnapshots=new Map();
 function publish(kind,snapshot){
   if(window.hrSaving){queuedSnapshots.set(kind,snapshot);return;}
   const state=window.hrLoadState;
-  data[kind]=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!window.HRUI.isDemo(record,kind)).map(record=>kind==='applicants'?window.HRUI.normalizeApplicant(record):record);
+  // withdrawn is a soft delete: hrApplicants blocks allow delete in firestore.rules
+  // on purpose, so a withdrawn applicant's document is kept (for recovery/audit)
+  // but filtered out of the active register here, same as an unchanged demo fixture.
+  data[kind]=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!window.HRUI.isDemo(record,kind)&&!record.withdrawn).map(record=>kind==='applicants'?window.HRUI.normalizeApplicant(record):record);
   state[kind]=true;delete state.errors[kind];ready=state.applicants&&state.batches&&!Object.keys(state.errors).length;notify();
 }
 

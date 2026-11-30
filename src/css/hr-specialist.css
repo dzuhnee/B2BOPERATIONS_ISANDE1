@@ -8,6 +8,8 @@
 .hr-dashboard .page-content { display: flex; flex-direction: column; gap: var(--hr-section-gap); }
 .hr-dashboard .hr-section-actions { display: flex; justify-content: flex-end; }
 .hr-dashboard .hr-section-actions button { width: auto; min-height: 44px; }
+.hr-dashboard .hr-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hr-dashboard .hr-header-actions button { width: auto; min-height: 44px; white-space: nowrap; }
 .hr-dashboard :is(.welcome-row, .stats-grid, .alert-banner) { margin: 0; }
 .hr-dashboard .welcome-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
 .hr-dashboard .welcome-row > div:first-child { flex: 1; min-width: 0; }

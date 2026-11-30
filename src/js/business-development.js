@@ -197,6 +197,15 @@ function getSiteRecord(siteId){
 }
 
 
+// Editable only while every department still shows the default "Pending Review":
+// once a department has acted, the proposal they reviewed must stay exactly as reviewed.
+function canEditApplication(site){
+    if(!site || site.archivedDate) return false;
+    const workflow = site.workflowStatus || {};
+    return ["legal","engineering","finance","operations"].every(dept=>!workflow[dept] || workflow[dept] === "Pending Review");
+}
+
+
 function siteImageMarkup(site){
     if(site.image){
         return `<img class="site-photo" src="${escapeProposalHtml(site.image)}" alt="${escapeProposalHtml(site.location)} site">`;
@@ -252,6 +261,7 @@ function scoreMetric(label,value){
 function openSiteDetails(siteId){
     const site = getSiteRecord(siteId);
     if(!site) return;
+    currentDetailSite = site;
 
     const analysis = site.aiAnalysis || {};
     const profile = site.businessProfile || {};
@@ -259,6 +269,11 @@ function openSiteDetails(siteId){
     const workflow = site.workflowStatus || {};
     const status = site.archivedDate ? "Archived" : (site.status || site.recommendationLabel || "Pending Review");
     const mainRecommendation = site.recommendationReason || site.archiveReason || site.recommendation || "No recommendation has been recorded.";
+    const editable = canEditApplication(site);
+    const editButton = document.getElementById("editProposalBtn");
+    const lockedNote = document.getElementById("editProposalLockedNote");
+    if(editButton) editButton.hidden = !editable;
+    if(lockedNote) lockedNote.hidden = editable || !!site.archivedDate;
 
     document.getElementById("siteId").textContent = site.id;
     document.getElementById("siteTitle").textContent = site.siteName || site.location;
@@ -1731,6 +1746,10 @@ let proposalMap = null;
 let proposalMarker = null;
 let proposalRadiusCircle = null;
 let currentProposalAssessment = null;
+// Set while the proposal form is editing an already-submitted application instead
+// of creating a new one; submitNewSiteProposal branches on this to update in place.
+let editingApplication = null;
+let currentDetailSite = null;
 
 function normalizeProposalLocation(value){
     return String(value||"")
@@ -1789,12 +1808,110 @@ function applyProposalLocation(location){
     B2B.toast("Selected map address applied. Review it before assessment.");
 }
 
+// Reuses the new-proposal form/validation/assessment flow to edit an already-submitted
+// application in place, instead of drafting a separate record with a new site ID.
+function openEditProposalForm(site){
+    if(!site || !canEditApplication(site)) return;
+    editingApplication = site;
+    window.bdDraftId = null;
+    window.bdDraftSubmittedAt = null;
+    window.bdUploadedDraft = null;
+    window.bdDraftDirty = false;
+    sessionStorage.removeItem("bdProposalDraft");
+
+    B2B.closeModal("siteModal");
+    const form = document.getElementById("siteProposalForm");
+    form.reset();
+    clearSitePhoto();
+    const uploads = document.getElementById("uploadedFiles");
+    if(uploads) uploads.innerHTML = "";
+    currentProposalAssessment = null;
+    window.bdClearAssessment?.();
+
+    const titleEl = document.getElementById("proposalModalTitle");
+    if(titleEl) titleEl.textContent = `Edit Site Proposal — ${site.id}`;
+    const submitButton = document.getElementById("submitProposalBtn");
+    if(submitButton) submitButton.textContent = "Save Changes";
+    // Existing land titles are retained unless the user chooses to replace them.
+    const landTitleInput = document.getElementById("landTitleFiles");
+    if(landTitleInput) landTitleInput.required = false;
+
+    const set=(id,value)=>{const el=document.getElementById(id);if(el) el.value = value===null||value===undefined ? "" : value;};
+    set("siteName",site.siteName);
+    set("locationSearch",site.formattedAddress||site.location);
+    set("formattedAddress",site.formattedAddress||site.location);
+    set("municipality",site.municipality);
+    set("province",site.province);
+    set("latitude",site.latitude);
+    set("longitude",site.longitude);
+    set("monthlyRent",site.monthlyRent);
+    set("leaseTerm",site.leaseTerm);
+    set("lotArea",site.lotArea);
+    set("floorArea",site.floorArea);
+    set("frontage",site.frontage);
+    set("parkingSlots",site.parkingSlots);
+    set("propertyType",site.propertyType);
+    set("roadAccess",site.roadAccess);
+    set("propertyNotes",site.propertyNotes);
+    set("annualEscalation",site.annualEscalation);
+    set("advanceDeposit",site.advanceDeposit);
+    set("securityDeposit",site.securityDeposit);
+    set("leaseAvailability",site.leaseAvailability);
+    if(site.analysisRadius){
+        const radius=document.getElementById("analysisRadius");
+        if(radius){radius.value=site.analysisRadius;radius.dispatchEvent(new Event("input"));}
+    }
+
+    if(site.image){
+        sitePhotoDataUrl = site.image;
+        const preview = document.getElementById("sitePhotoPreview");
+        const previewImage = document.getElementById("sitePhotoPreviewImage");
+        if(preview) preview.hidden = false;
+        if(previewImage) previewImage.src = site.image;
+        const name = document.getElementById("sitePhotoName");
+        if(name) name.textContent = "Current site photo";
+        const size = document.getElementById("sitePhotoSize");
+        if(size) size.textContent = "";
+    }
+
+    B2B.openModal("proposalModal");
+    initializeProposalMap();
+    setTimeout(()=>proposalMap?.invalidateSize(),120);
+    if(Number.isFinite(Number(site.latitude))&&Number.isFinite(Number(site.longitude))){
+        placeProposalMarker(Number(site.latitude),Number(site.longitude),false);
+    }
+
+    const results=document.getElementById("locationResults");
+    if(results){
+        results.innerHTML = `
+            <div class="proposal-location-result">
+                <span class="proposal-location-result-icon"><i data-lucide="map-pin-check"></i></span>
+                <div>
+                    <strong>${escapeProposalHtml(site.formattedAddress||site.location)}</strong>
+                    <span>Coordinates: ${escapeProposalHtml(site.latitude)}, ${escapeProposalHtml(site.longitude)}</span>
+                    <small>Municipality / City: ${escapeProposalHtml(site.municipality||"Not identified")} • Province / Region: ${escapeProposalHtml(site.province||"Not identified")}</small>
+                </div>
+            </div>`;
+    }
+
+    window.bdConfirmLocation?.();
+    B2B.icon();
+    window.bdProposalError?.("Reconfirm the map location and assess the site again before saving your changes.");
+}
+
 function bindNewSiteProposalButton(){
     const button = document.getElementById("newSiteProposalBtn");
     if(!button || button.dataset.bound === "true") return;
 
     button.dataset.bound = "true";
     button.addEventListener("click", ()=>{
+        editingApplication = null;
+        const titleEl = document.getElementById("proposalModalTitle");
+        if(titleEl) titleEl.textContent = "New Site Proposal";
+        const submitButton = document.getElementById("submitProposalBtn");
+        if(submitButton) submitButton.textContent = "Submit Proposal";
+        const landTitleInput = document.getElementById("landTitleFiles");
+        if(landTitleInput) landTitleInput.required = true;
         B2B.openModal("proposalModal");
         initializeProposalMap();
         setTimeout(()=>proposalMap?.invalidateSize(), 120);
@@ -1806,6 +1923,10 @@ function initializeProposalControls(){
     B2B.bindModal("analysisModal");
     B2B.bindModal("proposalSuccessModal");
     B2B.bindModal("siteModal");
+
+    document.getElementById("editProposalBtn")?.addEventListener("click", ()=>{
+        openEditProposalForm(currentDetailSite);
+    });
 
     document.getElementById("locationSearch")?.addEventListener("keydown",event=>{
         if(event.key!=="Enter") return;
@@ -2168,8 +2289,9 @@ async function submitNewSiteProposal(event){
     // box's text can be edited after a successful search without re-triggering one,
     // letting the stored location drift from what was actually geocoded.
     const location=document.getElementById("formattedAddress")?.value?.trim()||document.getElementById("locationSearch").value.trim();
-    const generatedId=window.bdDraftId || (window.bdDraftId=nextSiteId());
-    window.bdPersistDraft?.();
+    const isEditing=!!editingApplication;
+    const generatedId=isEditing ? editingApplication.id : (window.bdDraftId || (window.bdDraftId=nextSiteId()));
+    if(!isEditing) window.bdPersistDraft?.();
     const municipality=document.getElementById("municipality").value.trim();
     const status=currentProposalAssessment.score>=85?"Recommended":"Pending Review";
     const value=id=>document.getElementById(id)?.value?.trim()||"";
@@ -2178,10 +2300,10 @@ async function submitNewSiteProposal(event){
 
     const application={
         id:generatedId,
-        submissionToken:generatedId,
+        submissionToken:isEditing ? editingApplication.submissionToken : generatedId,
         siteName:document.getElementById('siteName').value.trim(),
-        submittedAt:window.bdDraftSubmittedAt || (window.bdDraftSubmittedAt=new Date().toISOString()),
-        workflowStatus:{legal:'Pending Review',engineering:'Pending Review',finance:'Pending Review',operations:'Pending Review'},
+        submittedAt:isEditing ? editingApplication.submittedAt : (window.bdDraftSubmittedAt || (window.bdDraftSubmittedAt=new Date().toISOString())),
+        workflowStatus:isEditing ? editingApplication.workflowStatus : {legal:'Pending Review',engineering:'Pending Review',finance:'Pending Review',operations:'Pending Review'},
         location,
         municipality,
         province:value("province"),
@@ -2204,8 +2326,8 @@ async function submitNewSiteProposal(event){
         assessmentMethod:'Location and property indicators; not a verified-site certification',
         image:sitePhotoDataUrl,
         status,
-        submittedDate:BDUI.day(window.bdDraftSubmittedAt),
-        submittedBy:signedInUser?.name||businessDevelopmentData.user?.name||"",
+        submittedDate:isEditing ? editingApplication.submittedDate : BDUI.day(window.bdDraftSubmittedAt),
+        submittedBy:isEditing ? editingApplication.submittedBy : (signedInUser?.name||businessDevelopmentData.user?.name||""),
         aiAnalysis:{evaluated:true,score:currentProposalAssessment.score,traffic:currentProposalAssessment.footTraffic,accessibility:currentProposalAssessment.accessibility,competitors:currentProposalAssessment.competitors,lease:currentProposalAssessment.lease,property:currentProposalAssessment.property},
         schools:document.getElementById("schoolCount")?.textContent||"Analyzing",
         footTraffic:`${currentProposalAssessment.footTraffic}/100`,
@@ -2213,18 +2335,22 @@ async function submitNewSiteProposal(event){
     };
 
     const submitButton=document.getElementById("submitProposalBtn");
-    let isNew=!businessDevelopmentData.applications.some(site=>site.id===generatedId);
+    let isNew=isEditing ? false : !businessDevelopmentData.applications.some(site=>site.id===generatedId);
     if(window.bdBackend){
         const landTitles=Array.from(document.getElementById("landTitleFiles")?.files||[]);
-        if(!window.siteDocuments){
-            window.bdProposalError?.("Document upload is still loading. Try again in a moment.");
-            return;
-        }
-        try{
-            window.siteDocuments.validateFiles(landTitles);
-        }catch(error){
-            window.bdProposalError?.(error.message);
-            return;
+        // Editing retains the already-uploaded land titles unless the user picks new files.
+        const replacingDocuments=!isEditing || landTitles.length>0;
+        if(replacingDocuments){
+            if(!window.siteDocuments){
+                window.bdProposalError?.("Document upload is still loading. Try again in a moment.");
+                return;
+            }
+            try{
+                window.siteDocuments.validateFiles(landTitles);
+            }catch(error){
+                window.bdProposalError?.(error.message);
+                return;
+            }
         }
 
         const submitLabel=submitButton?.textContent;
@@ -2233,21 +2359,27 @@ async function submitNewSiteProposal(event){
         form.inert=true;
         window.bdProposalError?.('');
         try{
-            // Documents first, so a saved proposal always has its land titles.
-            const uploadKey=landTitles.map(f=>`${f.name}:${f.size}:${f.lastModified}`).join('|');
-            if(!window.bdUploadedDraft || window.bdUploadedDraft.id!==generatedId || window.bdUploadedDraft.key!==uploadKey) {
-            await window.siteDocuments.uploadSiteDocuments(generatedId,landTitles,{
-                uploaderName:application.submittedBy,
-                onProgress:(done,total)=>{
-                    if(submitButton) submitButton.textContent=`Uploading documents ${Math.round(done/total*100)}%`;
+            if(replacingDocuments){
+                // Documents first, so a saved proposal always has its land titles.
+                const uploadKey=landTitles.map(f=>`${f.name}:${f.size}:${f.lastModified}`).join('|');
+                if(!window.bdUploadedDraft || window.bdUploadedDraft.id!==generatedId || window.bdUploadedDraft.key!==uploadKey) {
+                await window.siteDocuments.uploadSiteDocuments(generatedId,landTitles,{
+                    uploaderName:application.submittedBy,
+                    onProgress:(done,total)=>{
+                        if(submitButton) submitButton.textContent=`Uploading documents ${Math.round(done/total*100)}%`;
+                    }
+                });
+                window.bdUploadedDraft={id:generatedId,key:uploadKey};
                 }
-            });
-            window.bdUploadedDraft={id:generatedId,key:uploadKey};
+                application.documentCount=landTitles.length;
+            }else{
+                application.documentCount=editingApplication.documentCount||0;
             }
-            application.documentCount=landTitles.length;
             if(submitButton) submitButton.textContent="Saving proposal…";
-            const saved=await window.bdBackend.saveSiteProposal(application);
-            isNew=saved.isNew;
+            const saved=isEditing
+                ? await window.bdBackend.updateSiteProposal(application)
+                : await window.bdBackend.saveSiteProposal(application);
+            isNew=isEditing ? false : saved.isNew;
             if(saved.application)Object.assign(application,saved.application);
         }catch(error){
             console.error("Failed to save site proposal:",error);
@@ -2280,13 +2412,18 @@ async function submitNewSiteProposal(event){
     window.bdUploadedDraft=null;
     window.bdDraftDirty=false;
     sessionStorage.removeItem('bdProposalDraft');
+    editingApplication=null;
+    const titleEl=document.getElementById("proposalModalTitle");
+    if(titleEl) titleEl.textContent="New Site Proposal";
+    const landTitleInput=document.getElementById("landTitleFiles");
+    if(landTitleInput) landTitleInput.required=true;
     form.reset();
     currentProposalAssessment=null;
     window.bdClearAssessment?.();
     proposalMarker?.remove();proposalMarker=null;
     proposalRadiusCircle?.remove();proposalRadiusCircle=null;
     const submit=document.getElementById("submitProposalBtn");
-    if(submit) submit.disabled=true;
+    if(submit){submit.disabled=true;submit.textContent="Submit Proposal";}
     const uploads=document.getElementById("uploadedFiles");
     if(uploads) uploads.innerHTML="";
     clearSitePhoto();
