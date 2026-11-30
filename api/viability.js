@@ -20,8 +20,16 @@ const COUNTS_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const OVERPASS_ENDPOINTS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.openstreetmap.ru/api/interpreter"
+    "https://overpass.private.coffee/api/interpreter"
 ];
+
+const GEOAPIFY_ENDPOINT = "https://api.geoapify.com/v2/places";
+const GEOAPIFY_CATEGORIES = {
+    schoolCount: { radius: 1000, categories: "education.school,education.university,education.college" },
+    mallCount: { radius: 800, categories: "commercial.shopping_mall,commercial.supermarket,commercial.department_store" },
+    competitorCount: { radius: 500, categories: "catering.fast_food" },
+    transportCount: { radius: 400, categories: "public_transport" }
+};
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -104,13 +112,50 @@ async function queryCategory(category, lat, lng) {
     }
 }
 
+async function queryGeoapifyCategory(category, lat, lng) {
+    const apiKey = process.env.GEOAPIFY_KEY;
+    if (!apiKey) throw new Error("GEOAPIFY_KEY is not configured");
+
+    const config = GEOAPIFY_CATEGORIES[category];
+    const params = new URLSearchParams({
+        categories: config.categories,
+        filter: `circle:${lng},${lat},${config.radius}`,
+        limit: "500",
+        apiKey
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    try {
+        const response = await fetch(`${GEOAPIFY_ENDPOINT}?${params}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Geoapify responded with ${response.status}`);
+        const json = await response.json();
+        if (!Array.isArray(json?.features)) throw new Error("Geoapify returned no valid features list");
+        return json.features.length;
+    } catch (error) {
+        throw new Error(error.name === "AbortError" ? `Geoapify timed out after ${REQUEST_TIMEOUT_MS}ms` : error.message);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function getCategoryCount(cache, category, lat, lng) {
     const key = `count:${category}:${lat.toFixed(4)}:${lng.toFixed(4)}`;
     const cached = await cache.get(key);
     if (cached !== null && cached !== undefined) return cached;
 
     try {
-        const value = await queryCategory(category, lat, lng);
+        let value;
+        if (Object.hasOwn(GEOAPIFY_CATEGORIES, category)) {
+            try {
+                value = await queryGeoapifyCategory(category, lat, lng);
+            } catch (error) {
+                console.error(`[viability] Geoapify failed for ${category}: ${error.message}; falling back to Overpass`);
+                value = await queryCategory(category, lat, lng);
+            }
+        } else {
+            value = await queryCategory(category, lat, lng);
+        }
         await cache.set(key, value, { ttl: COUNTS_CACHE_TTL_SECONDS, tags: ["viability-counts"] });
         return value;
     } catch (error) {
@@ -121,6 +166,9 @@ async function getCategoryCount(cache, category, lat, lng) {
 }
 
 async function fetchNearbyCounts(lat, lng) {
+    if (!process.env.GEOAPIFY_KEY) {
+        console.error("[viability] GEOAPIFY_KEY is missing; using Overpass for nearby place categories.");
+    }
     const cache = getCache({ namespace: "viability" });
     const categories = Object.keys(CATEGORY_QUERIES);
 
