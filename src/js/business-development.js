@@ -778,95 +778,103 @@ autocomplete="off"
     
     
     <div class="viability-result">
-    
-    
+
+
     <h1 id="analysisScore">
-    
+
     --
-    
+
     </h1>
-    
-    
-    
+
+
+
     <p id="analysisSummary">
-    
+
     Waiting for location analysis...
-    
+
     </p>
-    
-    
-    
+
+
+    <div class="viability-progress" id="viabilityProgress" hidden>
+    <div class="viability-progress-bar" id="viabilityProgressBar"></div>
     </div>
-    
-    
-    
-    
-    
-    <div class="score-breakdown-row">
-    
-    
+
+
+    </div>
+
+
+
+
+
+    <div class="score-breakdown-row" id="trafficRow">
+
+    <span class="step-dot" id="trafficDot"></span>
+
     <span>
     Foot Traffic
     </span>
-    
-    
+
+
     <strong id="trafficResult">
     --
     </strong>
-    
-    
+
+
     </div>
-    
-    
-    
-    <div class="score-breakdown-row">
-    
-    
+
+
+
+    <div class="score-breakdown-row" id="schoolRow">
+
+    <span class="step-dot" id="schoolDot"></span>
+
     <span>
     Schools Nearby
     </span>
-    
-    
+
+
     <strong id="schoolResult">
     --
     </strong>
-    
-    
+
+
     </div>
-    
-    
-    
-    
-    <div class="score-breakdown-row">
-    
-    
+
+
+
+
+    <div class="score-breakdown-row" id="accessRow">
+
+    <span class="step-dot" id="accessDot"></span>
+
     <span>
     Accessibility
     </span>
-    
-    
+
+
     <strong id="accessResult">
     --
     </strong>
-    
-    
+
+
     </div>
-    
-    
-    
-    <div class="score-breakdown-row">
-    
-    
+
+
+
+    <div class="score-breakdown-row" id="competitionRow">
+
+    <span class="step-dot" id="competitionDot"></span>
+
     <span>
     Competition
     </span>
-    
-    
+
+
     <strong id="competitionResult">
     --
     </strong>
-    
-    
+
+
     </div>
     
     
@@ -1271,15 +1279,71 @@ async function searchAnalysisLocation(query){
 
 }
 
+const VIABILITY_STEPS = [
+    { row: "trafficRow", dot: "trafficDot", result: "trafficResult", label: "Scanning roads & transit for foot traffic…" },
+    { row: "schoolRow", dot: "schoolDot", result: "schoolResult", label: "Checking nearby schools & institutions…" },
+    { row: "accessRow", dot: "accessDot", result: "accessResult", label: "Mapping road access & connectivity…" },
+    { row: "competitionRow", dot: "competitionDot", result: "competitionResult", label: "Scanning nearby competitors…" }
+];
+
+function setViabilityStepState(step, state){
+    const row = document.getElementById(step.row);
+    const dot = document.getElementById(step.dot);
+    row?.classList.remove("is-pending","is-active","is-done");
+    dot?.classList.remove("is-active","is-done");
+    if(state){
+        row?.classList.add(state);
+        if(state !== "is-pending") dot?.classList.add(state);
+    }
+}
+
 async function calculateViability(lat,lng){
 
     const scoreElement = document.getElementById("analysisScore");
     const summary = document.getElementById("analysisSummary");
-    if(scoreElement) scoreElement.textContent = "--";
-    if(summary) summary.textContent = "Analyzing live location data…";
+    const progressWrap = document.getElementById("viabilityProgress");
+    const progressBar = document.getElementById("viabilityProgressBar");
+
+    if(scoreElement){ scoreElement.textContent = "--"; scoreElement.classList.add("is-loading"); }
+    if(progressWrap) progressWrap.hidden = false;
+    if(progressBar) progressBar.style.width = "6%";
+
+    VIABILITY_STEPS.forEach(step=>{
+        setViabilityStepState(step,"is-pending");
+        const resultEl = document.getElementById(step.result);
+        if(resultEl) resultEl.textContent = "…";
+    });
+
+    let stepIndex = -1;
+    const advanceStep = ()=>{
+        if(stepIndex >= 0) setViabilityStepState(VIABILITY_STEPS[stepIndex],"is-done");
+        stepIndex++;
+        if(stepIndex < VIABILITY_STEPS.length){
+            const step = VIABILITY_STEPS[stepIndex];
+            setViabilityStepState(step,"is-active");
+            if(summary) summary.textContent = step.label;
+            if(progressBar) progressBar.style.width = `${Math.min(88, 15 + stepIndex * 22)}%`;
+        }else{
+            clearInterval(stepTimer);
+            if(summary) summary.textContent = "Finishing up — almost there…";
+            if(progressBar) progressBar.style.width = "92%";
+        }
+    };
+    advanceStep();
+    const stepTimer = setInterval(advanceStep, 900);
+
+    const slowNoticeTimer = setTimeout(()=>{
+        if(summary) summary.textContent = "Public map data is taking longer than usual — still working…";
+    }, 8000);
 
     try{
         const data = await fetchViability({ lat, lng });
+
+        clearInterval(stepTimer);
+        clearTimeout(slowNoticeTimer);
+        VIABILITY_STEPS.forEach(step=>setViabilityStepState(step,"is-done"));
+        if(progressBar) progressBar.style.width = "100%";
+        if(scoreElement) scoreElement.classList.remove("is-loading");
 
         updateAnalysisUI(
             data.score,
@@ -1290,9 +1354,16 @@ async function calculateViability(lat,lng){
                 competition: data.competition
             }
         );
+
+        if(progressWrap) setTimeout(()=>{ progressWrap.hidden = true; },500);
     }catch(error){
+        clearInterval(stepTimer);
+        clearTimeout(slowNoticeTimer);
         console.error("Viability analysis failed:", error);
+        if(scoreElement) scoreElement.classList.remove("is-loading");
         if(summary) summary.textContent = "Could not load live location data. Try again.";
+        if(progressWrap) progressWrap.hidden = true;
+        VIABILITY_STEPS.forEach(step=>setViabilityStepState(step,null));
         B2B.toast?.("Could not load live location data.");
     }
 

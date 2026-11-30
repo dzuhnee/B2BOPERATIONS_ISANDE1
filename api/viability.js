@@ -16,7 +16,7 @@ function clamp(value, min, max) {
 
 function buildQuery(lat, lng) {
     return `
-[out:json][timeout:20];
+[out:json][timeout:12];
 node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"]->.schools;
 (
   node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];
@@ -40,22 +40,38 @@ way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"]->.
 }
 
 const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
+const REQUEST_TIMEOUT_MS = 12000;
+const MAX_ATTEMPTS = 2;
 
 async function queryOverpass(lat, lng, attempt = 0) {
-    const response = await fetch(OVERPASS_ENDPOINT, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            // The public instance's anti-bot layer rejects requests with no
-            // descriptive User-Agent (406), independent of query correctness.
-            "User-Agent": "BeeToBeeOperations/1.0 (site-viability tool; contact: business-development@5joys.com)"
-        },
-        body: `data=${encodeURIComponent(buildQuery(lat, lng))}`
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let response;
+    try {
+        response = await fetch(OVERPASS_ENDPOINT, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded",
+                // The public instance's anti-bot layer rejects requests with no
+                // descriptive User-Agent (406), independent of query correctness.
+                "User-Agent": "BeeToBeeOperations/1.0 (site-viability tool; contact: business-development@5joys.com)"
+            },
+            body: `data=${encodeURIComponent(buildQuery(lat, lng))}`,
+            signal: controller.signal
+        });
+    } catch (error) {
+        if (error.name === "AbortError" && attempt < MAX_ATTEMPTS) {
+            return queryOverpass(lat, lng, attempt + 1);
+        }
+        throw new Error(error.name === "AbortError" ? "Overpass API timed out" : error.message);
+    } finally {
+        clearTimeout(timer);
+    }
 
     if (!response.ok) {
-        if (RETRYABLE_STATUS.has(response.status) && attempt < 3) {
-            await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
+        if (RETRYABLE_STATUS.has(response.status) && attempt < MAX_ATTEMPTS) {
+            await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
             return queryOverpass(lat, lng, attempt + 1);
         }
         throw new Error(`Overpass API responded with ${response.status}`);
