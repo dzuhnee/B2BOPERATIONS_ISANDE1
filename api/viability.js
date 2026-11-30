@@ -8,7 +8,19 @@
    Same location + same inputs always produce the same score.
 ========================================================== */
 
-const OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter";
+const { getCache } = require("@vercel/functions");
+
+// OSM features near a point change rarely, so a successful lookup is cached
+// for a week keyed by a ~11m-precision grid cell. This makes repeat/retry
+// lookups of the same site instant and shields the app from Overpass's
+// public-instance rate limiting and outages.
+const COUNTS_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7;
+
+const OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.openstreetmap.ru/api/interpreter"
+];
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -16,7 +28,7 @@ function clamp(value, min, max) {
 
 function buildQuery(lat, lng) {
     return `
-[out:json][timeout:12];
+[out:json][timeout:10];
 node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"]->.schools;
 (
   node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];
@@ -39,55 +51,65 @@ way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"]->.
 `.trim();
 }
 
-const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
-const REQUEST_TIMEOUT_MS = 12000;
-const MAX_ATTEMPTS = 2;
+const REQUEST_TIMEOUT_MS = 10000;
 
-async function queryOverpass(lat, lng, attempt = 0) {
+async function queryOverpassEndpoint(endpoint, lat, lng) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    let response;
     try {
-        response = await fetch(OVERPASS_ENDPOINT, {
+        const response = await fetch(endpoint, {
             method: "POST",
             headers: {
                 "Content-Type": "application/x-www-form-urlencoded",
-                // The public instance's anti-bot layer rejects requests with no
+                // The public instances' anti-bot layer rejects requests with no
                 // descriptive User-Agent (406), independent of query correctness.
                 "User-Agent": "BeeToBeeOperations/1.0 (site-viability tool; contact: business-development@5joys.com)"
             },
             body: `data=${encodeURIComponent(buildQuery(lat, lng))}`,
             signal: controller.signal
         });
+
+        if (!response.ok) throw new Error(`Overpass API responded with ${response.status}`);
+        return response.json();
     } catch (error) {
-        if (error.name === "AbortError" && attempt < MAX_ATTEMPTS) {
-            return queryOverpass(lat, lng, attempt + 1);
-        }
         throw new Error(error.name === "AbortError" ? "Overpass API timed out" : error.message);
     } finally {
         clearTimeout(timer);
     }
+}
 
-    if (!response.ok) {
-        if (RETRYABLE_STATUS.has(response.status) && attempt < MAX_ATTEMPTS) {
-            await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
-            return queryOverpass(lat, lng, attempt + 1);
+// Public Overpass instances get rate-limited or go down independently, so the
+// same lookup is tried against each mirror in turn before giving up.
+async function queryOverpass(lat, lng) {
+    let lastError;
+    for (const endpoint of OVERPASS_ENDPOINTS) {
+        try {
+            return await queryOverpassEndpoint(endpoint, lat, lng);
+        } catch (error) {
+            lastError = error;
         }
-        throw new Error(`Overpass API responded with ${response.status}`);
     }
-
-    return response.json();
+    throw lastError;
 }
 
 async function fetchNearbyCounts(lat, lng) {
+    const cache = getCache({ namespace: "viability" });
+    const key = `counts:${lat.toFixed(4)}:${lng.toFixed(4)}`;
+
+    const cached = await cache.get(key);
+    if (cached) return cached;
+
     const data = await queryOverpass(lat, lng);
     const counts = data.elements
         .filter(element => element.type === "count")
         .map(element => Number(element.tags?.total || 0));
 
     const [schoolCount, mallCount, competitorCount, transportCount, roadCount, majorRoadCount] = counts;
-    return { schoolCount, mallCount, competitorCount, transportCount, roadCount, majorRoadCount };
+    const result = { schoolCount, mallCount, competitorCount, transportCount, roadCount, majorRoadCount };
+
+    await cache.set(key, result, { ttl: COUNTS_CACHE_TTL_SECONDS, tags: ["viability-counts"] });
+    return result;
 }
 
 function scoreLocation(counts) {
