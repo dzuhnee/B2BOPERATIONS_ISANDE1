@@ -1471,7 +1471,7 @@ function enhanceTrainerSection(section) {
     const state = document.createElement('div'); state.className='trainer-load-error'; state.setAttribute('role','status');
     state.innerHTML = Object.keys(trainingErrors).length
       ? `<strong>Training records could not be fully loaded.</strong><p>${escapeHtml(Object.values(trainingErrors).join(' '))}</p><button class="secondary-btn" id="trainerRetry">Retry loading</button>`
-      : '<strong>Loading training records…</strong><p>Metrics and actions are available after all six sources load.</p>';
+      : '<strong>Loading training records…</strong><p>Metrics and actions are available once every connected record source loads.</p>';
     pageContent.prepend(state);
     pageContent.querySelectorAll('.stat-card strong').forEach(el=>el.textContent='—');
     pageContent.querySelectorAll('tbody').forEach(body=>body.innerHTML='<tr><td colspan="8">Training records are not available yet.</td></tr>');

@@ -68,3 +68,16 @@ test('Trainer retraining completion requires a dated passing reassessment after 
  assert.equal(b.docs.get('trainingCoaching/C1').status,'Completed');
  await assert.rejects(api.completeCoaching('C1','Duplicate'),/already completed|passing reassessments/);
 });
+test('Trainer dashboard only reports ready once every one of the seven live sources (six collections plus HR\'s applicant roster) has loaded',async()=>{
+ const b=await backend(),api=b.ctx.window.storeTrainerBackend;
+ const snapshotOf=key=>{let latest;api.onData(data=>{latest=data});return latest;};
+ assert.equal(snapshotOf().ready,false,'nothing loaded yet');
+ for(const name of ['trainingBatches','trainingSessions','trainingAssessments','trainingCertifications','trainingCoaching','trainingActivities']){
+   b.callbacks.get(name).success({docs:[]});
+ }
+ // All six of Store Trainer's own collections are in, but HR's applicant
+ // roster -- a 7th live source this dashboard also waits on -- has not.
+ assert.equal(snapshotOf().ready,false,'must not report ready before hrApplicants, the 7th source, has loaded too');
+ b.callbacks.get('hrApplicants').success({docs:[]});
+ assert.equal(snapshotOf().ready,true,'ready once all seven sources, including hrApplicants, have reported');
+});

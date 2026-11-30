@@ -29,6 +29,10 @@ const COLLECTIONS = {
     coaching: "trainingCoaching",
     activities: "trainingActivities"
 };
+// hrApplicants is a 7th live source (subscribed separately below, since HR
+// owns it) -- ready must wait on it too, or the dashboard never clears its
+// loading state once this subscription actually succeeds.
+const REQUIRED_SOURCES = [...Object.keys(COLLECTIONS), "hrApplicants"];
 
 let currentUser = null;
 let started = false;
@@ -51,7 +55,7 @@ const records = {
 
 function notifyData() {
     window.dispatchEvent(new CustomEvent("storetrainer:data", {
-        detail: { ...records, ready: loaded.size === Object.keys(COLLECTIONS).length, errors: Object.fromEntries(failures) }
+        detail: { ...records, ready: REQUIRED_SOURCES.every(key => loaded.has(key)), errors: Object.fromEntries(failures) }
     }));
 }
 
@@ -685,7 +689,7 @@ window.storeTrainerBackend = {
         });
 
         // Immediately provide records that may have already loaded.
-        callback({ ...records, ready: loaded.size === Object.keys(COLLECTIONS).length, errors: Object.fromEntries(failures) });
+        callback({ ...records, ready: REQUIRED_SOURCES.every(key => loaded.has(key)), errors: Object.fromEntries(failures) });
     },
 
     onError: callback => {
