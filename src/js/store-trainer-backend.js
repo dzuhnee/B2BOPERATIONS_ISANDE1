@@ -265,14 +265,19 @@ function syncAssignedTrainees() {
         const hrRosterNames = [...new Set(names)];
         return {...session, batchId: batch.id, hrRosterNames, roster: [...new Set([...manualRoster, ...hrRosterNames])], totalTrainees: Math.max(Number(session.totalTrainees)||0, names.length)};
     });
-    const currentKeys = new Set(records.assessments.map(item => `${item.batchId || item.batchName}|${item.employeeId || item.traineeName}|${item.trainingType || ''}`.toLowerCase()));
+    // Key and id both match createAssessment()'s own convention exactly
+    // (identity, batch NAME, training type) -- not batch id -- so a
+    // manually-created assessment and this auto-synced placeholder can
+    // never both exist for the same trainee/batch/type, and every
+    // assessment's Record ID (manual or auto-synced) looks uniform.
+    const currentKeys = new Set(records.assessments.map(item => `${item.employeeId || item.traineeName}|${item.batchName || ''}|${item.trainingType || ''}`.toLowerCase()));
     records.hrApplicants.forEach(applicant => {
         const batch = batchesById.get(applicant.batch);
         if (!batch) return;
-        const key = `${batch.id}|${applicant.employeeId || applicant.name}|General`.toLowerCase();
+        const key = `${applicant.employeeId || applicant.name}|${batch.name}|General`.toLowerCase();
         if (currentKeys.has(key)) return;
         records.assessments.push({
-            id: `hr-${stableId([batch.id, applicant.employeeId || applicant.id, 'General'])}`,
+            id: stableId([applicant.employeeId || applicant.name, batch.name, 'General']),
             applicantId: applicant.id, employeeId: applicant.employeeId, traineeName: applicant.name,
             crewRole: applicant.position || '', batchId: batch.id, batchName: batch.name,
             trainingType: 'General', score: null, result: 'Not Assessed', status: 'Pending', remarks: ''

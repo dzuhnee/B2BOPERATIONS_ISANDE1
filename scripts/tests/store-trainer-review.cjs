@@ -81,3 +81,14 @@ test('Trainer dashboard only reports ready once every one of the seven live sour
  b.callbacks.get('hrApplicants').success({docs:[]});
  assert.equal(snapshotOf().ready,true,'ready once all seven sources, including hrApplicants, have reported');
 });
+test('Auto-synced pending assessment for an HR-assigned trainee uses the same Record ID convention as a manually created one',async()=>{
+ const b=await backend(),api=b.ctx.window.storeTrainerBackend;
+ for(const name of ['trainingSessions','trainingAssessments','trainingCertifications','trainingCoaching','trainingActivities']) b.callbacks.get(name).success({docs:[]});
+ b.callbacks.get('trainingBatches').success({docs:[{id:'TRN-xyz',data:()=>({id:'TRN-xyz',name:'Pulilan New Hire Batch D'})}]});
+ b.callbacks.get('hrApplicants').success({docs:[{id:'app1',data:()=>({id:'app1',name:'Roldan De Guzman',employeeId:'EMP-9001',batch:'TRN-xyz',position:'Crew'})}]});
+ const synced=api.getRecords().assessments.find(a=>a.traineeName==='Roldan De Guzman');
+ assert.ok(synced,'auto-synced placeholder assessment must exist once HR assigns the trainee to a real batch');
+ const expected=vm.runInContext("stableId(['EMP-9001','Pulilan New Hire Batch D','General'])",b.ctx);
+ assert.equal(synced.id,expected,'must follow createAssessment\'s exact id convention (identity, batch NAME, type) -- never a separate "hr-"-prefixed, batch-id-keyed scheme');
+ assert.doesNotMatch(synced.id,/^hr-/,'must not carry the old inconsistent "hr-" prefix');
+});

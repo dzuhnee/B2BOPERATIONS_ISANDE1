@@ -1557,6 +1557,7 @@ async function exportTrainerReport(format) {
   const buttons=['trainerCSV','trainerPDF'].map(id=>document.getElementById(id));
   if(!trainingReady || buttons.some(button=>button.dataset.busy)) return;
   buttons.forEach(button=>{button.disabled=true;button.dataset.busy='true';});
+  let preview=null;
   try {
     const report=TrainerReports.model(trainerData(),trainerReportSelection), metadata=trainerReportMetadata(report);
     if(format==='csv') {
@@ -1564,41 +1565,38 @@ async function exportTrainerReport(format) {
       const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
       const link=document.createElement('a'); link.href=url;link.download=`Store-Trainer-${trainerReportSelection.type}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     } else {
-      if(!window.jspdf?.jsPDF) throw new Error('PDF library is unavailable. Check your connection and retry.');
-      const logo=await loadLogoDataUrl();
-      if(!logo) throw new Error('The Bee-to-Bee logo could not load. Retry the branded export.');
-      const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'a4'});
-      const w=pdf.internal.pageSize.getWidth(),h=pdf.internal.pageSize.getHeight(); let y=42;
-      function paper(){pdf.setFillColor(255,255,255);pdf.rect(0,0,w,h,'F');}
-      paper();
-      pdf.addImage(logo.url,'PNG',36,24,48,48*logo.ratio);
-      pdf.setTextColor(120,31,43); pdf.setFont('helvetica','bold');pdf.setFontSize(18);pdf.text('Bee-to-Bee Operations',100,y);y+=24;pdf.setFontSize(15);pdf.text(report.title,100,y);y+=32;
-      pdf.setTextColor(45,45,45);pdf.setFont('helvetica','normal');pdf.setFontSize(9);
-      function line(text) {
-        for(const part of pdf.splitTextToSize(String(text),w-72)) {
-          if(y>h-64) {pdf.addPage();paper();y=36;}
-          pdf.text(part,36,y);y+=14;
-        }
-      }
-      metadata.slice(1).filter(([key])=>!['Period date fields','Scope','Undated source records','Requirements catalogue'].includes(key)).forEach(([key,value])=>line(`${key}: ${value}`));y+=12;
-      const widths=[88,72,108,105,130,82,82,100]; const usable=w-72; const scale=usable/widths.reduce((a,b)=>a+b,0);
-      function row(cells,header=false) {
-        pdf.setFont('helvetica',header?'bold':'normal');pdf.setFontSize(8);
-        const wrapped=cells.map((cell,i)=>pdf.splitTextToSize(String(cell),widths[i]*scale-10));
-        const height=Math.max(...wrapped.map(lines=>lines.length))*11+12;
-        if(y+height>h-55) {pdf.addPage();paper();y=36;if(!header)row(report.headers,true);}
-        let x=36; if(header){pdf.setFillColor(245,239,240);pdf.rect(36,y,usable,height,'F');}
-        wrapped.forEach((lines,i)=>{pdf.text(lines,x+5,y+12);x+=widths[i]*scale;});y+=height;
-        pdf.setDrawColor(215,215,215);pdf.line(36,y,w-36,y);
-      }
-      row(report.headers,true);report.rows.forEach(cells=>row(cells));
-      if(!report.rows.length)line('No records match this report and period.');y+=24;
-      line('Reviewed by: ______________________________    Date: ______________');
-      const pages=pdf.internal.getNumberOfPages();
-      for(let page=1;page<=pages;page++){pdf.setPage(page);pdf.setFontSize(8);pdf.text('Confidential - Bee-to-Bee Operations. Authorized internal use only.',36,h-22);pdf.text(`Page ${page} of ${pages}`,w-100,h-22);}
-      pdf.save(`Store-Trainer-${trainerReportSelection.type}.pdf`);
+      // Same preview-before-print pattern as every other persona's report
+      // export: open the tab synchronously (so pop-up blockers don't block
+      // it), then fill it in. The user reviews the branded document and
+      // prints / saves as PDF from the browser's own print dialog, instead
+      // of a file landing on disk with no chance to review it first.
+      preview=window.open('', '_blank');
+      if(!preview) throw new Error('Allow pop-ups for this site to open the printable report.');
+      preview.opener=null;
+      const [logoResponse,stylesResponse]=await Promise.all([fetch('images/b2b-logo.webp'),fetch('css/finance-report.css')]);
+      if(!logoResponse.ok||!stylesResponse.ok) throw new Error('Report assets unavailable');
+      const logoBlob=await logoResponse.blob();
+      const logo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(logoBlob);});
+      const styles=await stylesResponse.text();
+      const escape=TrainerReports.escape;
+      const identifier=metadata[1][1];
+      const reportMetadata=[
+        ['Report Identifier',identifier],
+        ['Reporting Period',report.period],
+        ['Period Date Fields',report.basis],
+        ['Generated',metadata[4][1]],
+        ['Responsible User',`${metadata[5][1]} · Store Trainer`],
+        ['Responsible Department','Bee-to-Bee Operations · Training'],
+        ['Branch / Project / Scope',report.scope]
+      ];
+      preview.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(report.title)} · ${escape(identifier)}</title><style>${styles}
+.trainer-report table{table-layout:fixed}.trainer-report th{overflow-wrap:normal;word-break:normal}.trainer-report td{overflow-wrap:anywhere}
+@media screen and (max-width:900px){.trainer-report table{min-width:1000px}}
+</style></head><body class="trainer-report"><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(report.title)}</h1><p>Authorized operational and management report</p></div></header><dl class="report-metadata">${reportMetadata.map(([key,value])=>`<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl><section class="report-summary"><h2>Report Summary</h2><p class="report-note">${escape(report.summary)}. ${escape(report.rows.length)} register rows${report.undated?`, ${escape(report.undated)} undated and excluded when a period is set`:''}.</p></section><section><h2>Training Register</h2><p class="report-note">${escape(report.period)}. Period date fields: ${escape(report.basis)}. Both endpoints are inclusive. Missing values are shown as “Not available”.</p><div class="report-table"><table><thead><tr>${report.headers.map(column=>`<th scope="col">${escape(column)}</th>`).join('')}</tr></thead><tbody>${report.rows.length?report.rows.map(row=>`<tr>${row.map(value=>`<td>${escape(value ?? 'Not available')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${report.headers.length}">No records match this report and period.</td></tr>`}</tbody></table></div></section><footer><p><strong>Automatically compiled by:</strong> Bee-to-Bee Operations</p><p><strong>Reviewed by:</strong> Store Trainer ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
+      preview.document.close();
+      preview.document.getElementById('printReport').addEventListener('click',()=>preview.print());
     }
-  } catch(err) {error.textContent=err.message;}
+  } catch(err) {preview?.close();error.textContent=err.message;}
   finally {buttons.forEach(button=>{delete button.dataset.busy;button.disabled=!trainingReady;});}
 }
 modal.addEventListener('input',()=>{modalDirty=true;});
