@@ -158,7 +158,7 @@ function nextSiteId(){
         .map(id=>Number(id.slice(prefix.length)))
         .filter(Number.isFinite);
     const next=(used.length?Math.max(...used):0)+1;
-    return `${prefix}${String(next).padStart(3,"0")}`;
+    return `${prefix}${String(next).padStart(5,"0")}`;
 }
 
 

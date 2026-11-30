@@ -2,7 +2,7 @@
    Preserve records with changed fields, review notes, or document evidence. */
 window.ExecutiveFixtures = [
   {
-    "id": "SP-2026-027",
+    "id": "SP-2026-00027",
     "location": "Mexico Shell",
     "municipality": "Mexico, Pampanga",
     "status": "Ready for Submission",
@@ -73,7 +73,7 @@ window.ExecutiveFixtures = [
     }
   },
   {
-    "id": "SP-2026-038",
+    "id": "SP-2026-00038",
     "location": "Calumpit Mc Arthur Highway",
     "municipality": "Calumpit, Bulacan",
     "status": "Needs Validation",
@@ -108,7 +108,7 @@ window.ExecutiveFixtures = [
     }
   },
   {
-    "id": "SP-2026-041",
+    "id": "SP-2026-00041",
     "location": "Bocaue Town Center",
     "municipality": "Bocaue, Bulacan",
     "status": "Submitted",
@@ -143,7 +143,7 @@ window.ExecutiveFixtures = [
     }
   },
   {
-    "id": "SP-2026-044",
+    "id": "SP-2026-00044",
     "location": "Balagtas Public Market",
     "municipality": "Balagtas, Bulacan",
     "status": "Archived",
@@ -178,7 +178,7 @@ window.ExecutiveFixtures = [
     }
   },
   {
-    "id": "SP-2026-047",
+    "id": "SP-2026-00047",
     "location": "San Jose del Monte Highway",
     "municipality": "San Jose del Monte, Bulacan",
     "status": "Submitted",
@@ -213,7 +213,7 @@ window.ExecutiveFixtures = [
     }
   },
   {
-    "id": "SP-2026-051",
+    "id": "SP-2026-00051",
     "location": "Meycauayan Junction",
     "municipality": "Meycauayan, Bulacan",
     "status": "Pending Review",

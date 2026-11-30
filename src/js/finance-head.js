@@ -7,8 +7,8 @@ const financeHeadConfig = {
     excludedProposalIds: [
         'SP-2026-42148', 'SP-2026-74420', 'SP-2026-09526',
         'SP-2026-13360', 'SP-2026-25911', 'SP-2026-84403',
-        'SP-2026-051', 'SP-2026-047', 'SP-2026-044',
-        'SP-2026-041', 'SP-2026-038', 'PROP-2026-014', 'SP-2026-027'
+        'SP-2026-00051', 'SP-2026-00047', 'SP-2026-00044',
+        'SP-2026-00041', 'SP-2026-00038', 'PROP-2026-014', 'SP-2026-00027'
     ],
     locationNamedProposalIds: ['SP-2026-80966'],
     // User-selected reference landmark; this does not verify the proposed property.
