@@ -194,7 +194,7 @@ window.B2BDepartmentHead = (() => {
 
         function renderStatCards() {
             return `
-                ${department === 'Finance' ? `<section class="panel"><div class="panel-heading"><div><h2>Lease exposure in assigned proposals</h2><p>${dataLoaded ? `${money(data.proposals.reduce((sum,p) => sum + (p.monthlyRent > 0 ? p.monthlyRent * 12 : 0), 0))} per year across ${data.proposals.filter(p => p.monthlyRent > 0).length} proposals with submitted rent. ${data.proposals.filter(p => !(p.monthlyRent > 0)).length} proposals have no rent figure. Annual exposure = monthly rent × 12; excludes deposits, fit-out and other costs.` : 'Waiting for live application figures…'}</p><button class="secondary-btn" type="button" id="exportFinanceReport">Export finance CSV</button></div></div></section>` : ''}
+                ${department === 'Finance' ? `<section class="panel finance-exposure"><div class="panel-heading"><div><h2>Lease exposure in assigned proposals</h2><p>${dataLoaded ? `${money(data.proposals.reduce((sum,p) => sum + (p.monthlyRent > 0 ? p.monthlyRent * 12 : 0), 0))} per year across ${data.proposals.filter(p => p.monthlyRent > 0).length} proposals with submitted rent. ${data.proposals.filter(p => !(p.monthlyRent > 0)).length} proposals have no rent figure. Annual exposure = monthly rent × 12; excludes deposits, fit-out and other costs.` : 'Waiting for live application figures…'}</p><button class="secondary-btn" type="button" id="exportFinanceReport">Export finance CSV</button></div></div></section>` : ''}
                 <div class="stats-grid five">
                     ${getStats().map(stat => `
                         <article class="stat-card">
@@ -524,7 +524,7 @@ window.B2BDepartmentHead = (() => {
                         ${renderStatCards()}
                     ` : ''}
                     ${renderProposalTable()}
-                    ${section === 'overview' ? `<div style="height:22px"></div>${renderAttentionItems()}` : ''}
+                    ${section === 'overview' ? `${department === 'Finance' ? '' : '<div style="height:22px"></div>'}${renderAttentionItems()}` : ''}
                 `;
             } else if (section === 'progress') {
                 html = renderApprovalProgress();

@@ -22,5 +22,12 @@
         "reason": "Claude: .attention-card (L2574) and .site-card-insight (L3226) are static severity/status accent-border callouts on content cards, not interactive tab controls -- confident false positive for the side-tab heuristic, pre-existing and unrelated to this session's viability-score fix"
       }
     ]
+  },
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
   }
 }
