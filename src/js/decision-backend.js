@@ -1,6 +1,6 @@
 import { db } from './firebase.js';
 import { collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
-import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, optionalText, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
+import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
 
 const {config, controller} = window.departmentRole;
 const department = config.department;
@@ -8,16 +8,17 @@ const key = department.toLowerCase();
 const reviews = `${key}Reviews`;
 const original = new Map(window.departmentHeadData.proposals.map(p => [p.id, {status:p.status, history:structuredClone(p.history)}]));
 let session, settings;
-const choices = ['Satisfied', 'Needs Clarification', 'Incomplete', 'Not Applicable'];
+const choices = ['Not Reviewed', 'Satisfied', 'Needs Clarification', 'Incomplete', 'Not Applicable'];
+const blocking = ['Not Reviewed', 'Needs Clarification', 'Incomplete'];
 
 async function saveDecision({proposal, department:source, requirements, status, remarks, checklist}) {
   if (!session) throw new ValidationError('Still connecting to Firebase. Try again in a moment.');
   if (source !== department || !proposal?.id) throw new ValidationError('Invalid proposal decision.');
   oneOf(status, ['Approved','Revision Requested','Rejected'], 'Decision');
-  const note = status === 'Approved' ? optionalText(remarks,'Remarks',1000) || 'Approved with no additional remarks.' : requiredText(remarks,'Remarks',1000);
+  const note = requiredText(remarks,'Remarks',1000);
   const checked = {};
   requirements.forEach(item => { checked[item] = oneOf(checklist?.[item],choices,`${item} status`); });
-  if (status === 'Approved' && Object.values(checked).some(value => value === 'Incomplete' || value === 'Needs Clarification')) throw new ValidationError('Resolve all incomplete or unclear requirements before approval.');
+  if (status === 'Approved' && Object.values(checked).some(value => blocking.includes(value))) throw new ValidationError('Resolve every requirement (none may stay Not Reviewed, Needs Clarification, or Incomplete) before approval.');
   const ref = doc(db,reviews,proposal.id);
   const entry = {reviewer:session.name, status, remarks:note, decidedAt:new Date().toISOString(), decidedBy:session.email};
   await runTransaction(db,async tx => {

@@ -35,6 +35,15 @@ service cloud.firestore {
       return email() in ['engr.nina.cruz@5joys.com'];
     }
 
+    // Keep in sync with ROLE_ACCOUNTS in src/js/role-backend.js.
+    function isFinanceHead() {
+      return email() in ['carlo.lim@5joys.com'];
+    }
+
+    function isOperationsHead() {
+      return email() in ['carlos.reyes@5joys.com'];
+    }
+
     function isExecutive() {
       return email() in ['maria.santos@5joys.com'];
     }
@@ -150,6 +159,22 @@ service cloud.firestore {
     match /engineeringReviews/{proposalId} {
       allow read: if isEngineeringHead() || isExecutive();
       allow write: if isEngineeringHead() && stamped()
+        && request.resource.data.status in ['Approved', 'Revision Requested', 'Rejected']
+        && shortText('remarks', 1000);
+    }
+
+    // ---------- Finance Head ----------
+    match /financeReviews/{proposalId} {
+      allow read: if isFinanceHead() || isExecutive();
+      allow write: if isFinanceHead() && stamped()
+        && request.resource.data.status in ['Approved', 'Revision Requested', 'Rejected']
+        && shortText('remarks', 1000);
+    }
+
+    // ---------- Operations Head ----------
+    match /operationsReviews/{proposalId} {
+      allow read: if isOperationsHead() || isExecutive();
+      allow write: if isOperationsHead() && stamped()
         && request.resource.data.status in ['Approved', 'Revision Requested', 'Rejected']
         && shortText('remarks', 1000);
     }

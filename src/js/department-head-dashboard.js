@@ -5,7 +5,7 @@
  * department. This keeps each URL explicit while avoiding four copies of the
  * same proposal filtering, modal, and decision workflow.
  *
- * Optional persistence (used by Legal Head; other departments are unchanged):
+ * Optional persistence (all four departments currently enable this):
  *   roleConfig.persistent = true   decisions require roleConfig.backend
  *   roleConfig.backend = {
  *     saveDecision(decision) -> Promise<{message?}>  write a decision
@@ -18,7 +18,9 @@
  */
 window.B2BDepartmentHead = (() => {
     const VALID_DEPARTMENTS = ['Operations', 'Legal', 'Finance', 'Engineering'];
-    const CHECKLIST_OPTIONS = ['Satisfied', 'Needs Clarification', 'Incomplete', 'Not Applicable'];
+    const CHECKLIST_OPTIONS = ['Not Reviewed', 'Satisfied', 'Needs Clarification', 'Incomplete', 'Not Applicable'];
+    const BLOCKING_CHECKLIST_VALUES = ['Not Reviewed', 'Needs Clarification', 'Incomplete'];
+    const money = value => `₱${Number(value || 0).toLocaleString('en-PH', { maximumFractionDigits: 0 })}`;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[character]));
@@ -42,21 +44,24 @@ window.B2BDepartmentHead = (() => {
         const roleRequirements = typeof roleConfig === 'string'
             ? data.requirements[department]
             : roleConfig.requirements;
-        const bundledProposals = data.proposals.map(proposal => structuredClone(proposal));
+        // The bundled fixture in department-head-data.js is a design-time sample only.
+        // Business Development's backend already guarantees siteApplications is seeded
+        // with real documents, so the live list fully replaces it below -- it never
+        // ships to a reviewer merged permanently alongside real proposals.
+        data.proposals.length = 0;
 
         let activeSection = 'overview';
         let selectedProposal = null;
         let pendingDecision = null;
         let uploadedDocuments = new Map();
-
-        data.proposals.forEach(proposal => {
-            proposal.stage = proposal.stage.replace(/ Review$/, '');
-        });
+        let dataLoaded = false;
 
         setRoleIdentity();
         bindPageEvents();
         B2B.bindModal('proposalModal');
         B2B.bindModal('confirmModal');
+        trapFocus('proposalModal');
+        trapFocus('confirmModal');
         B2B.initShell({ onNavigate: renderSection });
         renderSection('overview');
 
@@ -65,28 +70,10 @@ window.B2BDepartmentHead = (() => {
             refresh() {
                 if (activeSection !== 'settings') renderSection(activeSection);
             },
-            /** Replaces bundled records with the latest Firestore applications. */
+            /** Replaces the proposal list with the latest live Firestore applications. */
             setApplications(applications) {
-                const byId = new Map(applications.map(application => [application.id, application]));
-                const merged = bundledProposals.map(proposal => {
-                    const application = byId.get(proposal.id);
-                    if (!application) return proposal;
-                    return {
-                        ...proposal,
-                        ...application,
-                        strengths:application.departmentProposal?.strengths || proposal.strengths || application.strengths,
-                        risks:application.departmentProposal?.risks || proposal.risks || application.risks,
-                        recommendations:application.departmentProposal?.recommendations || proposal.recommendations || application.recommendations,
-                        documents:application.departmentProposal?.documents || proposal.documents || application.documents,
-                        history:application.departmentProposal?.history || proposal.history || application.history,
-                        opening:application.openingDate || proposal.opening || application.opening
-                    };
-                });
-                const knownIds = new Set(bundledProposals.map(proposal => proposal.id));
-                applications.forEach(application => {
-                    if (!knownIds.has(application.id)) merged.push(application);
-                });
-                data.proposals.splice(0, data.proposals.length, ...merged);
+                dataLoaded = true;
+                data.proposals.splice(0, data.proposals.length, ...applications);
                 this.refresh();
             }
         };
@@ -99,20 +86,80 @@ window.B2BDepartmentHead = (() => {
             document.getElementById('userName').textContent = user.name;
             document.getElementById('userInitials').textContent = user.initials;
             document.getElementById('userRole').textContent = `${department} Head`;
-            document.getElementById('proposalCount').textContent = profile.metrics[0][3];
-            document.getElementById('attentionCount').textContent = profile.metrics[4][3];
             document.getElementById('proposalNavLabel').textContent =
                 department === 'Operations' ? 'Assigned Proposals' : 'Assigned Reviews';
         }
 
+        const TODAY_ISO = () => new Date().toISOString().slice(0, 10);
+
+        /** A proposal is overdue only while it's still genuinely undecided past its deadline. */
+        function isOverdue(proposal) {
+            return ['Pending Review', 'Under Review'].includes(proposal.status)
+                && proposal.deadline < TODAY_ISO();
+        }
+
+        function getAttentionItems() {
+            return data.proposals.filter(proposal =>
+                proposal.status === 'Revision Requested' || isOverdue(proposal));
+        }
+
+        function updateSidebarCounts() {
+            document.getElementById('proposalCount').textContent = String(data.proposals.length);
+            document.getElementById('attentionCount').textContent = String(getAttentionItems().length);
+        }
+
+        /** Keeps Tab/Shift+Tab cycling inside an open modal instead of escaping to the sidebar. */
+        function trapFocus(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            modal.addEventListener('keydown', event => {
+                if (event.key !== 'Tab' || !modal.classList.contains('open')) return;
+                const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, [tabindex]'))
+                    .filter(element => !element.disabled && element.offsetParent !== null);
+                if (!focusables.length) return;
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first.focus();
+                }
+            });
+        }
+
         function getStats() {
-            return profile.metrics.map(([label, icon, tone, value, caption]) => ({
-                label,
-                icon,
-                tone,
-                value,
-                caption
-            }));
+            const overdueCount = data.proposals.filter(isOverdue).length;
+            return [
+                {
+                    label: department === 'Operations' ? 'Assigned Proposals' : `${department} Reviews`,
+                    icon: 'files', tone: 'red', value: data.proposals.length,
+                    caption: department === 'Operations' ? 'Active site pipeline' : `Active ${department.toLowerCase()} queue`
+                },
+                {
+                    label: 'Pending Review', icon: 'clock-3', tone: 'yellow',
+                    value: data.proposals.filter(p => p.status === 'Pending Review').length,
+                    caption: 'Awaiting your review'
+                },
+                {
+                    label: 'Revision Requested', icon: 'rotate-ccw', tone: 'orange',
+                    value: data.proposals.filter(p => p.status === 'Revision Requested').length,
+                    caption: 'Needs updated evidence'
+                },
+                {
+                    label: 'Approved', icon: 'badge-check', tone: 'green',
+                    value: data.proposals.filter(p => p.status === 'Approved').length,
+                    caption: 'Ready for next stage'
+                },
+                {
+                    // Deliberately a different, saturated tone from "Assigned Proposals" above --
+                    // this is the one number on the page that genuinely needs to look urgent.
+                    label: 'Overdue Reviews', icon: 'clock-alert', tone: 'hot',
+                    value: overdueCount,
+                    caption: overdueCount ? 'Escalate today' : 'No overdue reviews'
+                }
+            ];
         }
 
         function renderStatCards() {
@@ -144,7 +191,7 @@ window.B2BDepartmentHead = (() => {
                     </div>
                     <div class="date-control">
                         <i data-lucide="calendar-days"></i>
-                        <span>July 21, 2026</span>
+                        <span>${new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }).format(new Date())}</span>
                     </div>
                 </div>
             `;
@@ -217,8 +264,8 @@ window.B2BDepartmentHead = (() => {
                     </div>
 
                     <div class="empty-state" id="proposalEmpty">
-                        <strong>No proposals match these filters</strong>
-                        <p>Try changing the search or selected filters.</p>
+                        <strong>${dataLoaded ? 'No proposals match these filters' : 'Loading your proposals…'}</strong>
+                        <p>${dataLoaded ? 'Try changing the search or selected filters.' : 'Connecting to Firebase.'}</p>
                     </div>
                 </section>
             `;
@@ -268,13 +315,6 @@ window.B2BDepartmentHead = (() => {
             return 'Review Proposal';
         }
 
-        function getEffectiveStage(proposal) {
-            if (proposal.id === 'PROP-2026-014' && department !== 'Operations') {
-                return department;
-            }
-            return proposal.stage;
-        }
-
         function applyFilters() {
             const query = document.getElementById('tableSearch')?.value
                 || document.getElementById('globalSearch').value;
@@ -304,7 +344,17 @@ window.B2BDepartmentHead = (() => {
             }[department];
         }
 
+        /** Why a given proposal needs attention right now -- used for both the card copy and its tone. */
+        function describeAttention(proposal) {
+            if (isOverdue(proposal)) {
+                return { description: `Deadline was ${escapeHtml(proposal.deadline)} and this is still ${proposal.status.toLowerCase()}.`, tone: 'danger' };
+            }
+            return { description: `${department} requested a revision; awaiting updated evidence from Business Development.`, tone: 'warning' };
+        }
+
         function renderAttentionItems() {
+            const items = getAttentionItems();
+
             return `
                 <section class="panel focus-panel">
                     <div class="panel-heading">
@@ -312,26 +362,31 @@ window.B2BDepartmentHead = (() => {
                             <h2>${profile.focusTitle}</h2>
                             <p>${profile.focusSubtitle}</p>
                         </div>
-                        <span class="focus-count">${profile.focus.length} open items</span>
+                        <span class="focus-count">${items.length} open item${items.length === 1 ? '' : 's'}</span>
                     </div>
 
                     <div class="attention-grid focus-grid">
-                        ${profile.focus.map(([site, description, status, tone]) => {
-                            const proposal = data.proposals.find(item => item.site === site);
+                        ${items.length ? items.map(proposal => {
+                            const { description, tone } = describeAttention(proposal);
                             return `
                                 <article class="attention-card ${tone}">
                                     <div class="focus-card-top">
                                         <i data-lucide="${getAttentionIcon()}"></i>
-                                        ${B2B.badge(escapeHtml(status))}
+                                        ${B2B.badge(escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status))}
                                     </div>
-                                    <h3>${escapeHtml(site)}</h3>
-                                    <p>${escapeHtml(description)}</p>
-                                    <button class="review-btn proposal-review" data-id="${proposal?.id || ''}">
+                                    <h3>${escapeHtml(proposal.site)}</h3>
+                                    <p>${description}</p>
+                                    <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">
                                         Open review <i data-lucide="arrow-up-right"></i>
                                     </button>
                                 </article>
                             `;
-                        }).join('')}
+                        }).join('') : `
+                            <article class="attention-card success">
+                                <h3>Nothing needs attention right now</h3>
+                                <p>No ${department.toLowerCase()} reviews are overdue or awaiting a revision response.</p>
+                            </article>
+                        `}
                     </div>
                 </section>
             `;
@@ -361,10 +416,10 @@ window.B2BDepartmentHead = (() => {
                                     <tr>
                                         <td><strong>${escapeHtml(proposal.site)}</strong><span>${escapeHtml(proposal.id)}</span></td>
                                         ${data.progress.map((stage, index) => {
-                                            const currentIndex = data.progress.indexOf(getEffectiveStage(proposal));
+                                            const currentIndex = data.progress.indexOf(proposal.stage);
                                             const status = index < currentIndex
                                                 ? 'Completed'
-                                                : stage === getEffectiveStage(proposal) ? proposal.status : 'Pending';
+                                                : stage === proposal.stage ? proposal.status : 'Pending';
                                             return `<td>${B2B.badge(escapeHtml(status))}</td>`;
                                         }).join('')}
                                         <td>
@@ -427,7 +482,7 @@ window.B2BDepartmentHead = (() => {
                         <div class="alert-banner">
                             <div class="alert-icon"><i data-lucide="triangle-alert"></i></div>
                             <div>
-                                <strong>${profile.focus.length} ${department.toLowerCase()} items require attention</strong>
+                                <strong>${getAttentionItems().length} ${department.toLowerCase()} item${getAttentionItems().length === 1 ? '' : 's'} require attention</strong>
                                 <span>${profile.focusSubtitle}</span>
                             </div>
                             <button data-section-jump="attention">
@@ -450,6 +505,7 @@ window.B2BDepartmentHead = (() => {
             document.getElementById('pageContent').innerHTML = html;
             if (document.getElementById('proposalRows')) renderProposalRows();
             roleConfig.backend?.afterRender?.(section, document.getElementById('pageContent'));
+            updateSidebarCounts();
             B2B.icon();
         }
 
@@ -469,7 +525,29 @@ window.B2BDepartmentHead = (() => {
             document.getElementById('proposalDetail').innerHTML = renderProposalDetail();
             B2B.openModal('proposalModal');
             B2B.icon();
+            updateApproveGate();
             loadUploadedDocuments(selectedProposal.id);
+        }
+
+        /**
+         * Proactively disables Approve while any requirement is unresolved,
+         * instead of only rejecting after Confirm Submission, and marks the
+         * blocking rows so the reviewer can see which ones to fix.
+         */
+        function updateApproveGate() {
+            const approveButton = document.querySelector('#proposalDetail .approve-btn');
+            if (!approveButton) return;
+            const selects = document.querySelectorAll('#proposalDetail select[data-requirement]');
+            let blocked = false;
+            selects.forEach(select => {
+                const isBlocking = BLOCKING_CHECKLIST_VALUES.includes(select.value);
+                select.closest('[data-check-row]')?.classList.toggle('needs-attention', isBlocking);
+                if (isBlocking) blocked = true;
+            });
+            approveButton.disabled = blocked;
+            approveButton.title = blocked
+                ? 'Resolve every requirement (none may stay Not Reviewed, Needs Clarification, or Incomplete) before approving.'
+                : '';
         }
 
         /** Lists files Business Development uploaded for this proposal (js/site-documents.js). */
@@ -556,7 +634,7 @@ window.B2BDepartmentHead = (() => {
         function renderProposalDetail() {
             const requirements = roleRequirements;
             const savedChecklist = selectedProposal.checklists?.[department] || {};
-            const currentStage = data.progress.indexOf(getEffectiveStage(selectedProposal));
+            const currentStage = data.progress.indexOf(selectedProposal.stage);
 
             return `
                 <div class="detail-grid">
@@ -576,13 +654,28 @@ window.B2BDepartmentHead = (() => {
                         </section>
 
                         <section class="detail-section">
+                            <h3>Site & Lease Financials</h3>
+                            <div class="detail-section-body info-grid">
+                                ${selectedProposal.monthlyRent ? `
+                                    <div class="info-item"><span>Monthly Rent</span><strong>${money(selectedProposal.monthlyRent)}</strong></div>
+                                    <div class="info-item"><span>Annual Lease Exposure</span><strong>${money(selectedProposal.annualLeaseExposure)}</strong></div>
+                                    <div class="info-item"><span>Lease Term</span><strong>${escapeHtml(selectedProposal.leaseTerm || 'Not provided')}</strong></div>
+                                    <div class="info-item"><span>Lease Affordability</span><strong>${selectedProposal.leaseAffordabilityScore != null ? `${escapeHtml(selectedProposal.leaseAffordabilityScore)}%` : 'Not scored'}</strong></div>
+                                    <div class="info-item"><span>Floor / Lot Area</span><strong>${selectedProposal.floorArea || '—'} sqm / ${selectedProposal.lotArea || '—'} sqm</strong></div>
+                                    <div class="info-item"><span>Property Type</span><strong>${escapeHtml(selectedProposal.propertyType || 'Not provided')}</strong></div>
+                                ` : `
+                                    <div class="info-item full"><strong>Business Development has not submitted lease or property figures for this proposal yet.</strong></div>
+                                `}
+                            </div>
+                        </section>
+
+                        <section class="detail-section">
                             <h3>${department} Requirements Checklist</h3>
                             <div class="detail-section-body checklist">
-                                ${requirements.map((requirement, index) => {
-                                    const chosen = savedChecklist[requirement]
-                                        || (index === 2 ? 'Needs Clarification' : 'Satisfied');
+                                ${requirements.map(requirement => {
+                                    const chosen = savedChecklist[requirement] || 'Not Reviewed';
                                     return `
-                                    <div class="check-row">
+                                    <div class="check-row" data-check-row>
                                         <strong style="flex:1">${escapeHtml(requirement)}</strong>
                                         <select aria-label="${escapeHtml(requirement)} status" data-requirement="${escapeHtml(requirement)}">
                                             ${CHECKLIST_OPTIONS.map(option => `
@@ -691,9 +784,11 @@ window.B2BDepartmentHead = (() => {
         function beginDecision(decision) {
             const remarks = document.getElementById('decisionRemarks').value.trim();
 
-            if (decision !== 'Approved' && !remarks) {
+            // Approving carries at least as much exposure as rejecting or
+            // requesting revision -- all three now require a stated rationale.
+            if (!remarks) {
                 document.getElementById('decisionError').textContent =
-                    'Remarks are required for rejection or revision requests.';
+                    'Remarks are required to record a decision.';
                 return;
             }
 
@@ -702,16 +797,16 @@ window.B2BDepartmentHead = (() => {
                 checklist[select.dataset.requirement] = select.value;
             });
 
-            pendingDecision = {
-                status: decision,
-                remarks: remarks || 'Approved with no additional remarks.',
-                checklist
-            };
+            pendingDecision = { status: decision, remarks, checklist };
 
-            document.getElementById('confirmTitle').textContent = `Confirm ${decision}?`;
+            const exposure = selectedProposal.monthlyRent
+                ? ` This proposal carries ${money(selectedProposal.annualLeaseExposure)} in annual lease exposure.`
+                : '';
+            const confirmVerb = { Approved: 'Approval', 'Revision Requested': 'Revision Request', Rejected: 'Rejection' }[decision] || decision;
+            document.getElementById('confirmTitle').textContent = `Confirm ${confirmVerb}?`;
             document.getElementById('confirmMessage').textContent =
                 `This will record your ${department} department decision for `
-                + `${selectedProposal.site} and add it to the approval history.`;
+                + `${selectedProposal.site} and add it to the approval history.${exposure}`;
             B2B.openModal('confirmModal');
         }
 
@@ -758,11 +853,6 @@ window.B2BDepartmentHead = (() => {
             }
 
             selectedProposal.status = pendingDecision.status;
-            if (selectedProposal.id === 'PROP-2026-014'
-                && department === 'Operations'
-                && pendingDecision.status === 'Approved') {
-                selectedProposal.stage = 'Final Approval';
-            }
             selectedProposal.history.push([
                 department,
                 user.name,

@@ -12,19 +12,11 @@ const financeHeadConfig = {
         title: 'Finance Head Dashboard',
         subtitle: 'Validate investment exposure, returns, operating costs, and budget fit before commitment.',
         focusTitle: 'Financial Review Focus',
-        focusSubtitle: 'Investment decisions and assumptions that need Finance attention',
-        metrics: [
-            ['Financial Reviews', 'wallet-cards', 'red', '6', 'Active finance queue'],
-            ['Models Pending', 'calculator', 'yellow', '2', 'Awaiting validation'],
-            ['Budget Exceptions', 'badge-dollar-sign', 'orange', '1', 'Needs escalation'],
-            ['Investment Cleared', 'badge-check', 'green', '3', 'Passed hurdle rate'],
-            ['Overdue Reviews', 'clock-alert', 'red', '0', 'No overdue finance reviews']
-        ],
-        focus: [
-            ['Pulilan Junction', 'Validate the Pulilan investment, lease exposure, and projected operating return.', 'Pending Review', 'warning'],
-            ['Ayala Malls Manila Bay', 'Premium lease rate requires a five-year rent-cap scenario.', 'Needs Clarification', 'warning'],
-            ['Circuit Makati', 'Returns exceed the investment hurdle and finance approval is complete.', 'Approved', 'success']
-        ]
+        focusSubtitle: 'Investment decisions and assumptions that need Finance attention'
+        // Stat cards and the attention queue are computed by the shared
+        // controller directly from live proposals (see getStats() and
+        // getAttentionItems() in department-head-dashboard.js) -- there is no
+        // separate metrics/focus fixture to keep in sync here.
     },
     requirements: [
         'Projected investment',

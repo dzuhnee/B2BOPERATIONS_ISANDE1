@@ -20,11 +20,25 @@ function mapApplication(application){
     const department = document.body.dataset.department;
     const score = Number(application.aiAnalysis?.score ?? application.score ?? 0);
     const workflow = application.workflowStatus || {};
+    const monthlyRent = Number(application.monthlyRent) || 0;
 
     return {
         ...application.departmentProposal,
         id:application.id,
         site,
+        // Real figures Business Development already collects, surfaced here so
+        // every department (not just Finance) can see them instead of needing
+        // to open a separate PDF. 0/empty means not provided, not "zero cost".
+        monthlyRent,
+        annualLeaseExposure:monthlyRent * 12,
+        leaseTerm:application.leaseTerm || "",
+        lotArea:Number(application.lotArea) || 0,
+        floorArea:Number(application.floorArea) || 0,
+        frontage:Number(application.frontage) || 0,
+        parkingSlots:Number(application.parkingSlots) || 0,
+        propertyType:application.propertyType || "",
+        leaseAffordabilityScore:Number.isFinite(Number(application.aiAnalysis?.lease)) ? Number(application.aiAnalysis.lease) : null,
+        propertySuitabilityScore:Number.isFinite(Number(application.aiAnalysis?.property)) ? Number(application.aiAnalysis.property) : null,
         location:[application.municipality, application.province].filter(Boolean).join(", ") || application.municipality || "Location not provided",
         submittedBy:application.submittedBy || "Business Development",
         score:Number.isFinite(score) ? score : 0,

@@ -1,4 +1,11 @@
-/** Operations-specific identity, metrics, review focus, and requirements. */
+/**
+ * Operations-specific identity and requirements.
+ *
+ * Stat cards and attention items are computed live from real proposal data by
+ * department-head-dashboard.js -- this config intentionally carries no sample
+ * metrics or focus list, so there is nothing here that can drift out of sync
+ * with what Operations Head actually has in their queue.
+ */
 const operationsHeadConfig = {
     department: 'Operations',
     persistent: true,
@@ -12,19 +19,7 @@ const operationsHeadConfig = {
         title: 'Operations Head Dashboard',
         subtitle: 'Coordinate site viability, service readiness, and the final operating recommendation.',
         focusTitle: 'Operational Readiness Focus',
-        focusSubtitle: 'Launch risks that need an Operations decision',
-        metrics: [
-            ['Assigned Proposals', 'files', 'red', '6', 'Active site pipeline'],
-            ['Pending Review', 'clock-3', 'yellow', '2', 'Awaiting your review'],
-            ['Revision Requested', 'rotate-ccw', 'orange', '1', 'Needs updated evidence'],
-            ['Approved', 'badge-check', 'green', '1', 'Ready for next stage'],
-            ['Overdue Reviews', 'clock-alert', 'red', '1', 'Escalate today']
-        ],
-        focus: [
-            ['Pulilan Junction', 'Legal, Engineering, and Finance are cleared; record the final Operations endorsement.', 'Pending Review', 'warning'],
-            ['Marikina Riverbanks', 'Validate flood mitigation and delivery access assumptions.', 'Under Review', 'info'],
-            ['Antipolo Vista Mall', 'Zoning clearance is holding the launch recommendation.', 'Overdue', 'danger']
-        ]
+        focusSubtitle: 'Launch risks that need an Operations decision'
     },
     requirements: [
         'Regional expansion alignment',
