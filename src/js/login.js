@@ -13,15 +13,20 @@ async function complete(user){
   const account=accountFor(user);
   if(!account){
     await signOut(auth);clearAccount();
-    throw new Error('No dashboard is assigned to this account.');
+    location.assign('no-dashboard.html');
+    return false;
   }
   storeAccount(account);
   location.assign(account.page);
+  return true;
 }
 async function attempt(action){
   message.textContent='';setBusy(true);
-  try{await complete((await action()).user)}
-  catch(error){
+  let redirected=false;
+  try{
+    const result=await complete((await action()).user);
+    redirected=result===false;
+  }catch(error){
     console.error('Sign-in failed',error);
     const reasons={
       'auth/invalid-credential':'Email or password is incorrect.',
@@ -33,9 +38,10 @@ async function attempt(action){
       'auth/popup-blocked':'Allow popups for this site to sign in with Google.',
       'auth/popup-closed-by-user':'Google sign-in was cancelled.'
     };
-    message.textContent=error.message?.startsWith('No dashboard') ? error.message
-      : reasons[error.code] || 'Sign-in failed. Please try again.';
-  }finally{setBusy(false)}
+    message.textContent=reasons[error.code] || 'Sign-in failed. Please try again.';
+  }finally{
+    if(!redirected) setBusy(false);
+  }
 }
 form.addEventListener('submit',event=>{
   event.preventDefault();
