@@ -8,12 +8,15 @@ const googleButton=document.getElementById('googleSignIn');
 const resetForm=document.getElementById('resetForm');
 const resetEmail=document.getElementById('resetEmail');
 const resetMessage=document.getElementById('resetMessage');
+const workspaceDialog=document.getElementById('workspaceDialog');
+const workspaceDialogBack=document.getElementById('workspaceDialogBack');
 function setBusy(busy){passwordButton.disabled=busy;googleButton.disabled=busy;resetForm.querySelector('button[type=submit]').disabled=busy}
 async function complete(user){
   const account=accountFor(user);
   if(!account){
     await signOut(auth);clearAccount();
-    location.assign('no-dashboard.html');
+    message.textContent='';
+    workspaceDialog.showModal();
     return false;
   }
   storeAccount(account);
@@ -69,6 +72,11 @@ document.getElementById('backToLogin').addEventListener('click',()=>{
   document.querySelector('.login-subtitle').textContent='Sign in to access Bee-to-Bee Operations.';
   document.getElementById('email').value=resetEmail.value.trim();
   message.textContent='';
+});
+workspaceDialogBack.addEventListener('click',()=>workspaceDialog.close());
+workspaceDialog.addEventListener('close',()=>{
+  form.reset();message.textContent='';setBusy(false);
+  document.getElementById('email').focus();
 });
 resetForm.addEventListener('submit',async event=>{
   event.preventDefault();resetMessage.textContent='';setBusy(true);
