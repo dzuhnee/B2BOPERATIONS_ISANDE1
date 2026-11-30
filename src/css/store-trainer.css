@@ -66,3 +66,20 @@
 .trainer-dashboard .trainer-report-actions button:disabled { opacity:.55; cursor:not-allowed; }
 @media(max-width:800px) { .trainer-dashboard .date-control { display:flex; } .trainer-dashboard .alert-banner span { display:block; } .trainer-dashboard .branch-row .score { display:block; } }
 @media(max-width:520px) { .trainer-dashboard .branch-row .status { display:inline-flex; } .trainer-dashboard .search-box input { font-size:1rem; } }
+
+/* Training report snapshot */
+.trainer-dashboard .trainer-report-summary-cards { margin:0 24px 22px; padding:20px; border:1px solid #eee4e5; border-radius:16px; background:linear-gradient(135deg,#fff 0%,#fff9f9 100%); }
+.trainer-dashboard .trainer-summary-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.trainer-dashboard .trainer-summary-heading>div>span { color:#9b6870; font-size:.65rem; font-weight:700; letter-spacing:.13em; }
+.trainer-dashboard .trainer-summary-heading h3 { margin:3px 0 0; color:#302427; font-size:1rem; }
+.trainer-dashboard .trainer-register-count { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border:1px solid #f0d9dd; border-radius:999px; background:#fff; color:#68585a; font-size:.75rem; white-space:nowrap; }
+.trainer-dashboard .trainer-register-count strong { color:#781f2b; font-size:.9rem; }
+.trainer-dashboard .trainer-metric-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+.trainer-dashboard .trainer-metric { display:flex; align-items:center; gap:10px; min-width:0; padding:13px 12px; border:1px solid #f0e9e8; border-radius:12px; background:#fff; }
+.trainer-dashboard .trainer-metric-icon { display:grid; place-items:center; width:34px; height:34px; flex:none; border-radius:10px; background:#f8f0f1; color:#781f2b; }
+.trainer-dashboard .trainer-metric-icon svg { width:17px; height:17px; }
+.trainer-dashboard .trainer-metric-copy { display:flex; flex-direction:column; min-width:0; gap:1px; }
+.trainer-dashboard .trainer-metric-copy>span { color:#71696a; font-size:.68rem; line-height:1.35; }
+.trainer-dashboard .trainer-metric-copy strong { color:#302427; font-size:1.2rem; line-height:1.35; font-weight:650; font-variant-numeric:tabular-nums; }
+@media(max-width:1050px) { .trainer-dashboard .trainer-metric-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:650px) { .trainer-dashboard .trainer-report-summary-cards { margin:0 14px 18px; padding:15px; } .trainer-dashboard .trainer-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .trainer-dashboard .trainer-metric { padding:10px 9px; gap:8px; } .trainer-dashboard .trainer-metric-icon { width:30px; height:30px; } .trainer-dashboard .trainer-metric-copy>span { font-size:.62rem; } .trainer-dashboard .trainer-summary-heading { align-items:flex-start; } }

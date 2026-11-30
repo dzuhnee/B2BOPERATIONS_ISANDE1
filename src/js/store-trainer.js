@@ -1463,7 +1463,22 @@ function updateTrainerReport() {
   error.textContent='';
   try {
     const report=TrainerReports.model(trainerData(),trainerReportSelection);
-    document.getElementById('trainerReportSummary').textContent=trainingReady ? `${report.summary}. ${report.rows.length} register rows.` : 'Training sources are not available yet.';
+    const summary=document.getElementById('trainerReportSummary');
+    if(trainingReady && trainerReportSelection.type==='attendance'){
+      const metrics=[
+        ['Attendance entries',report.rows.filter(row=>row[1]==='Session').length,'calendar-check'],
+        ['Present',report.rows.filter(row=>row[5]==='Present').length,'user-check'],
+        ['Absent',report.rows.filter(row=>row[5]==='Absent').length,'user-x'],
+        ['Assessments',report.rows.filter(row=>row[1]==='Assessment').length,'clipboard-check'],
+        ['Recorded scores',report.rows.filter(row=>row[1]==='Assessment' && typeof row[6]==='number').length,'chart-no-axes-column-increasing']
+      ];
+      summary.className='trainer-report-summary trainer-report-summary-cards';
+      summary.innerHTML=`<div class="trainer-summary-heading"><div><span>SESSION SNAPSHOT</span><h3>Attendance &amp; assessment</h3></div><span class="trainer-register-count"><strong>${report.rows.length}</strong> register rows</span></div><div class="trainer-metric-grid">${metrics.map(([label,value,icon])=>`<article class="trainer-metric"><span class="trainer-metric-icon"><i data-lucide="${icon}"></i></span><span class="trainer-metric-copy"><span>${label}</span><strong>${value}</strong></span></article>`).join('')}</div>`;
+      initIcons();
+    }else{
+      summary.className='trainer-report-note';
+      summary.textContent=trainingReady ? `${report.summary}. ${report.rows.length} register rows.` : 'Training sources are not available yet.';
+    }
     document.getElementById('trainerReportPreview').innerHTML=`<thead><tr>${report.headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${trainingReady ? report.rows.map(row=>`<tr>${row.map(cell=>`<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">No records match this report and period.</td></tr>' : '<tr><td colspan="8">Training records are not available yet.</td></tr>'}</tbody>`;
     ['trainerCSV','trainerPDF'].forEach(id=>document.getElementById(id).disabled=!trainingReady);
   } catch(err) {error.textContent=err.message; ['trainerCSV','trainerPDF'].forEach(id=>document.getElementById(id).disabled=true);}
