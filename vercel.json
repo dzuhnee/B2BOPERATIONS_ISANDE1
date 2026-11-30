@@ -17,6 +17,26 @@
     {
       "source": "/js/login.js",
       "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
+      "source": "/js/hr-specialist.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
+      "source": "/js/hr-specialist-backend.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
+      "source": "/js/hr-specialist-data.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
+      "source": "/js/store-trainer.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
+      "source": "/js/store-trainer-backend.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     }
   ]
 }
