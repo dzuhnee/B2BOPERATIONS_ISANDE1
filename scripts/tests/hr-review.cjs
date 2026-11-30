@@ -10,6 +10,48 @@ function helpers() {
   return context;
 }
 
+test('HR overlays Store Trainer\'s real certification, retraining, and attendance onto the applicant register', () => {
+  const data = {
+    applicants: [
+      {id:'a1', name:'Ana', employeeId:'EMP-1', batch:'TRN-1', certification:'In Training'},
+      {id:'a2', name:'Ben', employeeId:'EMP-2', batch:'TRN-1', certification:'In Training'},
+      {id:'a3', name:'Cat', employeeId:'EMP-3', batch:'TRN-2', certification:'In Training'},
+      {id:'a4', name:'Dex', employeeId:null, certification:'Not Started'}
+    ]
+  };
+  const context = {window:{hrSpecialistData:data}};
+  vm.createContext(context);
+  const source = fs.readFileSync('src/js/hr-specialist-backend.js','utf8');
+  const start = source.indexOf('const training=');
+  const end = source.indexOf('function publish(');
+  vm.runInContext('const data=window.hrSpecialistData;' + source.slice(start, end) + 'this.overlayTrainingTruth = overlayTrainingTruth; this.training = training;', context);
+
+  context.training.certifications = [{employeeId:'EMP-1', assessmentScore:92}];
+  context.training.coaching = [{employeeId:'EMP-2', status:'Assigned'}];
+  context.training.sessions = [
+    {batchName:'TRN-1', attendance:[{traineeName:'Ana', status:'Present'}, {traineeName:'Ben', status:'Absent'}]},
+    {batchName:'TRN-1', attendance:[{traineeName:'Ana', status:'Present'}, {traineeName:'Ben', status:'Present'}]}
+  ];
+  context.overlayTrainingTruth();
+
+  const [ana, ben, cat, dex] = data.applicants;
+  assert.equal(ana.certification, 'Certified');
+  assert.equal(ana.assessmentScore, 92);
+  assert.equal(ana.attendance, 100);
+  assert.equal(ana.attendanceSessions, 2);
+
+  assert.equal(ben.certification, 'Retraining Required');
+  assert.equal(ben.attendance, 50);
+
+  // No real sessions/certification/coaching exist for Cat's batch yet --
+  // nothing is invented, local state is left exactly as it was.
+  assert.equal(cat.certification, 'In Training');
+  assert.equal(cat.attendanceSessions, undefined);
+
+  // Never hired (no employeeId): overlay must not touch it at all.
+  assert.equal(dex.certification, 'Not Started');
+});
+
 test('HR reports filter application dates inclusively and restrict training reports to employee records', () => {
   const {window:{HRUI}} = helpers();
   const records = [

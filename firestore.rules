@@ -217,8 +217,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // HR Specialist reads (never writes) sessions/certifications/coaching so its
+    // own applicant register can show the real certification and attendance
+    // Store Trainer recorded, instead of a value HR set once and never updated.
     match /trainingSessions/{id} {
-      allow read: if isStoreTrainer();
+      allow read: if isStoreTrainer() || isHrSpecialist();
       allow write: if isStoreTrainer() && stamped();
     }
 
@@ -228,12 +231,12 @@ service cloud.firestore {
     }
 
     match /trainingCertifications/{id} {
-      allow read: if isStoreTrainer() || isStoreManager() || isExecutive();
+      allow read: if isStoreTrainer() || isStoreManager() || isExecutive() || isHrSpecialist();
       allow write: if isStoreTrainer() && stamped();
     }
 
     match /trainingCoaching/{id} {
-      allow read: if isStoreTrainer();
+      allow read: if isStoreTrainer() || isHrSpecialist();
       allow write: if isStoreTrainer() && stamped();
     }
 

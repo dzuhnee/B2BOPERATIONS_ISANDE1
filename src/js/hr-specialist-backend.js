@@ -5,6 +5,34 @@ const data=window.hrSpecialistData;
 let session, ready=false, settings;
 const notify=()=>window.dispatchEvent(new Event('hr-data-changed'));
 const queuedSnapshots=new Map();
+
+// Real training truth, read live from Store Trainer's own collections (HR
+// never writes these -- Store Trainer remains the sole writer). Missing or
+// failing to load this does not block the HR dashboard itself: applicants
+// just keep showing their last-known local certification/attendance until
+// it arrives, same as any other best-effort enrichment feed.
+const training={certifications:[],sessions:[],coaching:[]};
+function overlayTrainingTruth(){
+  if(!Array.isArray(data.applicants)||!data.applicants.length)return;
+  const certifiedByEmployee=new Map(training.certifications.map(c=>[c.employeeId,c]));
+  const openCoachingByEmployee=new Set(training.coaching.filter(c=>c.status!=='Completed').map(c=>c.employeeId));
+  data.applicants.forEach(applicant=>{
+    if(!applicant.employeeId)return;
+    const certification=certifiedByEmployee.get(applicant.employeeId);
+    if(certification){
+      applicant.certification='Certified';
+      applicant.assessmentScore=certification.assessmentScore;
+    }else if(openCoachingByEmployee.has(applicant.employeeId)){
+      applicant.certification='Retraining Required';
+    }
+    const batchSessions=training.sessions.filter(session=>session.batchName===applicant.batch&&Array.isArray(session.attendance));
+    if(batchSessions.length){
+      const present=batchSessions.filter(session=>session.attendance.some(entry=>entry.traineeName===applicant.name&&entry.status==='Present')).length;
+      applicant.attendance=Math.round(present/batchSessions.length*100);
+      applicant.attendanceSessions=batchSessions.length;
+    }
+  });
+}
 function publish(kind,snapshot){
   if(window.hrSaving){queuedSnapshots.set(kind,snapshot);return;}
   const state=window.hrLoadState;
@@ -12,7 +40,9 @@ function publish(kind,snapshot){
   // on purpose, so a withdrawn applicant's document is kept (for recovery/audit)
   // but filtered out of the active register here, same as an unchanged demo fixture.
   data[kind]=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!window.HRUI.isDemo(record,kind)&&!record.withdrawn).map(record=>kind==='applicants'?window.HRUI.normalizeApplicant(record):record);
-  state[kind]=true;delete state.errors[kind];ready=state.applicants&&state.batches&&!Object.keys(state.errors).length;notify();
+  state[kind]=true;delete state.errors[kind];ready=state.applicants&&state.batches&&!Object.keys(state.errors).length;
+  overlayTrainingTruth();
+  notify();
 }
 
 async function init(){
@@ -21,6 +51,12 @@ async function init(){
   const failed=(kind,error)=>{state.errors[kind]=describeError(error,kind==='applicants'?'load applicants':'load training batches');ready=false;notify()};
   onSnapshot(collection(db,'hrApplicants'),snapshot=>publish('applicants',snapshot),error=>failed('applicants',error));
   onSnapshot(collection(db,'hrBatches'),snapshot=>publish('batches',snapshot),error=>failed('batches',error));
+  // Read-only: Store Trainer is still the only writer of these three. A
+  // failure here only means certification/attendance stay at their last
+  // known value -- it never blocks saving or viewing the applicant register.
+  onSnapshot(collection(db,'trainingCertifications'),snapshot=>{training.certifications=snapshot.docs.map(d=>d.data());overlayTrainingTruth();notify();},error=>console.error('Could not load training certifications:',error));
+  onSnapshot(collection(db,'trainingSessions'),snapshot=>{training.sessions=snapshot.docs.map(d=>d.data());overlayTrainingTruth();notify();},error=>console.error('Could not load training sessions:',error));
+  onSnapshot(collection(db,'trainingCoaching'),snapshot=>{training.coaching=snapshot.docs.map(d=>d.data());overlayTrainingTruth();notify();},error=>console.error('Could not load training coaching records:',error));
   settings=await loadSettings(session).catch(()=>null);
   notify();
 }
