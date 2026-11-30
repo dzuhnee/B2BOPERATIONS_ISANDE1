@@ -46,6 +46,9 @@
 .store-manager-dashboard :is(.list-empty, .focus-count) { font-size: var(--store-type-meta); }
 .store-manager-dashboard .remarks-footer { font-size: var(--store-type-meta); }
 .store-manager-dashboard :is(.remarks-heading label, .remarks-heading button) { font-size: var(--store-type-meta); }
+.store-manager-dashboard :is(.clearance-blocker-note p, .clearance-status-strip p, .clearance-date-field span) { font-size: var(--store-type-meta); }
+.store-manager-dashboard .clearance-status-strip small { font-size: 11px; }
+.store-manager-dashboard #clearanceRemarks { font-size: var(--store-type-body); }
 
 /* ---------- Layout rhythm ---------- */
 .store-manager-dashboard :is(.welcome-row, .stats-grid, .alert-banner) { margin: 0; }

@@ -250,7 +250,7 @@ function clearanceTemplate(){
     : (current.reviewUpdatedAt?'Update Conditional Review':'Save Conditional Clearance Review');
   const categoryPercent=(categories)=>{ const inCategory=readinessItems.filter(i=>categories.includes(i.category)); return inCategory.length ? Math.round(inCategory.filter(i=>i.status==='Complete').length/inCategory.length*100) : 0; };
   const pct = categories => loaded() ? `${categoryPercent(categories)}%` : '—';
-  return `${header('FINAL APPROVAL','Opening Clearance',`Review the ${escapeStoreHtml(myBranch.branchName)} readiness summary, record the Store Manager assessment, and submit the appropriate clearance state.`,'')}
+  return `${header('Opening Clearance',`Review the ${escapeStoreHtml(myBranch.branchName)} readiness summary, record the Store Manager assessment, and submit the appropriate clearance state.`,'')}
   <div class="stats-grid store">
     <article class="stat-card"><div class="stat-icon green">${icon('wrench')}</div><div><span>Equipment & Systems</span><strong>${pct(['Equipment','Systems'])}</strong><small>Installation and testing</small></div></article>
     <article class="stat-card"><div class="stat-icon yellow">${icon('building-2')}</div><div><span>Facility</span><strong>${pct(['Facility'])}</strong><small>Signage is non-mandatory</small></div></article>
@@ -297,7 +297,7 @@ function postLaunchTemplate(){
     {title:'Corrective Actions',description:action.issue?`${escapeStoreHtml(action.issue)} • ${escapeStoreHtml(action.responsible)} • ${action.status}`:'Record the issue, corrective response, owner, target date, priority, and progress evidence.',icon:'clipboard-check',button:action.issue?'Edit':'Open'}
   ];
 
-  return `${header('AFTER OPENING','Post-Launch Reports','Submit operational information required by the Area Manager without duplicating POS or ERP functions.','')}
+  return `${header('Post-Launch Reports','Submit operational information required by the Area Manager without duplicating POS or ERP functions.','')}
     ${unlocked?'':`<div class="alert-banner"><div class="alert-icon">${icon('lock-keyhole')}</div><div><strong>Post-launch reporting is currently locked</strong><span>${!ready?'Connecting to Firestore…':`This section becomes available once ${escapeStoreHtml(myBranch.branchName)} receives full opening clearance.`}</span></div>${ready?`<button data-open-section="clearance">Review clearance ${icon('arrow-right')}</button>`:''}</div>`}
     <div class="stats-grid store">
       <article class="stat-card"><div class="stat-icon green">${icon('file-text')}</div><div><span>Daily Operations Report</span><strong>${!ready?'—':unlocked?(report.id?'Updated':'Draft'):'Locked'}</strong><small>${!ready?'Not yet available':report.id||'Not yet submitted'}</small></div></article>
@@ -311,7 +311,7 @@ function postLaunchTemplate(){
 }
 
 function reportsTemplate(){
-  return `${header('AUTHORIZED REPORTING','Branch Reports','Download branch records or export a report for printing or saving as PDF. Reports cover only your assigned branch.','')}
+  return `${header('Branch Reports','Download branch records or export a report for printing or saving as PDF. Reports cover only your assigned branch.','')}
   <section class="panel store-reports"><div class="panel-heading"><div><h2>${escapeStoreHtml(myBranch.branchName)} reporting</h2><p>Reports include loaded records for ${escapeStoreHtml(myBranch.branchId)} within the selected period.</p></div></div>
   <div class="store-report-filters">
     <label for="storeReportType">Report Type<select id="storeReportType">
@@ -330,7 +330,7 @@ function reportsTemplate(){
   </section>`;
 }
 
-function settingsTemplate(){ return `${header('ACCOUNT PREFERENCES','Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="${escapeStoreHtml(myBranch.branchId)} — ${escapeStoreHtml(myBranch.branchName)}" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || '')}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
+function settingsTemplate(){ return `${header('Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="${escapeStoreHtml(myBranch.branchId)} — ${escapeStoreHtml(myBranch.branchName)}" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || '')}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
 
 const templates = {overview:overviewTemplate, readiness:readinessTemplate, tasks:tasksTemplate, issues:issuesTemplate, attention:attentionTemplate, clearance:clearanceTemplate, postlaunch:postLaunchTemplate, reports:reportsTemplate, settings:settingsTemplate};
 const SEARCH_PLACEHOLDER = {
