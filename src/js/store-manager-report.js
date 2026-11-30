@@ -17,7 +17,6 @@
         let model;
         try { model = api.buildReport(type, from, to); }
         catch (problem) { fail(problem.message); document.getElementById('storeReportTo').focus(); return; }
-        if (!model.rows.length) { fail('No loaded branch records match this report and period. Change the type or dates.'); return; }
         const csvCell = value => {
             let text = String(value ?? 'Not available');
             // Prevent spreadsheet formulas from executing untrusted site/source text.
@@ -25,7 +24,19 @@
             return '"' + text.replace(/"/g, '""') + '"';
         };
         if (button.id === 'downloadStoreCSV') {
-            const csv = '﻿' + [model.columns, ...model.rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+            const csvRows = [
+                ['Report', model.title],
+                ['Reporting period', `${from || 'All dates'} to ${to || 'All dates'}`],
+                ['Period date field', model.dateField],
+                ['Branch scope', `${api.branch.branchId} — ${api.branch.branchName}`],
+                [],
+                ['Summary', 'Value'],
+                ...model.summary,
+                [],
+                model.columns,
+                ...(model.rows.length ? model.rows : [['No records match the selected report period.']])
+            ];
+            const csv = '﻿' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
             const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
             const link = document.createElement('a');
             link.href = url;
@@ -76,7 +87,7 @@
             report.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(model.title)} · ${escape(identifier)}</title><style>${styles}
 .store-report table{table-layout:fixed}.store-report th{overflow-wrap:normal;word-break:normal}.store-report td{overflow-wrap:anywhere}
 @media screen and (max-width:900px){.store-report table{min-width:900px}}
-</style></head><body class="store-report"><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(model.title)}</h1><p>Authorized operational and management report</p></div></header><dl class="report-metadata">${metadata.map(([key, mvalue]) => `<div><dt>${escape(key)}</dt><dd>${escape(mvalue)}</dd></div>`).join('')}</dl><section class="report-summary"><h2>Report Summary</h2><dl>${summary.map(([key, svalue]) => `<div><dt>${escape(key)}</dt><dd>${escape(svalue)}</dd></div>`).join('')}</dl><p class="report-note">Counts reflect only loaded records for ${escape(branch.branchName)}. This report does not include any other branch.</p></section><section><h2>${escape(registerTitle)}</h2><p class="report-note">${escape(period)}. Missing values are shown as “Not available”.</p><div class="report-table"><table><thead><tr>${model.columns.map(column => `<th scope="col">${escape(column)}</th>`).join('')}</tr></thead><tbody>${model.rows.map(row => `<tr>${row.map(cellValue => `<td>${escape(cellValue ?? 'Not available')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section><footer><p><strong>Automatically compiled by:</strong> Bee-to-Bee Operations</p><p><strong>Reviewed by:</strong> Area Manager ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
+</style></head><body class="store-report"><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(model.title)}</h1><p>Authorized operational and management report</p></div></header><dl class="report-metadata">${metadata.map(([key, mvalue]) => `<div><dt>${escape(key)}</dt><dd>${escape(mvalue)}</dd></div>`).join('')}</dl><section class="report-summary"><h2>Report Summary</h2><dl>${summary.map(([key, svalue]) => `<div><dt>${escape(key)}</dt><dd>${escape(svalue)}</dd></div>`).join('')}</dl><p class="report-note">Period totals apply to the register below. Branch readiness and clearance values are current at generation time. Scope is limited to loaded records for ${escape(branch.branchName)}; no other branch is included.</p></section><section><h2>${escape(registerTitle)}</h2><p class="report-note">${escape(period)}. Period date field: ${escape(model.dateField)}. Both endpoints are inclusive. Missing values are shown as “Not available”.</p><div class="report-table"><table><thead><tr>${model.columns.map(column => `<th scope="col">${escape(column)}</th>`).join('')}</tr></thead><tbody>${model.rows.length?model.rows.map(row => `<tr>${row.map(cellValue => `<td>${escape(cellValue ?? 'Not available')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${model.columns.length}">No records match the selected report period.</td></tr>`}</tbody></table></div></section><footer><p><strong>Automatically compiled by:</strong> Bee-to-Bee Operations</p><p><strong>Reviewed by:</strong> Area Manager ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
             report.document.close();
             report.document.getElementById('printReport').addEventListener('click', () => report.print());
         } catch (problem) {

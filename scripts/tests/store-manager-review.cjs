@@ -56,6 +56,13 @@ test('Branch report summary says "Not available" instead of a fabricated statist
   assert.equal(operations.summary.find(([label]) => label === 'Opening Clearance Status')[1], 'Not available');
 });
 
+test('Undated records remain in an all-dates export and are excluded from dated ranges', () => {
+  const incidents = [{id:'INC-1',title:'Undated legacy record',category:'Operations',owner:'Store',priority:'Low',status:'Reported',details:''}];
+  const buildStoreReport = reportModel({incidents});
+  assert.equal(buildStoreReport('incident','','').rows.length, 1);
+  assert.equal(buildStoreReport('incident','2026-11-01','2026-11-30').rows.length, 0);
+});
+
 test('Store Manager CSV export escapes quotes and neutralizes spreadsheet formulas', () => {
   const source = fs.readFileSync('src/js/store-manager-report.js', 'utf8');
   const start = source.indexOf('const csvCell');
@@ -84,4 +91,24 @@ test('Store Manager no longer auto-seeds Firestore on an empty collection', () =
   const source = fs.readFileSync('src/js/store-manager.js', 'utf8');
   assert.doesNotMatch(source, /readinessSeed|tasksSeed|issuesSeed|incidentsSeed|clearanceSeed|correctiveActionSeed|dailyReportSeed|operationalLogSeed/);
   assert.doesNotMatch(source, /seededFor/);
+  const legacyBackend = fs.readFileSync('src/js/store-manager-backend.js', 'utf8');
+  assert.doesNotMatch(legacyBackend, /seedReadinessIfEmpty|seedTasksIfEmpty|seedIssuesIfEmpty|seedPostLaunchSamplesIfEmpty|SAMPLE_READINESS|SAMPLE_TASKS/);
+});
+
+test('Only unchanged, explicitly seeded Store Manager fixtures are omitted', () => {
+  const source = fs.readFileSync('src/js/store-manager-provenance.js', 'utf8')
+    .replace('export function isUnchangedStoreFixture', 'function isUnchangedStoreFixture') + '\nglobalThis.isUnchangedStoreFixture = isUnchangedStoreFixture;';
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  const fixture = {
+    id:'RDY-001', order:1, requirement:'Equipment installation', category:'Equipment',
+    owner:'Technical Team', mandatory:true, evidence:'Installation report', status:'Complete',
+    remarks:'All major equipment installed and tested.', branchId:'BR-001',
+    seededAt:{seconds:1}, updatedAt:{seconds:1}, updatedBy:'ruth.reyes@5joys.com'
+  };
+  assert.equal(context.isUnchangedStoreFixture('storeReadiness', fixture), true);
+  assert.equal(context.isUnchangedStoreFixture('storeReadiness', {...fixture, status:'In Progress'}), false);
+  assert.equal(context.isUnchangedStoreFixture('storeReadiness', {...fixture, branchId:'BR-006'}), false);
+  assert.equal(context.isUnchangedStoreFixture('storeReadiness', {...fixture, seededAt:undefined}), false);
 });

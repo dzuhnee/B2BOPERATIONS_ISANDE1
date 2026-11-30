@@ -22,7 +22,7 @@
     --store-type-body: 1rem;
     --store-type-label: .875rem;
     --store-type-meta: .75rem;
-    background: #FFF8F2;
+    background: #F7F6F4;
 }
 .store-manager-dashboard #pageContent { scroll-margin-top: 90px; }
 .store-manager-dashboard .page-content { display: flex; flex-direction: column; gap: var(--store-section-gap); }
@@ -33,7 +33,7 @@
 .store-manager-dashboard .welcome-row p { font-size: var(--store-type-body); line-height: 1.65; max-width: 72ch; text-wrap: pretty; }
 .store-manager-dashboard :is(.panel-heading h2, .attention-card h3, .detail-section > h3) { font-size: var(--store-type-heading); line-height: 1.4; font-weight: 600; letter-spacing: -.01em; }
 .store-manager-dashboard :is(.panel-heading p, .attention-card p) { font-size: var(--store-type-label); line-height: 1.6; color: #65564c; max-width: 70ch; text-wrap: pretty; }
-.store-manager-dashboard th { font-size: var(--store-type-meta); font-weight: 600; letter-spacing: .025em; color: #65564c; }
+.store-manager-dashboard th { font-size: var(--store-type-meta); font-weight: 600; letter-spacing: .025em; color: #65564c; white-space: nowrap; }
 .store-manager-dashboard td { font-size: var(--store-type-label); line-height: 1.55; font-variant-numeric: tabular-nums; }
 .store-manager-dashboard td:first-child strong { font-size: var(--store-type-label); font-weight: 600; }
 .store-manager-dashboard td:first-child span { font-size: var(--store-type-meta); color: #65564c; }
@@ -61,7 +61,7 @@
 .store-manager-dashboard .stats-grid.store { display: flex; flex-wrap: wrap; gap: 12px; }
 .store-manager-dashboard .stats-grid.store .stat-card {
     flex: 1 0 200px;
-    min-inline-size: max-content;
+    min-inline-size: 0;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
@@ -73,7 +73,7 @@
 .store-manager-dashboard .stat-card > div:last-child { min-width: 0; }
 .store-manager-dashboard .stat-card span { font-size: var(--store-type-label); line-height: 1.45; white-space: nowrap; }
 .store-manager-dashboard .stats-grid.store .stat-card strong { font-size: 1.875rem; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
-.store-manager-dashboard .stat-card small { font-size: var(--store-type-meta); color: #65564c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
+.store-manager-dashboard .stats-grid.store .stat-card small { display: none; }
 .store-manager-dashboard .stat-icon { width: 36px; height: 36px; flex: none; }
 
 /* ---------- Attention banner: white, maroon icon, gray text ---------- */
@@ -127,6 +127,8 @@
 .store-manager-dashboard .store-report-actions button { min-height: 44px; width: auto; font-size: var(--store-type-label); }
 .store-manager-dashboard #storeReportError { color: var(--red); padding: 0 24px 24px; font-size: var(--store-type-label); }
 .store-manager-dashboard #storeReportError:empty { display: none; }
+.store-manager-dashboard .store-inline-error { color: #8c1d2c; font-size: var(--store-type-label); line-height: 1.5; margin: 12px 0; }
+.store-manager-dashboard .store-inline-error:empty { display: none; }
 
 /* ---------- Forms, modal, misc ---------- */
 .store-manager-dashboard .modal-card :is(input, select, textarea) { font-size: 1rem; }
@@ -148,6 +150,7 @@
     .store-manager-dashboard .welcome-row h1 { font-size: 1.625rem; }
     .store-manager-dashboard .focus-grid { grid-template-columns: minmax(0, 1fr); padding: 16px; }
     .store-manager-dashboard .panel-heading { padding: 16px; }
-    .store-manager-dashboard .stats-grid.store .stat-card { flex-basis: 150px; padding: 12px; gap: 10px; }
+    .store-manager-dashboard .stats-grid.store { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .store-manager-dashboard .stats-grid.store .stat-card { flex-basis: auto; padding: 12px; gap: 10px; }
     .store-manager-dashboard .stat-icon { width: 30px; height: 30px; }
 }

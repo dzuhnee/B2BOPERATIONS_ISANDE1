@@ -16,6 +16,7 @@ import {
   highestNumber, isoDate, loadSettings, oneOf, optionalText, readSettingsForm,
   requireRole, requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
+import { isUnchangedStoreFixture } from './store-manager-provenance.js';
 
 const pageContent = document.getElementById('pageContent');
 const sidebar = document.getElementById('sidebar');
@@ -42,8 +43,11 @@ try{ signedInAccount = JSON.parse(localStorage.getItem('loggedInUser') || '{}');
 const myBranch = BRANCH_BY_EMAIL[(signedInAccount.email || '').toLowerCase()] || DEFAULT_BRANCH;
 const accountDisplayName = signedInAccount.name || myBranch.name;
 const accountFirstName = accountDisplayName.split(' ')[0];
-const todayIso = () => new Date().toISOString().slice(0,10);
-const todayLabel = () => new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric'}).format(new Date());
+const todayIso = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(new Date());
+  return `${parts.find(part=>part.type==='year').value}-${parts.find(part=>part.type==='month').value}-${parts.find(part=>part.type==='day').value}`;
+};
+const todayLabel = () => new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',month:'long',day:'numeric',year:'numeric'}).format(new Date());
 
 // The static topbar markup can't know which of the two real accounts is
 // signed in; fix it synchronously from the resolved identity so a manager
@@ -74,11 +78,11 @@ const tasks = STORES.storeTasks.records;
 const issues = STORES.storeIssues.records;
 const incidents = STORES.storeIncidents.records;
 const operationalLog = STORES.storeOperationalLogs.records;
-const clearance = () => STORES.storeClearance.records.find(item=>item.branchId===myBranch.branchId) || {id:myBranch.branchId, branchId:myBranch.branchId, status:'Conditional Clearance', remarks:'', proposedOpeningDate:'', reviewUpdatedAt:''};
+const clearance = () => STORES.storeClearance.records.find(item=>item.branchId===myBranch.branchId) || {id:myBranch.branchId, branchId:myBranch.branchId, status:'Not submitted', remarks:'', proposedOpeningDate:'', reviewUpdatedAt:''};
 const correctiveAction = () => STORES.storeCorrectiveActions.records.find(item=>item.branchId===myBranch.branchId) || {id:myBranch.branchId, branchId:myBranch.branchId, issue:'', action:'', responsible:'', targetDate:'', priority:'High', status:'Open', remarks:''};
 const dailyReport = () => {
   const reports = STORES.storeDailyReports.records.filter(item=>item.branchId===myBranch.branchId).sort((a,b)=>(a.reportingDate<b.reportingDate?1:-1));
-  return reports[0] || {id:'', branchId:myBranch.branchId, branch:`${myBranch.branchId} — ${myBranch.branchName}`, reportingDate:todayIso(), submissionTime:'', salesStatus:'On Target', salesSummary:'', attendancePresent:0, attendanceScheduled:0, checklistComplete:'Yes', managerNote:''};
+  return reports[0] || {id:'', branchId:myBranch.branchId, branch:`${myBranch.branchId} — ${myBranch.branchName}`, reportingDate:todayIso(), submissionTime:'', salesStatus:'', salesSummary:'', attendancePresent:'', attendanceScheduled:'', checklistComplete:'', managerNote:''};
 };
 
 /* ---------- Honest load state: every collection must report in before any
@@ -93,12 +97,17 @@ let session = null;
 let activeSection = 'overview';
 let activeModal = null;
 let modalOpener = null;
+let modalInitialDraft = '';
+let sectionDraftBaseline = '';
+let savingClearance = false;
+let savingModal = false;
+let savingSettings = false;
 
 const icon = name => `<i data-lucide="${name}"></i>`;
 const escapeStoreHtml = value => String(value ?? '').replace(/[&<>'"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character]));
 const statusClass = status => ({Complete:'strong', Resolved:'strong', 'Full Clearance Requested':'strong', 'In Progress':'good', Acknowledged:'good', Pending:'attention', Open:'attention', Reported:'attention', 'Conditional Clearance':'attention'}[status] || 'attention');
 const priorityClass = priority => ({Critical:'high', High:'high', Medium:'medium', Low:'low'}[priority] || 'medium');
-const readinessPercent = () => { const total = readinessItems.length; return total ? Math.round(readinessItems.filter(i=>i.status==='Complete').length / total * 100) : 0; };
+const readinessPercent = () => { const total = readinessItems.length; return total ? Math.round(readinessItems.filter(i=>i.status==='Complete').length / total * 100) : null; };
 const mandatoryComplete = () => readinessItems.filter(item => item.mandatory && item.status === 'Complete').length;
 const mandatoryTotal = () => readinessItems.filter(item => item.mandatory).length;
 const openIssues = () => issues.filter(issue => issue.status !== 'Resolved');
@@ -106,7 +115,9 @@ const openIncidents = () => incidents.filter(incidentItem => incidentItem.status
 const canRequestClearance = () => mandatoryTotal() > 0 && mandatoryComplete() === mandatoryTotal() && !issues.some(issue => issue.priority === 'Critical' && issue.status !== 'Resolved');
 const buildClearanceSummary = () => canRequestClearance()
   ? `${myBranch.branchName} has completed all mandatory readiness requirements and has no unresolved critical launch issues. I recommend submitting the branch for full opening clearance while any non-mandatory items continue to be monitored.`
-  : `${myBranch.branchName} is at ${readinessPercent()}% readiness. Full opening clearance remains conditional until the remaining mandatory requirements are complete and verified.`;
+  : readinessPercent()===null
+    ? `${myBranch.branchName} has no readiness records available. Full opening clearance remains conditional until requirements are recorded and verified.`
+    : `${myBranch.branchName} is at ${readinessPercent()}% readiness. Full opening clearance remains conditional until the remaining mandatory requirements are complete and verified.`;
 // Post-launch reporting unlocks for real reasons only: the branch already
 // operates (its assigned stage), or this branch's own clearance was granted.
 // There is no bypass -- see the removed "Preview Mode" control.
@@ -170,7 +181,7 @@ function overviewTemplate(){
   return `${header(`Good day, ${escapeStoreHtml(accountFirstName)}!`,`${myBranch.branchName} • ${myBranch.stage === 'post-launch' ? 'operating branch.' : 'launch preparation.'} Monitor readiness, resolve launch issues, and prepare the store for opening.`,'<div class="date-control">'+icon('calendar-days')+`<span>${todayLabel()}</span></div>`)}
   ${banner}
   <div class="stats-grid store">
-    <article class="stat-card"><div class="stat-icon green">${icon('clipboard-check')}</div><div><span>Launch Readiness</span><strong>${metric(percent+'%')}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} complete`:'Not yet available'}</small></div></article>
+    <article class="stat-card"><div class="stat-icon green">${icon('clipboard-check')}</div><div><span>Launch Readiness</span><strong>${loaded()&&percent!==null?`${percent}%`:'—'}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} complete`:'Not yet available'}</small></div></article>
     <article class="stat-card"><div class="stat-icon yellow">${icon('list-checks')}</div><div><span>Remaining Tasks</span><strong>${metric(tasks.filter(t=>t.status!=='Complete').length)}</strong><small>${loaded()?`${tasks.filter(t=>t.priority==='High'&&t.status!=='Complete').length} high-priority`:'Not yet available'}</small></div></article>
     <article class="stat-card"><div class="stat-icon orange">${icon('triangle-alert')}</div><div><span>Open Issues</span><strong>${metric(openIssues().length)}</strong><small>${loaded()?`${issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length} critical`:'Not yet available'}</small></div></article>
     <article class="stat-card wide"><div class="stat-icon red">${icon('badge-check')}</div><div><span>Clearance Status</span><strong style="font-size:1.35rem">${metric(escapeStoreHtml(clearance().status))}</strong><small>${loaded()?(canRequestClearance()?'Ready for submission':'Requirements incomplete'):'Not yet available'}</small></div></article>
@@ -187,12 +198,12 @@ function overviewTemplate(){
 }
 
 function readinessTemplate(){ return `${header('Launch Readiness','Verify equipment, systems, facilities, staffing, and other branch requirements.','<button class="primary-btn" data-add-readiness>'+icon('plus')+' Add Requirement</button>')}
-<div class="stats-grid store"><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Overall Completion</span><strong>${metric(readinessPercent()+'%')}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} verified`:'Not yet available'}</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('asterisk')}</div><div><span>Mandatory Complete</span><strong>${loaded()?`${mandatoryComplete()}<span>/${mandatoryTotal()}</span>`:'—'}</strong><small>Required before clearance</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('clock-3')}</div><div><span>Pending Verification</span><strong>${metric(readinessItems.filter(i=>i.status!=='Complete').length)}</strong><small>Needs status or evidence</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('shield-alert')}</div><div><span>Critical Blockers</span><strong>${metric(issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length)}</strong><small>Must be resolved first</small></div></article></div>
-<section class="panel"><div class="panel-heading"><div><h2>Digital Pre-Opening Checklist</h2><p>Update requirement status, evidence, and remarks</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Launch readiness table"><table><thead><tr><th>Requirement</th><th>Category</th><th>Responsible Team</th><th>Evidence</th><th>Status</th><th></th></tr></thead><tbody>${readinessItems.length ? readinessItems.map(item=>`<tr data-search="${escapeStoreHtml(item.requirement)} ${escapeStoreHtml(item.category)} ${escapeStoreHtml(item.owner)} ${escapeStoreHtml(item.status)}"><td><strong>${escapeStoreHtml(item.requirement)}</strong><span>${item.mandatory?'Mandatory requirement':'Supporting requirement'}</span></td><td>${escapeStoreHtml(item.category)}</td><td>${escapeStoreHtml(item.owner)}</td><td>${escapeStoreHtml(item.evidence)}</td><td><span class="table-status ${statusClass(item.status)}">${escapeStoreHtml(item.status)}</span></td><td><button class="review-btn" data-edit-readiness="${item.id}">Update</button></td></tr>`).join('') : stateRow(6,'storeReadiness','No readiness requirements recorded.')}</tbody></table></div></section>`; }
+<div class="stats-grid store"><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Overall Completion</span><strong>${loaded()&&readinessPercent()!==null?`${readinessPercent()}%`:'—'}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} verified`:'Not yet available'}</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('asterisk')}</div><div><span>Mandatory Complete</span><strong>${loaded()&&mandatoryTotal()>0?`${mandatoryComplete()}<span>/${mandatoryTotal()}</span>`:'—'}</strong><small>Required before clearance</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('clock-3')}</div><div><span>Pending Verification</span><strong>${metric(readinessItems.filter(i=>i.status!=='Complete').length)}</strong><small>Needs status or evidence</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('shield-alert')}</div><div><span>Critical Blockers</span><strong>${metric(issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length)}</strong><small>Must be resolved first</small></div></article></div>
+<section class="panel"><div class="panel-heading"><div><h2>Digital Pre-Opening Checklist</h2><p>Update requirement status, evidence, and remarks</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Launch readiness table"><table><thead><tr><th>Requirement</th><th>Category</th><th>Responsible Team</th><th>Evidence</th><th>Status</th><th></th></tr></thead><tbody>${readinessItems.length ? readinessItems.map(item=>`<tr data-search="${escapeStoreHtml(item.requirement)} ${escapeStoreHtml(item.category)} ${escapeStoreHtml(item.owner)} ${escapeStoreHtml(item.status)}"><td><strong>${escapeStoreHtml(item.requirement)}</strong><span>${item.mandatory?'Mandatory requirement':'Supporting requirement'}</span></td><td>${escapeStoreHtml(item.category)}</td><td>${escapeStoreHtml(item.owner)}</td><td>${escapeStoreHtml(item.evidence)}</td><td><span class="table-status ${statusClass(item.status)}">${escapeStoreHtml(item.status)}</span></td><td><button class="review-btn" data-edit-readiness="${escapeStoreHtml(item.id)}">Update</button></td></tr>`).join('') : stateRow(6,'storeReadiness','No readiness requirements recorded.')}</tbody></table></div></section>`; }
 
-function tasksTemplate(){ return `${header('Readiness Tasks','Track preparation activities, assigned teams, due dates, and completion progress.','<button class="primary-btn" data-add-task>'+icon('plus')+' Add Task</button>')}<section class="panel"><div class="panel-heading"><div><h2>Assigned Launch Tasks</h2><p>Coordinate work without replacing specialist team systems</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Readiness tasks table"><table><thead><tr><th>Task</th><th>Category</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${tasks.length ? tasks.map(task=>`<tr data-search="${escapeStoreHtml(task.task)} ${escapeStoreHtml(task.category)} ${escapeStoreHtml(task.owner)} ${escapeStoreHtml(task.status)}"><td><strong>${escapeStoreHtml(task.task)}</strong><span>${escapeStoreHtml(task.id)}</span></td><td>${escapeStoreHtml(task.category)}</td><td>${escapeStoreHtml(task.owner)}</td><td>${escapeStoreHtml(task.due)}</td><td><span class="priority ${priorityClass(task.priority)}">${escapeStoreHtml(task.priority)}</span></td><td><span class="table-status ${statusClass(task.status)}">${escapeStoreHtml(task.status)}</span></td><td><button class="review-btn" data-edit-task="${task.id}">Update</button></td></tr>`).join('') : stateRow(7,'storeTasks','No launch tasks recorded for this branch.')}</tbody></table></div></section>`; }
+function tasksTemplate(){ return `${header('Readiness Tasks','Track preparation activities, assigned teams, due dates, and completion progress.','<button class="primary-btn" data-add-task>'+icon('plus')+' Add Task</button>')}<section class="panel"><div class="panel-heading"><div><h2>Assigned Launch Tasks</h2><p>Coordinate work without replacing specialist team systems</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Readiness tasks table"><table><thead><tr><th>Task</th><th>Category</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${tasks.length ? tasks.map(task=>`<tr data-search="${escapeStoreHtml(task.task)} ${escapeStoreHtml(task.category)} ${escapeStoreHtml(task.owner)} ${escapeStoreHtml(task.status)}"><td><strong>${escapeStoreHtml(task.task)}</strong><span>${escapeStoreHtml(task.id)}</span></td><td>${escapeStoreHtml(task.category)}</td><td>${escapeStoreHtml(task.owner)}</td><td>${escapeStoreHtml(task.due)}</td><td><span class="priority ${priorityClass(task.priority)}">${escapeStoreHtml(task.priority)}</span></td><td><span class="table-status ${statusClass(task.status)}">${escapeStoreHtml(task.status)}</span></td><td><button class="review-btn" data-edit-task="${escapeStoreHtml(task.id)}">Update</button></td></tr>`).join('') : stateRow(7,'storeTasks','No launch tasks recorded for this branch.')}</tbody></table></div></section>`; }
 
-function issueTable(list,key){ return `<div class="table-wrap" tabindex="0" role="region" aria-label="Launch issues table"><table><thead><tr><th>Issue</th><th>Category</th><th>Responsible Team</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${list.length ? list.map(issueItem=>`<tr data-search="${escapeStoreHtml(issueItem.title)} ${escapeStoreHtml(issueItem.category)} ${escapeStoreHtml(issueItem.owner)} ${escapeStoreHtml(issueItem.status)}"><td><strong>${escapeStoreHtml(issueItem.title)}</strong><span>${escapeStoreHtml(issueItem.reported)}</span></td><td>${escapeStoreHtml(issueItem.category)}</td><td>${escapeStoreHtml(issueItem.owner)}</td><td><span class="priority ${priorityClass(issueItem.priority)}">${escapeStoreHtml(issueItem.priority)}</span></td><td><span class="table-status ${statusClass(issueItem.status)}">${escapeStoreHtml(issueItem.status)}</span></td><td><button class="review-btn" data-edit-issue="${issueItem.id}">Update</button></td></tr>`).join('') : stateRow(6,key,'No issues to show.')}</tbody></table></div>`; }
+function issueTable(list,key){ return `<div class="table-wrap" tabindex="0" role="region" aria-label="Launch issues table"><table><thead><tr><th>Issue</th><th>Category</th><th>Responsible Team</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${list.length ? list.map(issueItem=>`<tr data-search="${escapeStoreHtml(issueItem.title)} ${escapeStoreHtml(issueItem.category)} ${escapeStoreHtml(issueItem.owner)} ${escapeStoreHtml(issueItem.status)}"><td><strong>${escapeStoreHtml(issueItem.title)}</strong><span>${escapeStoreHtml(issueItem.reported)}</span></td><td>${escapeStoreHtml(issueItem.category)}</td><td>${escapeStoreHtml(issueItem.owner)}</td><td><span class="priority ${priorityClass(issueItem.priority)}">${escapeStoreHtml(issueItem.priority)}</span></td><td><span class="table-status ${statusClass(issueItem.status)}">${escapeStoreHtml(issueItem.status)}</span></td><td><button class="review-btn" data-edit-issue="${escapeStoreHtml(issueItem.id)}">Update</button></td></tr>`).join('') : stateRow(6,key,'No issues to show.')}</tbody></table></div>`; }
 function issuesTemplate(){ return `${header('Launch Issues','Report launch blockers, assign follow-ups, and monitor resolution before opening.','<button class="primary-btn" data-add-issue>'+icon('plus')+' Report Issue</button>')}<div class="alert-banner"><div class="alert-icon">${icon('shield-alert')}</div><div><strong>${metric(openIssues().length)} unresolved launch issues</strong><span>Critical issues prevent the opening clearance request from being submitted.</span></div></div><section class="panel"><div class="panel-heading"><div><h2>Launch Issue Register</h2><p>Open, monitored, and resolved pre-opening concerns</p></div></div>${issueTable(issues,'storeIssues')}</section>`; }
 
 function attentionItems(){
@@ -248,8 +259,8 @@ function clearanceTemplate(){
   const actionLabel=allowed
     ? (current.status==='Full Clearance Requested'?'Update Clearance Request':'Request Full Opening Clearance')
     : (current.reviewUpdatedAt?'Update Conditional Review':'Save Conditional Clearance Review');
-  const categoryPercent=(categories)=>{ const inCategory=readinessItems.filter(i=>categories.includes(i.category)); return inCategory.length ? Math.round(inCategory.filter(i=>i.status==='Complete').length/inCategory.length*100) : 0; };
-  const pct = categories => loaded() ? `${categoryPercent(categories)}%` : '—';
+  const categoryPercent=(categories)=>{ const inCategory=readinessItems.filter(i=>categories.includes(i.category)); return inCategory.length ? Math.round(inCategory.filter(i=>i.status==='Complete').length/inCategory.length*100) : null; };
+  const pct = categories => loaded() && categoryPercent(categories)!==null ? `${categoryPercent(categories)}%` : '—';
   return `${header('Opening Clearance',`Review the ${escapeStoreHtml(myBranch.branchName)} readiness summary, record the Store Manager assessment, and submit the appropriate clearance state.`,'')}
   <div class="stats-grid store">
     <article class="stat-card"><div class="stat-icon green">${icon('wrench')}</div><div><span>Equipment & Systems</span><strong>${pct(['Equipment','Systems'])}</strong><small>Installation and testing</small></div></article>
@@ -277,6 +288,7 @@ function clearanceTemplate(){
           <div class="remarks-footer"><span>${icon('info')} Include the decision rationale and any remaining dependency.</span><strong id="clearanceRemarksCount">${(current.remarks||'').length}/500</strong></div>
         </div>
         ${current.reviewUpdatedAt?`<div class="clearance-saved-note">${icon('check-circle-2')} Conditional review saved ${escapeStoreHtml(current.reviewUpdatedAt)}</div>`:''}
+        <p id="clearanceError" class="store-inline-error" role="alert" aria-live="assertive"></p>
         <button class="primary-btn clearance-submit-btn" id="requestClearance">${icon(allowed?'send':'save')} ${actionLabel}</button>
         <small class="clearance-submit-help">${allowed?'This sends the branch for full opening-clearance approval.':'This records the Store Manager review while retaining Conditional Clearance.'}</small>
       </div>
@@ -330,7 +342,7 @@ function reportsTemplate(){
   </section>`;
 }
 
-function settingsTemplate(){ return `${header('Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="${escapeStoreHtml(myBranch.branchId)} — ${escapeStoreHtml(myBranch.branchName)}" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || '')}"></label><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`; }
+function settingsTemplate(){ return `${header('Settings',`Manage ${escapeStoreHtml(accountDisplayName)}’s Store Manager dashboard preferences.`,'')}<div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in readiness and clearance records</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeStoreHtml(accountDisplayName)}"></label><label>Role<input value="Store Manager" disabled></label><label>Assigned Branch<input value="${escapeStoreHtml(myBranch.branchId)} — ${escapeStoreHtml(myBranch.branchName)}" disabled></label><label>Email Address<input value="${escapeStoreHtml(signedInAccount.email || '')}"></label><button class="primary-btn compact save-settings">Save Changes</button><p class="store-inline-error settings-error" role="alert" aria-live="assertive"></p></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the launch updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Pending and overdue readiness tasks</label><label><input type="checkbox" checked> Critical launch issue alerts</label><label><input type="checkbox" checked> Staff certification updates</label><label><input type="checkbox" checked> Opening clearance decisions</label><label><input type="checkbox"> Daily launch summary email</label><button class="primary-btn compact save-settings">Update Preferences</button><p class="store-inline-error settings-error" role="alert" aria-live="assertive"></p></div></section></div>`; }
 
 const templates = {overview:overviewTemplate, readiness:readinessTemplate, tasks:tasksTemplate, issues:issuesTemplate, attention:attentionTemplate, clearance:clearanceTemplate, postlaunch:postLaunchTemplate, reports:reportsTemplate, settings:settingsTemplate};
 const SEARCH_PLACEHOLDER = {
@@ -349,8 +361,20 @@ function updateSearchScope(section){
 // section, so a manager mid-typing a clearance review or report filter never
 // loses that draft just because another collection pushed an update.
 const PRESERVE_ON_REFRESH = ['storeReportType','storeReportFrom','storeReportTo','proposedOpeningDate','clearanceRemarks'];
+function sectionDraftSnapshot(){
+  const selector=activeSection==='clearance'?'.clearance-form':activeSection==='settings'?'.settings-grid':null;
+  if(!selector) return '';
+  return JSON.stringify([...pageContent.querySelectorAll(`${selector} :is(input,select,textarea)`)].map((field,index)=>[field.id||field.name||`${field.type}-${index}`,field.type==='checkbox'?field.checked:field.value]));
+}
+function sectionDraftIsDirty(){ return Boolean(sectionDraftBaseline) && sectionDraftSnapshot()!==sectionDraftBaseline; }
 function renderSection(section=activeSection){
+  const wasDirty=sectionDraftIsDirty();
   const same = section===activeSection;
+  const activeElement=document.activeElement;
+  const focusWasInside=same && pageContent.contains(activeElement);
+  const focusId=focusWasInside?activeElement.id:'';
+  const focusData=focusWasInside?Object.entries(activeElement.dataset)[0]:null;
+  const selection=focusWasInside && typeof activeElement.selectionStart==='number'?[activeElement.selectionStart,activeElement.selectionEnd]:null;
   const preserved = same ? PRESERVE_ON_REFRESH.map(id=>[id,document.getElementById(id)?.value]) : [];
   activeSection=section;
   pageContent.innerHTML=templates[section]();
@@ -375,6 +399,12 @@ function renderSection(section=activeSection){
       }
     }
   });
+  if(!same || !wasDirty) sectionDraftBaseline=sectionDraftSnapshot();
+  if(focusWasInside){
+    const focusTarget=focusId?document.getElementById(focusId):focusData?[...pageContent.querySelectorAll('*')].find(node=>node.tagName===activeElement.tagName && node.dataset[focusData[0]]===focusData[1]):null;
+    focusTarget?.focus({preventScroll:true});
+    if(selection && focusTarget?.setSelectionRange) focusTarget.setSelectionRange(...selection);
+  }
   // Re-rendering the same section after a live Firestore push must not yank
   // the manager back to the top of the page while they're reading or typing.
   if(!same) window.scrollTo({top:0,behavior:'smooth'});
@@ -385,7 +415,7 @@ let savedSettings = null;
 /* ---------- Report model: branch-scoped only, honest "Not available" when a
    source is missing, never a fabricated statistic. ---------- */
 function withinPeriod(dateStr, from, to){
-  if(!dateStr) return false;
+  if(!dateStr) return !from && !to;
   const date = dateStr.slice(0,10);
   return (!from || date >= from) && (!to || date <= to);
 }
@@ -401,7 +431,7 @@ function buildStoreReport(type, from, to){
       summary:[
         ['Branch', `${myBranch.branchId} — ${myBranch.branchName}`],
         ['Branch Stage', myBranch.stage==='post-launch'?'Operating branch':'Pre-opening branch'],
-        ['Launch Readiness', loaded()?`${readinessPercent()}%`:'Not available'],
+        ['Launch Readiness', loaded()&&readinessPercent()!==null?`${readinessPercent()}%`:'Not available'],
         ['Open Readiness Items', loaded()?String(readinessItems.filter(i=>i.status!=='Complete').length):'Not available'],
         ['Open Launch Issues', loaded()?String(openIssues().length):'Not available'],
         ['Opening Clearance Status', loaded()?clearance().status:'Not available'],
@@ -458,20 +488,20 @@ function modalFields(type, data={}){
       <label>Branch<input id="dailyBranch" value="${escapeStoreHtml(report.branch)}" disabled></label>
       <label>Reporting Date<input id="dailyReportingDate" type="date" value="${escapeStoreHtml(report.reportingDate||todayIso())}" required></label>
       <label>Submission Time<input id="dailySubmissionTime" type="time" value="${escapeStoreHtml(report.submissionTime)}" required></label>
-      <label>Sales Status<select id="dailySalesStatus"><option ${report.salesStatus==='Above Target'?'selected':''}>Above Target</option><option ${report.salesStatus==='On Target'?'selected':''}>On Target</option><option ${report.salesStatus==='Below Target'?'selected':''}>Below Target</option></select></label>
+      <label>Sales Status<select id="dailySalesStatus"><option value="" disabled ${report.salesStatus?'':'selected'}>Select sales status</option><option ${report.salesStatus==='Above Target'?'selected':''}>Above Target</option><option ${report.salesStatus==='On Target'?'selected':''}>On Target</option><option ${report.salesStatus==='Below Target'?'selected':''}>Below Target</option></select></label>
       <label>Sales Summary<input id="dailySalesSummary" value="${escapeStoreHtml(report.salesSummary)}" placeholder="e.g., ₱96,200.00" required></label>
     </div>
     <fieldset class="report-fieldset"><legend>Attendance</legend><div class="attendance-grid">
-      <label>Present<input id="dailyAttendancePresent" type="number" min="0" value="${report.attendancePresent||0}" required></label>
-      <label>Scheduled<input id="dailyAttendanceScheduled" type="number" min="0" value="${report.attendanceScheduled||0}" required></label>
-      <div class="attendance-preview"><span>Recorded Attendance</span><strong>${report.attendancePresent||0} present / ${report.attendanceScheduled||0} scheduled</strong></div>
+      <label>Present<input id="dailyAttendancePresent" type="number" min="0" value="${report.attendancePresent??''}" required></label>
+      <label>Scheduled<input id="dailyAttendanceScheduled" type="number" min="0" value="${report.attendanceScheduled??''}" required></label>
+      <div class="attendance-preview"><span>Recorded Attendance</span><strong>${report.attendancePresent!==''&&report.attendancePresent!=null?report.attendancePresent:'—'} present / ${report.attendanceScheduled!==''&&report.attendanceScheduled!=null?report.attendanceScheduled:'—'} scheduled</strong></div>
     </div></fieldset>
-    <label>Operations — Checklist Complete<select id="dailyChecklistComplete"><option ${report.checklistComplete==='Yes'?'selected':''}>Yes</option><option ${report.checklistComplete==='No'?'selected':''}>No</option></select></label>
+    <label>Operations — Checklist Complete<select id="dailyChecklistComplete"><option value="" disabled ${report.checklistComplete?'':'selected'}>Select status</option><option ${report.checklistComplete==='Yes'?'selected':''}>Yes</option><option ${report.checklistComplete==='No'?'selected':''}>No</option></select></label>
     <label>Manager Note<textarea id="dailyManagerNote" rows="5" required>${escapeStoreHtml(report.managerNote)}</textarea></label>
   </div>`; }
   if(type==='operational-log'){ const entries=operationalLog.filter(entry=>entry.branchId===myBranch.branchId).sort((a,b)=>a.time<b.time?-1:1); return `<div class="post-launch-form operational-log-form">
     <div class="operational-log-heading"><div><strong>${formatWhen({toDate:()=>new Date()})} — ${escapeStoreHtml(myBranch.branchName)}</strong><span>Encode the time, activity, outcome, and evidence reference for each operating-day update.</span></div><button type="button" class="text-btn" data-add-log-row>${icon('plus')} Add Entry</button></div>
-    <div class="operational-log-editor">${entries.map((entry,index)=>`<article class="operational-log-entry" data-log-id="${entry.id}" data-log-index="${index}">
+    <div class="operational-log-editor">${entries.map((entry,index)=>`<article class="operational-log-entry" data-log-id="${escapeStoreHtml(entry.id)}" data-log-index="${index}">
       <div class="log-entry-number">${String(index+1).padStart(2,'0')}</div>
       <div class="log-entry-fields">
         <label>Time<input data-log-field="time" type="time" value="${escapeStoreHtml(entry.time)}" required></label>
@@ -504,7 +534,9 @@ function openModal(type, id=null, title='Update Record'){
   modalEyebrow.textContent=MODAL_EYEBROW[type]||'STORE UPDATE';
   modalTitle.textContent=title;
   modalDescription.textContent=MODAL_DESCRIPTION[type]||'Update the selected store record and save your changes.';
+  document.getElementById('modalError').textContent='';
   modalBody.innerHTML=modalFields(type,data);
+  modalInitialDraft=modalDraftSnapshot();
   modal.classList.toggle('post-launch-report-modal',isPostLaunch);
   saveButton.textContent=type==='corrective-action'?'Save Corrective Action':type==='daily-report'?'Save Report':type==='operational-log'?'Save Operational Log':type==='incident'?'Save Incident Report':'Save Update';
   modal.classList.add('open');
@@ -512,12 +544,19 @@ function openModal(type, id=null, title='Update Record'){
   setTimeout(()=>modalBody.querySelector('input,select,textarea')?.focus(),0);
   initIcons();
 }
-function closeModal(){
+function modalDraftSnapshot(){
+  return JSON.stringify([...modalBody.querySelectorAll('input,select,textarea')].map((field,index)=>[field.id||`${field.dataset.logField||'field'}-${index}`,field.type==='checkbox'?field.checked:field.value]));
+}
+function closeModal(force=false){
+  if(savingModal && !force) return;
+  if(!force && activeModal && modalDraftSnapshot()!==modalInitialDraft && !window.confirm('Discard the unsaved changes in this form?')) return;
   modal.classList.remove('open','post-launch-report-modal');
   modal.setAttribute('aria-hidden','true');
   activeModal=null;
   if(modalOpener && document.body.contains(modalOpener) && typeof modalOpener.focus==='function') modalOpener.focus();
+  else pageContent.focus();
   modalOpener=null;
+  modalInitialDraft='';
 }
 
 function value(id){ return document.getElementById(id)?.value.trim()||''; }
@@ -540,13 +579,13 @@ async function persistModal(){
   if(type==='issue'){
     const fields={title:requiredText(value('modalName'),'Issue',160), owner:requiredText(value('modalOwner'),'Responsible team',80), priority:oneOf(value('modalPriority'),['Medium','High','Critical'],'Priority'), status:oneOf(value('modalStatus'),['Open','In Progress','Resolved'],'Status'), details:optionalText(value('modalRemarks'),'Resolution notes',1000), branchId:myBranch.branchId};
     if(id){ const existing=findRecord(issues,id,'Issue'); await saveRecord('storeIssues',id,{...fields,category:existing.category,reported:existing.reported},session); return 'Launch issue updated successfully.'; }
-    const newId=await createWithSequence('storeIssues',{counter:'storeIssues',start:highestNumber(issues,/^ISS-(\d+)$/)+1,format:n=>`ISS-${String(n).padStart(3,'0')}`},{...fields,category:'Other',reported:formatWhen({toDate:()=>new Date()})},session);
+    const newId=await createWithSequence('storeIssues',{counter:'storeIssues',start:highestNumber(issues,/^ISS-(\d+)$/)+1,format:n=>`ISS-${String(n).padStart(3,'0')}`},{...fields,category:'Other',reported:todayIso()},session);
     return `${newId} reported successfully.`;
   }
   if(type==='incident'){
     const fields={title:requiredText(value('modalName'),'Incident',160), owner:requiredText(value('modalOwner'),'Responsible team',80), priority:oneOf(value('modalPriority'),['Medium','High','Critical'],'Priority'), status:oneOf(value('modalStatus'),['Reported','Acknowledged','Resolved'],'Status'), details:requiredText(value('modalRemarks'),'Incident details',1000), branchId:myBranch.branchId};
     if(id){ const existing=findRecord(incidents,id,'Incident'); await saveRecord('storeIncidents',id,{...fields,category:existing.category,reported:existing.reported},session); return 'Incident report updated successfully.'; }
-    const newId=await createWithSequence('storeIncidents',{counter:'storeIncidents',start:highestNumber(incidents,/^INC-\d{4}-(\d+)$/)+1,format:n=>`INC-${new Date().getFullYear()}-${String(n).padStart(4,'0')}`},{...fields,category:'Operations',reported:formatWhen({toDate:()=>new Date()})},session);
+    const newId=await createWithSequence('storeIncidents',{counter:'storeIncidents',start:highestNumber(incidents,/^INC-\d{4}-(\d+)$/)+1,format:n=>`INC-${new Date().getFullYear()}-${String(n).padStart(4,'0')}`},{...fields,category:'Operations',reported:todayIso()},session);
     return `${newId} reported successfully.`;
   }
   if(type==='daily-report'){
@@ -568,15 +607,19 @@ async function persistModal(){
   if(type==='operational-log'){
     const rows=Array.from(modalBody.querySelectorAll('.operational-log-entry'));
     if(!rows.length) throw new ValidationError('Add at least one operational log entry before saving.');
-    const writes=rows.map(row=>{
+    const writes=rows.map(async (row,index)=>{
       const fields={branchId:myBranch.branchId, date:todayIso()};
       row.querySelectorAll('[data-log-field]').forEach(field=>{ fields[field.dataset.logField]=field.value.trim(); });
       requiredText(fields.time,'Entry time'); requiredText(fields.activity,'Entry activity',500); requiredText(fields.evidence,'Entry evidence reference',80);
       const existingId=row.dataset.logId;
-      return existingId ? saveRecord('storeOperationalLogs',existingId,fields,session)
-        : createWithSequence('storeOperationalLogs',{counter:'storeOperationalLogs',start:highestNumber(operationalLog,/^LOG-(\d+)$/)+1,format:n=>`LOG-${String(n).padStart(5,'0')}`},fields,session);
+      if(existingId) return saveRecord('storeOperationalLogs',existingId,fields,session);
+      const id=await createWithSequence('storeOperationalLogs',{counter:'storeOperationalLogs',start:highestNumber(operationalLog,/^LOG-(\d+)$/)+1+index,format:n=>`LOG-${String(n).padStart(5,'0')}`},fields,session);
+      row.dataset.logId=id;
+      return id;
     });
-    await Promise.all(writes);
+    const results=await Promise.allSettled(writes);
+    const failedWrite=results.find(result=>result.status==='rejected');
+    if(failedWrite) throw failedWrite.reason;
     return 'Operational Log updated successfully.';
   }
   if(type==='corrective-action'){
@@ -605,16 +648,23 @@ function setBusy(button,busy,label='Saving…'){
 function ensureConnected(){ if(session) return true; showToast('Still connecting to Firebase. Try again in a moment.'); return false; }
 
 async function saveModal(){
-  if(!activeModal||!ensureConnected()) return;
+  if(!activeModal||saveButton.disabled||!ensureConnected()) return;
+  const inlineError=document.getElementById('modalError');
+  inlineError.textContent='';
+  savingModal=true;
   setBusy(saveButton,true);
   try{
     const message=await persistModal();
-    closeModal();
+    closeModal(true);
     showToast(message);
   }catch(error){
     if(!(error instanceof ValidationError)) console.error('Could not save store update:',error);
-    showToast(describeError(error,'save this update'),'error');
+    const message=describeError(error,'save this update');
+    inlineError.textContent=message;
+    showToast(message,'error');
+    if(error instanceof ValidationError) modalBody.querySelector('input:not([disabled]),select,textarea')?.focus();
   }finally{
+    savingModal=false;
     setBusy(saveButton,false);
   }
 }
@@ -622,7 +672,11 @@ async function saveModal(){
 function applySearch(value){ const query=value.trim().toLowerCase(); document.querySelectorAll('[data-search]').forEach(item=>item.classList.toggle('hidden-by-search',query&&!item.dataset.search.toLowerCase().includes(query))); }
 
 document.getElementById('menuBtn').addEventListener('click',()=>sidebar.classList.toggle('open'));
-document.querySelectorAll('.nav-item[data-section]').forEach(item=>item.addEventListener('click',()=>{ sidebar.classList.remove('open'); renderSection(item.dataset.section); }));
+document.querySelectorAll('.nav-item[data-section]').forEach(item=>item.addEventListener('click',event=>{
+  if(item.dataset.section!==activeSection && (savingClearance||savingSettings)){ event.preventDefault(); return; }
+  if(item.dataset.section!==activeSection && sectionDraftIsDirty() && !window.confirm('Discard unsaved changes before leaving this section?')){ event.preventDefault(); return; }
+  sidebar.classList.remove('open'); renderSection(item.dataset.section);
+}));
 document.addEventListener('click',event=>{
   const opener=event.target.closest('[data-open-section]'); if(opener){document.querySelector(`.nav-item[data-section="${opener.dataset.openSection}"]`)?.click();return;}
   const editReadiness=event.target.closest('[data-edit-readiness]'); if(editReadiness){openModal('readiness',editReadiness.dataset.editReadiness,'Update Readiness Requirement');return;}
@@ -671,22 +725,32 @@ document.addEventListener('click',event=>{
     const remarksField=document.getElementById('clearanceRemarks');
     const dateField=document.getElementById('proposedOpeningDate');
     const button=event.target.closest('#requestClearance');
+    if(button.disabled || savingClearance) return;
+    const inlineError=document.getElementById('clearanceError');
+    if(inlineError) inlineError.textContent='';
     (async()=>{
       try{
         const remarks=requiredText(remarksField?.value,'Store Manager rationale',500);
         if(remarks.length<20) throw new ValidationError('Add a clear Store Manager rationale (at least 20 characters) before saving.');
         const proposedOpeningDate=isoDate(dateField?.value,'Proposed opening date');
+        savingClearance=true;
         setBusy(button,true);
         const status=canRequestClearance()?'Full Clearance Requested':'Conditional Clearance';
         await saveRecord('storeClearance',myBranch.branchId,{branchId:myBranch.branchId,status,remarks,proposedOpeningDate,reviewUpdatedAt:status==='Full Clearance Requested'?'':formatWhen({toDate:()=>new Date()})},session);
         renderSection('clearance');
+        sectionDraftBaseline=sectionDraftSnapshot();
         showToast(status==='Full Clearance Requested'?`Full opening clearance request submitted for ${myBranch.branchName}.`:'Conditional Clearance review saved with Store Manager remarks.');
       }catch(error){
         if(!(error instanceof ValidationError)) console.error('Could not save clearance review:',error);
-        showToast(describeError(error,'save this clearance review'),'error');
+        const message=describeError(error,'save this clearance review');
+        if(inlineError) inlineError.textContent=message;
+        showToast(message,'error');
         (error.message?.includes('rationale')?remarksField:dateField)?.focus();
       }finally{
+        savingClearance=false;
         setBusy(button,false);
+        const currentButton=document.getElementById('requestClearance');
+        if(currentButton){ currentButton.disabled=false; currentButton.textContent=actionLabel; }
       }
     })();
     return;
@@ -721,14 +785,28 @@ document.addEventListener('input',event=>{
 
 async function saveSettingsSection(){
   if(!ensureConnected()) return;
+  if(savingSettings) return;
+  const buttons=[...pageContent.querySelectorAll('.save-settings')];
+  if(buttons.some(button=>button.disabled)) return;
+  const activeButton=document.activeElement?.closest('.save-settings');
+  const errorNode=activeButton?.closest('.settings-form')?.querySelector('.settings-error') || pageContent.querySelector('.settings-error');
+  if(errorNode) errorNode.textContent='';
+  buttons.forEach(button=>setBusy(button,true));
+  savingSettings=true;
   try{
     const settings=readSettingsForm(pageContent);
     await saveSettings(session,settings);
     savedSettings=settings;
+    sectionDraftBaseline=sectionDraftSnapshot();
     showToast('Settings updated successfully.');
   }catch(error){
     if(!(error instanceof ValidationError)) console.error('Could not save settings:',error);
-    showToast(describeError(error,'save your settings'),'error');
+    const message=describeError(error,'save your settings');
+    if(errorNode) errorNode.textContent=message;
+    showToast(message,'error');
+  }finally{
+    savingSettings=false;
+    buttons.forEach(button=>setBusy(button,false));
   }
 }
 
@@ -753,16 +831,16 @@ async function connectBackend(){
 
   Object.entries(STORES).forEach(([name,store])=>{
     watchCollection(name,[],records=>{
-      store.records.splice(0,store.records.length,...records.filter(record=>record.branchId===myBranch.branchId));
+      store.records.splice(0,store.records.length,...records.filter(record=>record.branchId===myBranch.branchId && !isUnchangedStoreFixture(name,record)));
       loadState[name]=true;
       delete loadState.errors[name];
       updateBadges();
-      if(activeSection!=='settings') rerender();
+      if(activeSection!=='settings' && !(activeSection==='clearance' && savingClearance)) rerender();
     },error=>{
       console.error(`Firestore ${name} listener failed:`,error);
       loadState.errors[name]=describeError(error,'load Store Manager records');
       updateBadges();
-      if(activeSection!=='settings') rerender();
+      if(activeSection!=='settings' && !(activeSection==='clearance' && savingClearance)) rerender();
     });
   });
 }
