@@ -12,6 +12,13 @@ function helpers() {
 
 test('HR overlays Store Trainer\'s real certification, retraining, and attendance onto the applicant register', () => {
   const data = {
+    // applicant.batch holds HR's own batch id; Store Trainer's sessions key
+    // attendance by the batch's real name (mirrored into trainingBatches by
+    // commit()) -- the overlay must resolve id -> name, never compare them directly.
+    batches: [
+      {id:'TRN-1', name:'Pulilan New Hire Batch A'},
+      {id:'TRN-2', name:'Pulilan New Hire Batch B'}
+    ],
     applicants: [
       {id:'a1', name:'Ana', employeeId:'EMP-1', batch:'TRN-1', certification:'In Training'},
       {id:'a2', name:'Ben', employeeId:'EMP-2', batch:'TRN-1', certification:'In Training'},
@@ -29,8 +36,8 @@ test('HR overlays Store Trainer\'s real certification, retraining, and attendanc
   context.training.certifications = [{employeeId:'EMP-1', assessmentScore:92}];
   context.training.coaching = [{employeeId:'EMP-2', status:'Assigned'}];
   context.training.sessions = [
-    {batchName:'TRN-1', attendance:[{traineeName:'Ana', status:'Present'}, {traineeName:'Ben', status:'Absent'}]},
-    {batchName:'TRN-1', attendance:[{traineeName:'Ana', status:'Present'}, {traineeName:'Ben', status:'Present'}]}
+    {batchName:'Pulilan New Hire Batch A', attendance:[{traineeName:'Ana', status:'Present'}, {traineeName:'Ben', status:'Absent'}]},
+    {batchName:'Pulilan New Hire Batch A', attendance:[{traineeName:'Ana', status:'Present'}, {traineeName:'Ben', status:'Present'}]}
   ];
   context.overlayTrainingTruth();
 

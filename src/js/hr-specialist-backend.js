@@ -25,7 +25,12 @@ function overlayTrainingTruth(){
     }else if(openCoachingByEmployee.has(applicant.employeeId)){
       applicant.certification='Retraining Required';
     }
-    const batchSessions=training.sessions.filter(session=>session.batchName===applicant.batch&&Array.isArray(session.attendance));
+    // applicant.batch is HR's own batch id (see hr-specialist.js's Assign to
+    // Training workflow); commit() mirrors that same id into trainingBatches,
+    // but Store Trainer's sessions key attendance by the batch's real NAME
+    // (trainingSessions.batchName), not its id -- resolve id -> name first.
+    const batchName=(data.batches.find(b=>b.id===applicant.batch)||{}).name;
+    const batchSessions=batchName?training.sessions.filter(session=>session.batchName===batchName&&Array.isArray(session.attendance)):[];
     if(batchSessions.length){
       const present=batchSessions.filter(session=>session.attendance.some(entry=>entry.traineeName===applicant.name&&entry.status==='Present')).length;
       applicant.attendance=Math.round(present/batchSessions.length*100);
