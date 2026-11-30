@@ -967,8 +967,6 @@ function handleNavigation(section){
             <div class="driver-card"><i data-lucide="bus-front"></i><span>Transport</span><strong id="analysisTransportCount">—</strong><ul class="nearby-places-list" id="analysisTransportPlaces"></ul></div>
         </div>
 
-        <p class="demo-data-note">Live map data is supplementary context only and does not affect the viability score above.</p>
-
     </div>
 
 
@@ -1299,15 +1297,38 @@ async function calculateViability(lat,lng){
         return value===null || value===undefined ? "Unavailable" : String(value);
     }
 
-    // `names` is a representative sample (see PLACES_DISPLAY_LIMIT in
-    // api/viability.js), not necessarily every match -- `totalCount` (the
-    // real count the score used) drives the "+N more" line.
-    function renderNearbyPlacesList(listEl,names,totalCount){
+    // Render every named result returned by the live map provider; the
+    // count may also include unnamed map features.
+    function renderNearbyPlacesList(listEl,names,totalCount,category,origin){
         if(!listEl) return;
         if(!Array.isArray(names) || names.length===0){ listEl.innerHTML=""; return; }
-        const extra=typeof totalCount==="number" ? totalCount-names.length : 0;
-        listEl.innerHTML=names.map(name=>`<li>${escapeProposalHtml(name)}</li>`).join("")
-            +(extra>0?`<li class="nearby-places-more">+${extra} more</li>`:"");
+        const hasCoordinates=Number.isFinite(origin?.lat)&&Number.isFinite(origin?.lng);
+        const items=names.map(name=>{
+            const label=escapeProposalHtml(name);
+            if(category==="transportCount"){
+                const mode=/train|rail|station|lrt|mrt/i.test(name)?"Train":/bus/i.test(name)?"Bus":/jeep|jeepney/i.test(name)?"Jeepney":/ferry|port/i.test(name)?"Ferry":"Transit stop";
+                const destination=encodeURIComponent(name);
+                const href=hasCoordinates?`https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${destination}&travelmode=transit`:`https://www.google.com/maps/search/?api=1&query=${destination}`;
+                return `<li><a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a><span class="nearby-route-mode">${mode} · selected location → ${label}</span></li>`;
+            }
+            const href=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`;
+            return `<li><a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a></li>`;
+        });
+        listEl.innerHTML=items.join("");
+        const button=document.createElement("button");
+        button.type="button";
+        button.className="nearby-places-toggle";
+        button.setAttribute("aria-expanded","false");
+        button.innerHTML=`<span>Show all ${names.length}${typeof totalCount==="number"&&totalCount>names.length?` of ${totalCount}`:""}</span><i data-lucide="chevron-down" aria-hidden="true"></i>`;
+        button.addEventListener("click",()=>{
+            const expanded=button.getAttribute("aria-expanded")==="true";
+            button.setAttribute("aria-expanded",String(!expanded));
+            listEl.classList.toggle("is-expanded",!expanded);
+            button.innerHTML=`<span>${expanded?`Show all ${names.length}`:"Show less"}</span><i data-lucide="chevron-${expanded?"down":"up"}" aria-hidden="true"></i>`;
+            if(window.lucide) window.lucide.createIcons();
+        });
+        listEl.appendChild(button);
+        if(window.lucide) window.lucide.createIcons();
     }
 
     function liveContextStateSummary(counts){
@@ -1355,10 +1376,11 @@ async function calculateViability(lat,lng){
             };
             Object.entries(fields).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
 
-            renderNearbyPlacesList(document.getElementById("analysisCompetitorPlaces"),data.places?.competitorCount,data.counts.competitorCount);
-            renderNearbyPlacesList(document.getElementById("analysisMallPlaces"),data.places?.mallCount,data.counts.mallCount);
-            renderNearbyPlacesList(document.getElementById("analysisSchoolPlaces"),data.places?.schoolCount,data.counts.schoolCount);
-            renderNearbyPlacesList(document.getElementById("analysisTransportPlaces"),data.places?.transportCount,data.counts.transportCount);
+            const origin={lat,lng};
+            renderNearbyPlacesList(document.getElementById("analysisCompetitorPlaces"),data.places?.competitorCount,data.counts.competitorCount,"competitorCount",origin);
+            renderNearbyPlacesList(document.getElementById("analysisMallPlaces"),data.places?.mallCount,data.counts.mallCount,"mallCount",origin);
+            renderNearbyPlacesList(document.getElementById("analysisSchoolPlaces"),data.places?.schoolCount,data.counts.schoolCount,"schoolCount",origin);
+            renderNearbyPlacesList(document.getElementById("analysisTransportPlaces"),data.places?.transportCount,data.counts.transportCount,"transportCount",origin);
 
             const summary=liveContextStateSummary({
                 competitorCount:data.counts.competitorCount,

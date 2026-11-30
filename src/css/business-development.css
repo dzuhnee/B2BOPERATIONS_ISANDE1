@@ -146,6 +146,11 @@
 .bd-dashboard .analysis-state.is-retryable { cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .bd-dashboard .nearby-places-list { list-style:none; margin:8px 0 0; padding:0; max-height:140px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
 .bd-dashboard .nearby-places-list:empty { display:none; }
+.bd-dashboard .nearby-places-list.is-expanded { max-height:560px; }
 .bd-dashboard .nearby-places-list li { font-size:.75rem; line-height:1.4; color:#555; text-align:left; overflow-wrap:anywhere; }
-.bd-dashboard .nearby-places-list li.nearby-places-more { color:#8a8a8a; font-style:italic; }
+.bd-dashboard .nearby-places-list li a { color:inherit; text-decoration:underline; text-decoration-color:#c7a9ad; text-underline-offset:2px; }
+.bd-dashboard .nearby-route-mode { display:block; color:#777; font-size:.68rem; }
+.bd-dashboard .nearby-places-toggle { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; margin-top:6px; padding:5px; border:0; border-radius:7px; background:#f7f3f3; color:#812334; font:600 .7rem Poppins,sans-serif; cursor:pointer; }
+.bd-dashboard .nearby-places-toggle:hover { background:#f0e6e7; }
+.bd-dashboard .nearby-places-toggle i { width:14px; height:14px; }
 .bd-dashboard .analysis-state.is-retryable:hover { color:var(--red); }

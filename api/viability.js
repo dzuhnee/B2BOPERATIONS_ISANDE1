@@ -57,11 +57,6 @@ const CATEGORY_QUERIES = {
 
 const REQUEST_TIMEOUT_MS = 6000;
 
-// Named places are shown in the Live Nearby Context UI as a representative
-// sample, not an exhaustive list -- the count (which always reflects every
-// matching place, not just the ones listed here) is what the score uses.
-const PLACES_DISPLAY_LIMIT = 15;
-
 // Throws on anything that isn't a trustworthy result: a non-2xx status, a
 // body that isn't JSON, an Overpass "remark" error (Overpass returns 200
 // with a remark field when a query fails server-side, e.g. rate limiting or
@@ -109,7 +104,7 @@ async function queryCategoryAtEndpoint(endpoint, category, lat, lng) {
             return { count: Number(json.elements[0].tags.total), places: [] };
         }
 
-        const places = json.elements.map(element => element.tags?.name).filter(Boolean).slice(0, PLACES_DISPLAY_LIMIT);
+        const places = json.elements.map(element => element.tags?.name).filter(Boolean);
         return { count: json.elements.length, places };
     } catch (error) {
         throw new Error(error.name === "AbortError" ? `${endpoint} timed out after ${REQUEST_TIMEOUT_MS}ms` : error.message);
@@ -154,7 +149,7 @@ async function queryGeoapifyCategory(category, lat, lng) {
         if (!response.ok) throw new Error(`Geoapify responded with ${response.status}`);
         const json = await response.json();
         if (!Array.isArray(json?.features)) throw new Error("Geoapify returned no valid features list");
-        const places = json.features.map(feature => feature.properties?.name).filter(Boolean).slice(0, PLACES_DISPLAY_LIMIT);
+        const places = json.features.map(feature => feature.properties?.name).filter(Boolean);
         return { count: json.features.length, places };
     } catch (error) {
         throw new Error(error.name === "AbortError" ? `Geoapify timed out after ${REQUEST_TIMEOUT_MS}ms` : error.message);
