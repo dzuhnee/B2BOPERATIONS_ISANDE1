@@ -31,15 +31,7 @@
     if (!profile || profile.closest('.profile-menu-wrapper')) return;
 
     const user = readUser();
-    const settingsIdentity = user.email || `${user.role}:${user.name}`;
-    const settingsKey = `b2b-account-settings:${settingsIdentity}`;
     let savedSettings = {};
-
-    try {
-      savedSettings = JSON.parse(localStorage.getItem(settingsKey) || '{}') || {};
-    } catch (_) {
-      savedSettings = {};
-    }
 
     const wrapper = document.createElement('div');
     wrapper.className = 'profile-menu-wrapper';
@@ -133,11 +125,6 @@
         if ((key === 'email' || key === 'email-address') && control.value.trim()) user.email = control.value.trim();
       });
 
-      localStorage.setItem(settingsKey, JSON.stringify(savedSettings));
-      const updatedSettingsKey = `b2b-account-settings:${user.email || `${user.role}:${user.name}`}`;
-      if (updatedSettingsKey !== settingsKey) localStorage.setItem(updatedSettingsKey, JSON.stringify(savedSettings));
-      localStorage.setItem('loggedInUser', JSON.stringify(user));
-      localStorage.setItem('b2bUserName', user.name || '');
 
       const topbarName = profile.querySelector('strong');
       const avatar = profile.querySelector('.avatar');

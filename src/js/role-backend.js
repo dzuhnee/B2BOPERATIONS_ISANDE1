@@ -27,7 +27,7 @@ import {
     serverTimestamp,
     setDoc,
     writeBatch
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./demo-firestore.js";
 
 /** Accounts allowed to use each dashboard. Mirror any change in firestore.rules. */
 export const ROLE_ACCOUNTS = {

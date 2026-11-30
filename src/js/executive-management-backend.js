@@ -1,7 +1,10 @@
 import {auth,db} from './firebase.js';
+import {demoRows} from './demo-data.js';
 import {accountFor} from './auth-roles.js';
-import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from './demo-firestore.js';
 const E=window.Executive;
+E.performance=demoRows('areaPerformance');
+if(E.section==='performance')E.renderSection('performance');
 const departmentReviews=new Map();
 const departmentStates=new Map();
 E.sourceWarnings=()=>[...(E.reviewLoad==='error'?['Executive notes unavailable.']:[]),...(!documentsReady?['Document evidence has not loaded; fixture exclusion is disabled.']:[]),...[...departmentStates].filter(([,status])=>status==='error').map(([department])=>department+' decisions unavailable; application workflow statuses are used.')];
@@ -21,7 +24,7 @@ function open(id,button){if(E.reviewLoad!=='ready'){el('executiveDataStatus').te
 function close(){if(saving)return;if(active&&el('managerNote').value!==original){savedDrafts.set(active.id,el('managerNote').value);if(!confirm('Keep this unsaved note as a draft and close?'))return;}el('reviewModal').classList.remove('open');el('reviewModal').setAttribute('aria-hidden','true');document.querySelector('.app-shell').inert=false;document.body.style.overflow='';active=null;opener?.isConnected?opener.focus():el('pageContent').focus();}
 async function save(){if(saving||!active)return;error('');const note=el('managerNote').value.trim();if(!note||note.length>5000){error('Enter an executive note of 1–5,000 characters.');el('managerNote').focus();return;}if(!permitted()){error('Your Executive Management session is unavailable. Sign in again; your draft is retained.');return;}saving=true;el('saveReview').disabled=true;el('saveReview').textContent='Saving…';el('managerNote').readOnly=true;const record=active;try{
  const account=accountFor(auth.currentUser);await runTransaction(db,async tx=>{const app=await tx.get(doc(db,'siteApplications',record.id));const ref=doc(db,'executiveReviews',record.id);const previous=await tx.get(ref);if(!app.exists())throw new Error('This site application no longer exists.');if((previous.exists()?previous.data().note||'':'')!==original)throw new Error('Another reviewer changed this note. Your draft is retained. Close and refresh before reviewing the latest note.');tx.set(ref,{applicationId:record.id,siteName:app.data().siteName||app.data().location||'',note,reviewedBy:auth.currentUser.uid,reviewerName:account.name,updatedAt:serverTimestamp()},{merge:true});});
- original=note;savedDrafts.delete(record.id);el('managerNote').value=note;saving=false;close();el('toast').querySelector('span').textContent='Executive review saved.';el('toast').classList.add('show');setTimeout(()=>el('toast').classList.remove('show'),2800);
+ original=note;savedDrafts.delete(record.id);el('managerNote').value=note;saving=false;close();el('toast').querySelector('span').textContent='Sample review applied for this page only.';el('toast').classList.add('show');setTimeout(()=>el('toast').classList.remove('show'),2800);
  }catch(err){console.error('Executive review save failed',err);savedDrafts.set(record.id,el('managerNote').value);error(`Could not save. ${err.message} Your draft is retained. Retry Save Review.`);}finally{saving=false;el('saveReview').disabled=false;el('saveReview').textContent='Save Review';el('managerNote').readOnly=false;}}
 E.reload=async()=>{const epoch=++loadEpoch;unsubscribers.forEach(fn=>fn());unsubscribers=[];E.load='loading';E.reviewLoad='loading';documentsReady=false;departmentReviews.clear();departmentStates.clear();render();try{await auth.authStateReady();if(epoch!==loadEpoch)return;E.account=accountFor(auth.currentUser);if(!permitted())throw new Error('Executive account required');
  unsubscribers.push(onSnapshot(collection(db,'siteApplications'),snap=>{raw=snap.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>E.submitted(b).localeCompare(E.submitted(a)));E.load='ready';render();},err=>{console.error(err);E.load='error';render();}));

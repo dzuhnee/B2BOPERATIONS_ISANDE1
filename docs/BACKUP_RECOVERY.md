@@ -32,6 +32,19 @@ export/import mechanics exactly, without touching the live project or needing GC
   standing in for normal app activity that happens between backups.
 - `scripts/backup-drill/verify.js` — reads back a fixed list of document paths and reports which exist.
 
+### Safe local data-volume staging
+
+For testing additional normalized rows without changing production:
+
+```bash
+npm run data:emulator
+# In another terminal, provide an approved normalized JSON manifest:
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 B2B_APPROVED_IMPORT_JSON=/absolute/path/manifest.json npm run data:import
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm run data:audit
+```
+
+The import script rejects non-local emulator hosts and Admin credentials. Keep the emulator project ID `demo-b2b-operations`; never run this staging process with `b2b-operations`. Demo records must use `_demo: true`, a `demoLabel`, and a `DEMO-` ID, and are reported separately by the audit. Source-backed records need source/sheet provenance. Do not stage sensitive employee, pay, benefits, loan, or government identifier fields. This staging workflow is separate from the backup drill below and does not create a production backup.
+
 To reproduce:
 
 ```bash

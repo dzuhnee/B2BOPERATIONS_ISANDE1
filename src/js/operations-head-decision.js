@@ -1,5 +1,5 @@
 import { db } from './firebase.js';
-import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from './demo-firestore.js';
 import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
 
 const {config, controller} = window.departmentRole;

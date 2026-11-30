@@ -433,7 +433,7 @@ function openSessionModal(sessionId) {
   if (markAllBtn) markAllBtn.style.display = listMode === 'mark' ? '' : 'none';
 }
 
-function showToast(message = 'Changes saved successfully.') {
+function showToast(message = 'Sample change applied for this page only.') {
   toast.querySelector('span').textContent = message;
   toast.classList.add('show');
   setTimeout(() => toast.classList.remove('show'), 2600);
@@ -1409,7 +1409,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
 
     default:
       modalDirty = false; modalBusy = false; closeReview();
-      showToast('Changes saved successfully.');
+      showToast('Sample change applied for this page only.');
       break;
   }
   } finally { modalBusy = false; draftControls.forEach(([control,disabled])=>control.disabled=disabled);submit.disabled = false; }
@@ -1471,7 +1471,7 @@ function enhanceTrainerSection(section) {
     const state = document.createElement('div'); state.className='trainer-load-error'; state.setAttribute('role','status');
     state.innerHTML = Object.keys(trainingErrors).length
       ? `<strong>Training records could not be fully loaded.</strong><p>${escapeHtml(Object.values(trainingErrors).join(' '))}</p><button class="secondary-btn" id="trainerRetry">Retry loading</button>`
-      : '<strong>Loading training records…</strong><p>Metrics and actions are available once every connected record source loads.</p>';
+      : '<strong>Loading training records…</strong><p>Metrics and actions are available once every sample register loads.</p>';
     pageContent.prepend(state);
     pageContent.querySelectorAll('.stat-card strong').forEach(el=>el.textContent='—');
     pageContent.querySelectorAll('tbody').forEach(body=>body.innerHTML='<tr><td colspan="8">Training records are not available yet.</td></tr>');
@@ -1592,7 +1592,7 @@ async function exportTrainerReport(format) {
       preview.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(report.title)} · ${escape(identifier)}</title><style>${styles}
 .trainer-report table{table-layout:fixed}.trainer-report th{overflow-wrap:normal;word-break:normal}.trainer-report td{overflow-wrap:anywhere}
 @media screen and (max-width:900px){.trainer-report table{min-width:1000px}}
-</style></head><body class="trainer-report"><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(report.title)}</h1><p>Authorized operational and management report</p></div></header><dl class="report-metadata">${reportMetadata.map(([key,value])=>`<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl><section class="report-summary"><h2>Report Summary</h2><p class="report-note">${escape(report.summary)}. ${escape(report.rows.length)} register rows${report.undated?`, ${escape(report.undated)} undated and excluded when a period is set`:''}.</p></section><section><h2>Training Register</h2><p class="report-note">${escape(report.period)}. Period date fields: ${escape(report.basis)}. Both endpoints are inclusive. Missing values are shown as “Not available”.</p><div class="report-table"><table><thead><tr>${report.headers.map(column=>`<th scope="col">${escape(column)}</th>`).join('')}</tr></thead><tbody>${report.rows.length?report.rows.map(row=>`<tr>${row.map(value=>`<td>${escape(value ?? 'Not available')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${report.headers.length}">No records match this report and period.</td></tr>`}</tbody></table></div></section><footer><p><strong>Automatically compiled by:</strong> Bee-to-Bee Operations</p><p><strong>Reviewed by:</strong> Store Trainer ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
+</style></head><body class="trainer-report"><p style="background:#fef3c7;color:#78350f;padding:8px 12px;margin:0;font:600 12px system-ui">DEMO DATA — Fictional sample records; edits reset on reload</p><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(report.title)}</h1><p>Authorized operational and management report</p></div></header><dl class="report-metadata">${reportMetadata.map(([key,value])=>`<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl><section class="report-summary"><h2>Report Summary</h2><p class="report-note">${escape(report.summary)}. ${escape(report.rows.length)} register rows${report.undated?`, ${escape(report.undated)} undated and excluded when a period is set`:''}.</p></section><section><h2>Training Register</h2><p class="report-note">${escape(report.period)}. Period date fields: ${escape(report.basis)}. Both endpoints are inclusive. Missing values are shown as “Not available”.</p><div class="report-table"><table><thead><tr>${report.headers.map(column=>`<th scope="col">${escape(column)}</th>`).join('')}</tr></thead><tbody>${report.rows.length?report.rows.map(row=>`<tr>${row.map(value=>`<td>${escape(value ?? 'Not available')}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${report.headers.length}">No records match this report and period.</td></tr>`}</tbody></table></div></section><footer><p><strong>Automatically compiled by:</strong> Bee-to-Bee Operations</p><p><strong>Reviewed by:</strong> Store Trainer ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
       preview.document.close();
       preview.document.getElementById('printReport').addEventListener('click',()=>preview.print());
     }

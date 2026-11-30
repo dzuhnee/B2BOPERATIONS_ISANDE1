@@ -335,6 +335,7 @@ function postLaunchTemplate(){
   const unlocked=ready && postLaunchUnlocked();
   const report=dailyReport();
   const action=correctiveAction();
+  const correctiveRows=STORES.storeCorrectiveActions.records.filter(item=>item.branchId===myBranch.branchId);
   const logEntries=operationalLog.filter(entry=>entry.branchId===myBranch.branchId).sort((a,b)=>a.time<b.time?-1:1);
   const actions=[
     {title:'Daily Operations Report',description:`Encode ${myBranch.branchName} sales, attendance, operational controls, and the Store Manager note.`,icon:'file-up',button:report.id?'Edit':'Open'},
@@ -344,16 +345,17 @@ function postLaunchTemplate(){
   ];
 
   return `${header('Post-Launch Reports','Submit operational information required by the Area Manager without duplicating POS or ERP functions.','',true)}
-    ${unlocked?'':`<div class="alert-banner"><div class="alert-icon">${icon('lock-keyhole')}</div><div><strong>Post-launch reporting is currently locked</strong><span>${!ready?'Connecting to Firestore…':`This section becomes available once ${escapeStoreHtml(myBranch.branchName)} receives full opening clearance.`}</span></div>${ready?`<button data-open-section="clearance">Review clearance ${icon('arrow-right')}</button>`:''}</div>`}
+    ${unlocked?'':`<div class="alert-banner"><div class="alert-icon">${icon('lock-keyhole')}</div><div><strong>Post-launch reporting is currently locked</strong><span>${!ready?'Loading sample records…':`This section becomes available once ${escapeStoreHtml(myBranch.branchName)} receives full opening clearance.`}</span></div>${ready?`<button data-open-section="clearance">Review clearance ${icon('arrow-right')}</button>`:''}</div>`}
     <div class="stats-grid store">
       <article class="stat-card"><div class="stat-icon green">${icon('file-text')}</div><div><span>Daily Operations Report</span><strong>${!ready?'—':unlocked?(report.id?'Updated':'Draft'):'Locked'}</strong><small>${!ready?'Not yet available':report.id||'Not yet submitted'}</small></div></article>
       <article class="stat-card"><div class="stat-icon yellow">${icon('notebook-tabs')}</div><div><span>Operational Log</span><strong>${!ready?'—':unlocked?logEntries.length:'—'}</strong><small>Entries recorded today</small></div></article>
       <article class="stat-card"><div class="stat-icon orange">${icon('shield-check')}</div><div><span>Incident Reports</span><strong>${!ready?'—':unlocked?incidents.length:'—'}</strong><small>${!ready?'Not yet available':incidents.length?'On record':'No incident recorded'}</small></div></article>
-      <article class="stat-card wide"><div class="stat-icon red">${icon('clipboard-list')}</div><div><span>Corrective Actions</span><strong>${!ready?'—':unlocked?(action.issue?'1 Saved':'0'):'—'}</strong><small>${!ready?'Not yet available':action.issue?`${action.priority} priority • ${action.status}`:'No action encoded yet'}</small></div></article>
+      <article class="stat-card wide"><div class="stat-icon red">${icon('clipboard-list')}</div><div><span>Corrective Actions</span><strong>${!ready?'—':unlocked?correctiveRows.length:'—'}</strong><small>${!ready?'Not yet available':correctiveRows.length?`${correctiveRows.filter(item=>item.status!=='Completed').length} open`:'No action encoded yet'}</small></div></article>
     </div>
     <section class="panel"><div class="panel-heading"><div><h2>Reporting Actions</h2><p>Lightweight workflows connected to Area Manager review</p></div></div><div class="branch-list">
       ${actions.map((item,index)=>`<article class="branch-row"><div class="branch-rank">${icon(item.icon)}</div><div class="branch-name"><strong>${item.title}</strong><span>${item.description}</span></div><button class="review-btn" data-post-action="${index}" ${unlocked?'':'disabled'}>${item.button}</button></article>`).join('')}
-    </div></section>`;
+    </div></section>
+    ${unlocked?`<section class="panel"><div class="panel-heading"><div><h2>Corrective Action Register</h2><p>${correctiveRows.length} sample branch actions</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Corrective action register"><table><thead><tr><th>Issue</th><th>Responsible</th><th>Target</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${correctiveRows.map(item=>`<tr data-search="${escapeStoreHtml(`${item.issue} ${item.responsible} ${item.status}`)}"><td><strong>${escapeStoreHtml(item.issue)}</strong><span>${escapeStoreHtml(item.id)}</span></td><td>${escapeStoreHtml(item.responsible)}</td><td>${escapeStoreHtml(item.targetDate)}</td><td>${escapeStoreHtml(item.priority)}</td><td>${escapeStoreHtml(item.status)}</td><td><button class="review-btn" data-edit-corrective="${escapeStoreHtml(item.id)}">Review</button></td></tr>`).join('')}</tbody></table></div></section>`:''}`;
 }
 
 function reportsTemplate(){
@@ -545,7 +547,7 @@ function modalFields(type, data={}){
       </div>
     </article>`).join('')}</div>
   </div>`; }
-  if(type==='corrective-action'){ const action=correctiveAction(); return `<div class="post-launch-form corrective-action-form">
+  if(type==='corrective-action'){ const action=data?.issue?data:correctiveAction(); return `<div class="post-launch-form corrective-action-form">
     <div class="corrective-form-intro"><span>${icon('clipboard-check')}</span><div><strong>${escapeStoreHtml(myBranch.branchName)} Corrective Action Record</strong><p>Document the identified finding, accountable owner, target resolution, and supporting progress details.</p></div></div>
     <label class="corrective-field full"><span>Issue / Finding <em>Required</em></span><textarea id="correctiveIssue" rows="3" placeholder="Describe the identified issue..." required>${escapeStoreHtml(action.issue)}</textarea></label>
     <label class="corrective-field full"><span>Corrective Action <em>Required</em></span><textarea id="correctiveActionText" rows="3" placeholder="Describe the action that will be taken..." required>${escapeStoreHtml(action.action)}</textarea></label>
@@ -560,7 +562,7 @@ function modalFields(type, data={}){
   return '';
 }
 function openModal(type, id=null, title='Update Record'){
-  const collection={readiness:readinessItems, task:tasks, issue:issues, incident:incidents}[type];
+  const collection={readiness:readinessItems, task:tasks, issue:issues, incident:incidents,'corrective-action':STORES.storeCorrectiveActions.records}[type];
   const data=collection&&id?collection.find(item=>item.id===id):{};
   const isPostLaunch=['daily-report','operational-log','corrective-action'].includes(type);
   activeModal={type,id};
@@ -667,8 +669,8 @@ async function persistModal(){
       remarks:optionalText(value('correctiveRemarks'),'Remarks',1000),
       branchId:myBranch.branchId
     };
-    await saveRecord('storeCorrectiveActions',myBranch.branchId,fields,session);
-    return 'Corrective Action saved successfully.';
+    await saveRecord('storeCorrectiveActions',id||myBranch.branchId,fields,session);
+    return 'Sample corrective action updated for this page only.';
   }
   throw new ValidationError('This action cannot be saved.');
 }
@@ -679,7 +681,7 @@ function setBusy(button,busy,label='Saving…'){
   else if(button.dataset.label){ button.textContent=button.dataset.label; }
   button.disabled=busy;
 }
-function ensureConnected(){ if(session) return true; showToast('Still connecting to Firebase. Try again in a moment.'); return false; }
+function ensureConnected(){ if(session) return true; showToast('Loading sample records. Try again in a moment.'); return false; }
 
 // Icon/section shown in the notification bell for each modal type, once its
 // save has actually succeeded (see saveModal() below).
@@ -731,6 +733,7 @@ document.addEventListener('click',event=>{
   const editReadiness=event.target.closest('[data-edit-readiness]'); if(editReadiness){openModal('readiness',editReadiness.dataset.editReadiness,'Update Readiness Requirement');return;}
   const editTask=event.target.closest('[data-edit-task]'); if(editTask){openModal('task',editTask.dataset.editTask,'Update Readiness Task');return;}
   const editIssue=event.target.closest('[data-edit-issue]'); if(editIssue){openModal('issue',editIssue.dataset.editIssue,'Update Launch Issue');return;}
+  const editCorrective=event.target.closest('[data-edit-corrective]'); if(editCorrective){openModal('corrective-action',editCorrective.dataset.editCorrective,'Review Corrective Action');return;}
   if(event.target.closest('[data-add-readiness]')){openModal('readiness',null,'Add Readiness Requirement');return;}
   if(event.target.closest('[data-add-task]')){openModal('task',null,'Add Readiness Task');return;}
   if(event.target.closest('[data-add-issue]')){openModal('issue',null,'Report Launch Issue');return;}

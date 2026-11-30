@@ -12,7 +12,7 @@ import {
   requireRole, requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
 import { db } from './firebase.js';
-import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from './demo-firestore.js';
 
 const sidebar = document.getElementById('sidebar');
 const modal = document.getElementById('reviewModal');
@@ -140,9 +140,9 @@ function recomputeMergedViews(){
   const realReportBranchNames=new Set(realReports.map(report=>report.branch));
   const fallbackReports=rawAreaDailyReports.filter(record=>reportDateOf(record)===reportDate && !realReportBranchNames.has(record.branch));
   const coveredBranchNames=new Set([...realReportBranchNames,...fallbackReports.map(record=>record.branch)]);
-  // A branch with neither a real nor a standalone report for this date hasn't
-  // submitted one -- shown honestly as Pending, never invented as Submitted.
-  const pendingReports=branches.filter(branch=>!coveredBranchNames.has(branch.name)).map(branch=>{
+  // Only operational branches with neither a real nor a standalone report are
+  // pending. Sample roster entries have no real submission obligation.
+  const pendingReports=branches.filter(branch=>!branch._demo && !coveredBranchNames.has(branch.name)).map(branch=>{
     const pendingId=`PENDING-${branch.id}-${reportDate}`;
     const review=reviewById.get(pendingId)||{};
     return {id:pendingId, branch:branch.name, branchId:branch.id, date:reportDate, submitted:'Pending',
@@ -168,7 +168,7 @@ function recomputeMergedViews(){
         // shared, so that is the only Store status safe to carry over as a default.
         status:review.status||(item.status==='Resolved'?'Resolved':'Under Investigation'),
         owner:review.owner||item.owner,
-        note:review.note||'', storeDetails:item.details||'', fromStoreManager:true
+        note:review.note||item.areaManagerNote||'', storeDetails:item.details||'', fromStoreManager:true
       };
     });
   const realIncidentIds=new Set(realIncidents.map(item=>item.id));
@@ -385,7 +385,7 @@ const sectionTemplates = {
 
 function initIcons(){ if(window.lucide) window.lucide.createIcons(); }
 const TOAST_ICONS={success:'circle-check',error:'circle-alert',warning:'triangle-alert'};
-function showToast(message='Changes saved successfully.',type='success'){
+function showToast(message='Sample change applied for this page only.',type='success'){
   toast.querySelector('span').textContent=message;
   toast.classList.remove('success','error','warning');
   toast.classList.add(type,'show');
@@ -635,7 +635,7 @@ function setBusy(button,busy,label='Saving…'){
 }
 function ensureConnected(){
   if(session && dataReady()) return true;
-  showToast(session ? 'Still loading Area Manager records. Try again in a moment.' : 'Still connecting to Firebase. Try again in a moment.');
+  showToast(session ? 'Still loading Area Manager records. Try again in a moment.' : 'Loading sample records. Try again in a moment.');
   return false;
 }
 
@@ -780,7 +780,7 @@ function watchApprovedSites(){
 
 async function connectBackend(){
   session=await requireRole('Area Manager');
-  watchApprovedSites();
+  // Demo registers are local to this page; do not sync approved sites to Firestore.
   if(currentSection!=='settings') rerender(); // greeting and profile use the signed-in name
   loadSettings(session).then(settings=>{ savedSettings=settings; if(currentSection==='settings') rerender(); })
     .catch(error=>console.error('Could not load settings:',error));

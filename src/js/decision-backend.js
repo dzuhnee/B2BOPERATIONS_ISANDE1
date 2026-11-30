@@ -1,5 +1,5 @@
 import { db } from './firebase.js';
-import { collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from './demo-firestore.js';
 import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
 
 const {config, controller} = window.departmentRole;
@@ -12,7 +12,7 @@ const choices = ['Not Reviewed', 'Satisfied', 'Needs Clarification', 'Incomplete
 const blocking = ['Not Reviewed', 'Needs Clarification', 'Incomplete'];
 
 async function saveDecision({proposal, department:source, requirements, status, remarks, checklist, financialAssessment}) {
-  if (!session) throw new ValidationError('Still connecting to Firebase. Try again in a moment.');
+  if (!session) throw new ValidationError('Loading sample records. Try again in a moment.');
   if (source !== department || !proposal?.id) throw new ValidationError('Invalid proposal decision.');
   oneOf(status, ['Approved','Revision Requested','Rejected'], 'Decision');
   const note = requiredText(remarks,'Remarks',1000);
@@ -60,7 +60,7 @@ async function saveDecision({proposal, department:source, requirements, status, 
 }
 
 async function saveSettingsSection(button) {
-  if (!session) return window.B2B.toast('Still connecting to Firebase.');
+  if (!session) return window.B2B.toast('Loading sample records.');
   button.disabled = true;
   try { settings = readSettingsForm(document.getElementById('pageContent')); await saveSettings(session,settings); window.B2B.toast('Settings saved.'); }
   catch(error) { window.B2B.toast(describeError(error,'save settings'),'error'); }

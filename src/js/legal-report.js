@@ -140,7 +140,7 @@
             report.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(model.title)} · ${escape(identifier)}</title><style>${reportStyles}
 .legal-report table{table-layout:fixed}.legal-report td{overflow-wrap:anywhere}
 @media screen and (max-width:900px){.legal-report table{min-width:1000px}}
-</style></head><body class="legal-report">
+</style></head><body class="legal-report"><p style="background:#fef3c7;color:#78350f;padding:8px 12px;margin:0;font:600 12px system-ui">DEMO DATA — Fictional sample records; edits reset on reload</p>
                 <div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div>
                 <header class="report-header"><img src="${escape(logo)}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(model.title)}</h1><p>Authorized operational and management report</p></div></header>
                 <dl class="report-metadata">${metadata.map(([key,value]) => `<div><dt>${escape(key)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>

@@ -16,7 +16,7 @@ async function persist(before,subject='save this HR change'){
   const locked=[...document.querySelectorAll('#workflowFields input, #workflowFields select, #workflowFields textarea')].map(node=>[node,node.disabled]);locked.forEach(([node])=>node.disabled=true);
   saving=true;window.hrSaving=true;button.disabled=true;button.textContent='Saving…';document.getElementById('workflowModal').setAttribute('aria-busy','true');setError('');
   try{
-    await window.hrBackend.commit(before);B2B.closeModal('workflowModal');render(activeSection);B2B.toast('HR change saved.');
+    await window.hrBackend.commit(before);B2B.closeModal('workflowModal');render(activeSection);B2B.toast('Sample HR change applied for this page only.');
     const subjectLine=subject.charAt(0).toUpperCase()+subject.slice(1)+(/[.!?]$/.test(subject)?'':'.');
     if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:subjectLine,icon:'user-round-search',section:WORKFLOW_NOTIFY_SECTION[workflow?.flow]||'applicants'});
     return true;
@@ -248,7 +248,7 @@ document.addEventListener('click',async e=>{
   const edit=e.target.closest('.edit-batch');if(edit)openWorkflow('editBatch',edit.dataset.batch);
   const release=e.target.closest('.release-employee');if(release){const a=data.applicants.find(x=>x.id===release.dataset.id);if(!a||a.certification!=='Certified'){B2B.toast('Deployment blocked: employee is not certified.');return}if(a.deployed){B2B.toast(`${escapeHtml(a.name)} has already been released.`);return}if(!window.hrBackend?.ready){B2B.toast('Still loading HR records.');return}openWorkflow('release','',{id:a.id})}
   const jump=e.target.closest('[data-jump]');if(jump)document.querySelector(`.nav-item[data-section="${jump.dataset.jump}"]`)?.click();
-  if(e.target.closest('.save-settings')){try{await window.hrBackend.saveSettings();B2B.toast('Settings updated successfully.')}catch(error){B2B.toast(window.hrBackend.describeError(error,'save settings'),'error')}}
+  if(e.target.closest('.save-settings')){try{await window.hrBackend.saveSettings();B2B.toast('Settings applied for this page only.')}catch(error){B2B.toast(window.hrBackend.describeError(error,'save settings'),'error')}}
 });
 document.addEventListener('input',e=>{if(e.target.matches('#appSearch,#statusFilter,#positionFilter,#branchFilter,#certFilter'))filterApplicants()});document.addEventListener('change',e=>{if(e.target.matches('#statusFilter,#positionFilter,#branchFilter,#certFilter'))filterApplicants()});document.getElementById('globalSearch').addEventListener('input',filterApplicants);B2B.bindModal('applicantModal');B2B.bindModal('workflowModal');B2B.initShell({onNavigate:render});render('overview');
 })();

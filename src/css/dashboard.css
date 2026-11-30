@@ -727,6 +727,13 @@ td:first-child span {
     font-weight:600;
     white-space:nowrap
 }
+.priority {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:68px;
+    text-align:center
+}
 .priority.high {
     background:#F1C5C5;
     color:#c11f38

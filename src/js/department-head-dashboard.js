@@ -996,7 +996,7 @@ window.B2BDepartmentHead = (() => {
             if (savingDecision) return;
             const backend = roleConfig.backend;
             if (!backend) {
-                B2B.toast('Still connecting to Firebase. Try again in a moment.');
+                B2B.toast('Loading sample proposals. Try again in a moment.');
                 return;
             }
 
@@ -1106,7 +1106,7 @@ window.B2BDepartmentHead = (() => {
                 const settingsButton = event.target.closest('.save-settings');
                 if (settingsButton) {
                     if (roleConfig.backend?.saveSettings) roleConfig.backend.saveSettings(settingsButton);
-                    else B2B.toast('Profile settings saved.');
+                    else B2B.toast('Settings applied for this page only.');
                 }
             });
 

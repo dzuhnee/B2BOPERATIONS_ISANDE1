@@ -944,7 +944,7 @@ window.B2BDepartmentHead = (() => {
             const backend = roleConfig.backend;
             if (!backend) {
                 document.getElementById('confirmError').textContent = 'Still connecting. Your decision has not been saved. Try again.';
-                B2B.toast('Still connecting to Firebase. Try again in a moment.');
+                B2B.toast('Loading sample records. Try again in a moment.');
                 return;
             }
 

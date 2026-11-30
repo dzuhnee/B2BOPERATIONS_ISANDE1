@@ -9,6 +9,11 @@
     "vercel": "^68.0.0"
   },
   "scripts": {
+    "data:audit": "node scripts/data-volume-audit.cjs",
+    "data:inventory": "node scripts/data-volume-audit.cjs --inventory-only",
+    "data:import": "node scripts/import-source-workbooks.cjs",
+    "data:emulator": "firebase emulators:start --only firestore --project demo-b2b-operations",
+    "data:demo-manifest": "node scripts/generate-demo-manifest.cjs",
     "test:completeness": "node --test scripts/tests/persona-completeness.cjs",
     "test:hr": "node --test scripts/tests/hr-review.cjs",
     "test:finance": "node --test scripts/tests/finance-review.cjs",

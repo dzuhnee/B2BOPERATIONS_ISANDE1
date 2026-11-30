@@ -4,3 +4,5 @@ firestore-debug.log
 ui-debug.log
 firebase-debug.log
 .env*
+# Local source workbooks may contain identifiable employee and financial data.
+/references/

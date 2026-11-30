@@ -55,10 +55,10 @@
         form.querySelectorAll('input,select,textarea').forEach(input=>{
             if(input.id && !['file','submit','button'].includes(input.type)) values[input.id]=input.value;
         });
-        try{sessionStorage.setItem('bdProposalDraft',JSON.stringify({values,id:window.bdDraftId,submittedAt:window.bdDraftSubmittedAt}));}catch{window.bdProposalError('This browser cannot store a draft. Keep this page open until the proposal is saved.');}
+        window.bdProposalDraft={values,id:window.bdDraftId,submittedAt:window.bdDraftSubmittedAt};
     }
     try{
-        const draft=JSON.parse(sessionStorage.getItem('bdProposalDraft')||'null');
+        const draft=window.bdProposalDraft || null;
         if(draft){Object.entries(draft.values||{}).forEach(([id,value])=>{const input=document.getElementById(id);if(input && input.type!=='file') input.value=value;});window.bdDraftId=draft.id;window.bdDraftSubmittedAt=draft.submittedAt;window.bdDraftDirty=true;
             window.bdProposalError('Draft restored. Reconfirm the map location, assess the site, and reattach files before submission.');}
     }catch{}

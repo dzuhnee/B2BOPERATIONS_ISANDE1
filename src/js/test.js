@@ -1,5 +1,5 @@
 import { db } from "./firebase.js";
-import { collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { collection, addDoc } from "./demo-firestore.js";
 
 try {
   const docRef = await addDoc(collection(db, "test"), {

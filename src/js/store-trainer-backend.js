@@ -5,7 +5,7 @@ import {
     doc,
     collection,
     getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./demo-firestore.js";
 
 import {
     requireRole,

@@ -1,5 +1,5 @@
 import { db } from './firebase.js';
-import { collection, doc, onSnapshot, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { collection, doc, onSnapshot, writeBatch, serverTimestamp } from './demo-firestore.js';
 import { requireRole, describeError, loadSettings, saveSettings, readSettingsForm, applySettingsForm } from './role-backend.js';
 const data=window.hrSpecialistData;
 let session, ready=false, settings;

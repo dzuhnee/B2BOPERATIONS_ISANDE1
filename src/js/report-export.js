@@ -231,7 +231,7 @@
     const rows = report.rows.map((row) => `<tr>${row.map((cell, index) => `<td class="${numericClass(cell)} ${index === wideColumn ? 'wide' : ''}">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('');
     const notes = report.notes.map(([label, value]) => `<div class="note"><strong>${escapeHtml(label)}</strong>${escapeHtml(value)}</div>`).join('');
     const signatures = report.signatures.map((label) => `<div class="signature">${escapeHtml(label)}</div>`).join('');
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(report.title)} — ${id}</title><style>${reportCss(report.orientation)}</style></head><body>
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(report.title)} — ${id}</title><style>${reportCss(report.orientation)}</style></head><body><p style="background:#fef3c7;color:#78350f;padding:8px 12px;margin:0;font:600 12px system-ui">DEMO DATA — Fictional sample records; edits reset on reload</p>
       <button class="no-print" onclick="window.print()">Print / Save as PDF</button>
       <main class="report">
         <header class="report-header">

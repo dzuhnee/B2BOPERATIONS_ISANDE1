@@ -22,7 +22,7 @@ import {
     runTransaction,
     serverTimestamp,
     updateDoc
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./demo-firestore.js";
 import {
     ValidationError,
     applySettingsForm,
@@ -129,7 +129,7 @@ async function syncSiteApplication(proposal, status){
 }
 
 async function saveDecision(decision){
-    if(!session) throw new ValidationError("Still connecting to Firebase. Try again in a moment.");
+    if(!session) throw new ValidationError("Loading sample reviews. Try again in a moment.");
     const { proposal, status } = decision;
     const { remarks, checklist } = validateDecision(decision);
     const entry = {
@@ -172,7 +172,7 @@ async function saveDecision(decision){
 
 async function saveSettingsSection(button){
     if(!session){
-        window.B2B.toast("Still connecting to Firebase. Try again in a moment.");
+        window.B2B.toast("Loading sample reviews. Try again in a moment.");
         return;
     }
     const label = button.textContent;
@@ -182,7 +182,7 @@ async function saveSettingsSection(button){
         const settings = readSettingsForm(document.getElementById("pageContent"));
         await saveSettings(session, settings);
         savedSettings = settings;
-        window.B2B.toast("Settings saved.");
+        window.B2B.toast("Settings applied for this page only.");
     }catch(error){
         if(!(error instanceof ValidationError)) console.error("Could not save settings:", error);
         window.B2B.toast(describeError(error, "save your settings"), 'error');
@@ -216,5 +216,5 @@ async function initialize(){
 
 initialize().catch(error=>{
     console.error("Could not connect the Engineering Head dashboard to Firebase:", error);
-    window.B2B.toast("Could not connect to Firebase. Decisions will not be saved.");
+    window.B2B.toast("Could not load sample decisions. Reload this page.");
 });

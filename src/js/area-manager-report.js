@@ -11,8 +11,8 @@ window.AreaReports = (() => {
     const manilaStamp = date => new Intl.DateTimeFormat('en-PH', {timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'long'}).format(date);
 
     function branchScope() {
-        const names = [...new Set((window.areaManagerData?.branches || []).map(b => b.name))];
-        return names.length ? `${names.length} authorized branch${names.length === 1 ? '' : 'es'}: ${names.join(', ')}` : 'Not available -- no branches are currently loaded for this account.';
+        const count = (window.areaManagerData?.branches || []).length;
+        return count ? `${count} authorized branch${count === 1 ? '' : 'es'}` : 'Not available -- no branches are currently loaded for this account.';
     }
 
     function operationsSummary(from, to) {
@@ -57,7 +57,7 @@ window.AreaReports = (() => {
         ];
         return {
             title: 'Branch Visit & Follow-up Register', prefix: 'BVFR', columns, rows, summary,
-            dateField: 'incident creation date (Firestore createdAt) for incidents; due date for corrective actions. Dedicated site-visit logging is not a connected data source -- this register reflects incident and corrective-action follow-up only. Records without a recorded date are included only when no period is set.'
+            dateField: 'sample incident creation date for incidents; due date for corrective actions. Dedicated site-visit logging is not a connected data source -- this register reflects incident and corrective-action follow-up only. Records without a recorded date are included only when no period is set.'
         };
     }
 
@@ -69,7 +69,7 @@ window.AreaReports = (() => {
     function render() {
         return `<div class="welcome-row"><div><h1>Reports</h1><p>Export authorized area and branch operations records for printing, filing, or further review.</p></div></div>
         <section class="panel area-reports-panel">
-            <div class="panel-heading"><div><h2>Area Manager report exports</h2><p>Scope: ${escape(branchScope())}</p></div></div>
+            <div class="panel-heading"><div><h2>Area Manager report exports</h2><p>Export reports for your assigned branches.</p></div></div>
             <div class="area-report-filters">
                 <label>Report Type<select id="areaReportType"><option value="operations">Area &amp; Branch Operations Summary</option><option value="visits">Branch Visit &amp; Follow-up Register</option></select></label>
                 <label>Period From<input id="areaReportFrom" type="date"></label>
@@ -142,7 +142,7 @@ window.AreaReports = (() => {
             const styles = await stylesResponse.text();
             const list = entries => entries.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join('');
             report.document.open();
-            report.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(data.title)} · ${escape(id)}</title><style>${styles}</style></head><body><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(data.title)}</h1><p>Area Management operational report</p></div></header><dl class="report-metadata">${list(metadata)}</dl><section class="report-summary"><h2>Report Summary</h2><dl>${list(data.summary)}</dl><p class="report-note">Period field: ${escape(data.dateField)}</p></section><section><h2>${escape(data.title)} — Register</h2><p class="report-note">${escape(period)}. Missing source values are shown as "Not available".</p><div class="report-table"><table><thead><tr>${data.columns.map(c => `<th scope="col">${escape(c)}</th>`).join('')}</tr></thead><tbody>${data.rows.map(row => `<tr>${row.map(c => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section><footer><p><strong>Prepared by:</strong> ${escape(responsible)}</p><p><strong>Reviewed by:</strong> Operations Head ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
+            report.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(data.title)} · ${escape(id)}</title><style>${styles}</style></head><body><p style="background:#fef3c7;color:#78350f;padding:8px 12px;margin:0;font:600 12px system-ui">DEMO DATA — Fictional sample records; edits reset on reload</p><div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div><header class="report-header"><img src="${logo}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(data.title)}</h1><p>Area Management operational report</p></div></header><dl class="report-metadata">${list(metadata)}</dl><section class="report-summary"><h2>Report Summary</h2><dl>${list(data.summary)}</dl><p class="report-note">Period field: ${escape(data.dateField)}</p></section><section><h2>${escape(data.title)} — Register</h2><p class="report-note">${escape(period)}. Missing source values are shown as "Not available".</p><div class="report-table"><table><thead><tr>${data.columns.map(c => `<th scope="col">${escape(c)}</th>`).join('')}</tr></thead><tbody>${data.rows.map(row => `<tr>${row.map(c => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section><footer><p><strong>Prepared by:</strong> ${escape(responsible)}</p><p><strong>Reviewed by:</strong> Operations Head ____________________</p><p class="confidential">CONFIDENTIAL — Authorized Bee-to-Bee Operations users only</p><p class="screen-page-note">Page numbers appear in the printed / PDF report.</p></footer></body></html>`);
             report.document.close();
             await report.document.querySelector('img')?.decode().catch(() => {});
             report.document.getElementById('printReport').addEventListener('click', () => report.print());

@@ -13,6 +13,28 @@
 
 ========================================================== */
 
+// Demo map search resolves only sample commercial sites already in the register.
+// No geocoding or viability API request is made for sample records.
+function demoMapFetch(url){
+    const request=new URL(url,location.href);
+    const sites=window.businessDevelopmentData?.applications || [];
+    const asPlace=site=>({
+        lat:String(site.latitude),lon:String(site.longitude),
+        display_name:site.formattedAddress || site.siteName,
+        address:{city:site.municipality,state:site.province,municipality:site.municipality,province:site.province}
+    });
+    let result;
+    if(request.pathname.endsWith('/search')){
+        const term=(request.searchParams.get('q')||'').replace(/,?\s*Philippines\s*$/i,'').toLowerCase().trim();
+        result=sites.filter(site=>`${site.siteName} ${site.municipality} ${site.province}`.toLowerCase().includes(term)).slice(0,5).map(asPlace);
+    }else{
+        const lat=Number(request.searchParams.get('lat')),lon=Number(request.searchParams.get('lon'));
+        const nearest=sites.map(site=>({site,distance:Math.hypot(Number(site.latitude)-lat,Number(site.longitude)-lon)})).sort((a,b)=>a.distance-b.distance)[0];
+        result=nearest?.distance<0.05?asPlace(nearest.site):{};
+    }
+    return Promise.resolve({ok:true,status:200,json:async()=>result});
+}
+
 
 document.addEventListener("DOMContentLoaded", () => {
 
@@ -367,13 +389,13 @@ function bindSiteCardInteractions(){
         const next=structuredClone(businessDevelopmentData.recommendations||{});
         Object.keys(next).forEach(key=>{next[key]=(next[key]||[]).filter(item=>item.id!==currentDetailSite?.id);});
         next[group]=[...(next[group]||[]),{id:currentDetailSite.id,reason}];
-        try{await window.bdBackend.saveRecommendations(next);renderRecommendations();B2B.toast('Recommendation saved.');}
+        try{await window.bdBackend.saveRecommendations(next);renderRecommendations();B2B.toast('Sample recommendation applied for this page only.');}
         catch(error){B2B.toast(error.message||'Could not save recommendation.');}
     });
     document.getElementById('archiveBdSite')?.addEventListener('click',async()=>{
         const reason=document.getElementById('bdRecordReason').value.trim();
         if(!reason){B2B.toast('Enter an archive reason.');return;}
-        try{await window.bdBackend.archiveSite(currentDetailSite.id,reason);B2B.closeModal('siteModal');renderArchives();B2B.toast('Site archived.');}
+        try{await window.bdBackend.archiveSite(currentDetailSite.id,reason);B2B.closeModal('siteModal');renderArchives();B2B.toast('Sample site archived for this page only.');}
         catch(error){B2B.toast(error.message||'Could not archive site.');}
     });
 
@@ -1038,7 +1060,7 @@ function pinSelectedLocation(lat,lng,address){
 
 async function reverseAnalysisLocation(lat,lng){
     try{
-        const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
+        const response=await demoMapFetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
         if(!response.ok) throw new Error("Address lookup failed");
         const data=await response.json();
         pinSelectedLocation(lat,lng,data.display_name||`${lat.toFixed(6)}, ${lng.toFixed(6)}`);
@@ -1105,6 +1127,19 @@ async function reverseAnalysisLocation(lat,lng){
     analysisMap
     );
 
+    // Sample proposal pins come from the same register used by cards and reports.
+    (businessDevelopmentData.applications || []).forEach(site => {
+        const latitude=Number(site.latitude),longitude=Number(site.longitude);
+        if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return;
+        L.circleMarker([latitude,longitude],{radius:5,color:'#b42318',fillOpacity:.7})
+          .bindPopup(`${escapeProposalHtml(site.siteName||site.location)}<br>${escapeProposalHtml(site.id)}`)
+          .addTo(analysisMap);
+    });
+    const samplePoints=(businessDevelopmentData.applications || [])
+      .map(site=>[Number(site.latitude),Number(site.longitude)])
+      .filter(([lat,lng])=>Number.isFinite(lat)&&Number.isFinite(lng));
+    if(samplePoints.length)analysisMap.fitBounds(samplePoints,{padding:[24,24]});
+
 
     
     analysisMap.on("click",function(e){
@@ -1149,7 +1184,7 @@ async function searchAnalysisLocation(query){
     setAnalysisLocationMessage("Searching map data…","loading");
 
     try{
-        const response=await fetch(
+        const response=await demoMapFetch(
             `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
         );
         if(!response.ok) throw new Error(`Location service returned ${response.status}`);
@@ -1359,9 +1394,9 @@ async function calculateViability(lat,lng){
     function liveContextStateSummary(counts){
         const entries=Object.values(counts);
         const failedCount=entries.filter(v=>v===null||v===undefined).length;
-        if(failedCount===0) return {text:"Live map context loaded",retry:false};
-        if(failedCount===entries.length) return {text:"Live map context unavailable — tap to retry",retry:true};
-        return {text:`Live map context partially loaded — ${failedCount} of ${entries.length} categories unavailable, tap to retry`,retry:true};
+        if(failedCount===0) return {text:"Sample map context loaded",retry:false};
+        if(failedCount===entries.length) return {text:"Sample map context unavailable — tap to retry",retry:true};
+        return {text:`Sample map context partially loaded — ${failedCount} of ${entries.length} categories unavailable, tap to retry`,retry:true};
     }
 
     function setLiveStateRetryable(stateEl,retryable,onRetry){
@@ -1382,11 +1417,11 @@ async function calculateViability(lat,lng){
         const isCurrent=()=>requestToken===analysisLiveContextToken;
 
         if(!Number.isFinite(lat)||!Number.isFinite(lng)){
-            if(stateEl){ stateEl.textContent="Select a location above to load live map context"; setLiveStateRetryable(stateEl,false); }
+            if(stateEl){ stateEl.textContent="Select a location above to load sample map context"; setLiveStateRetryable(stateEl,false); }
             return;
         }
 
-        if(stateEl){ stateEl.textContent="Loading live map context…"; setLiveStateRetryable(stateEl,false); }
+        if(stateEl){ stateEl.textContent="Loading sample map context…"; setLiveStateRetryable(stateEl,false); }
 
         try{
             const data=await fetchViability({lat,lng});
@@ -1415,7 +1450,7 @@ async function calculateViability(lat,lng){
             });
             if(stateEl){ stateEl.textContent=summary.text; setLiveStateRetryable(stateEl,summary.retry,()=>attachAnalysisLiveContext(lat,lng)); }
         }catch(error){
-            console.error("Live market context unavailable:",error);
+            console.error("Sample map context unavailable:",error);
             if(!isCurrent()) return;
             ["analysisCompetitorCount","analysisMallCount","analysisSchoolCount","analysisTransportCount"].forEach(id=>{
                 const e=document.getElementById(id); if(e) e.textContent="Unavailable";
@@ -1423,7 +1458,7 @@ async function calculateViability(lat,lng){
             ["analysisCompetitorPlaces","analysisMallPlaces","analysisSchoolPlaces","analysisTransportPlaces"].forEach(id=>{
                 const e=document.getElementById(id); if(e) e.innerHTML="";
             });
-            if(stateEl){ stateEl.textContent="Live map context unavailable — tap to retry"; setLiveStateRetryable(stateEl,true,()=>attachAnalysisLiveContext(lat,lng)); }
+            if(stateEl){ stateEl.textContent="Sample map context unavailable — tap to retry"; setLiveStateRetryable(stateEl,true,()=>attachAnalysisLiveContext(lat,lng)); }
         }
     }
     
@@ -1500,17 +1535,10 @@ async function calculateViability(lat,lng){
     ========================================================== */
 
 
-    async function fetchViability(params){
-        const query = new URLSearchParams(
-            Object.entries(params).filter(([,value])=>value!==undefined && value!==null && value!=="" && Number.isFinite(value))
-        ).toString();
-
-        const response = await fetch(`/api/viability?${query}`);
-        if(!response.ok){
-            const body = await response.json().catch(()=>({}));
-            throw new Error(body.error || "Viability request failed.");
-        }
-        return response.json();
+    async function fetchViability(){
+        // The site score is computed locally above. Demo mode does not query
+        // the viability API or claim verified competitor counts.
+        return {counts:{competitorCount:null,mallCount:null,schoolCount:null,transportCount:null},places:{},competition:null};
     }
     
     
@@ -1660,7 +1688,7 @@ async function calculateViability(lat,lng){
             <label><input type="checkbox" checked> Viability analysis updates</label>
             <label><input type="checkbox" checked> Recommendation review reminders</label>
             <label><input type="checkbox"> Weekly expansion summary</label>
-            <p class="bd-settings-note">Preferences are saved in this browser. Alert delivery is not connected to these controls.</p>
+            <p class="bd-settings-note">Preferences apply to this page only and reset on reload.</p>
             <button class="primary-btn compact save-settings" type="button">Update Preferences</button>
           </div>
         </section>
@@ -1723,7 +1751,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
         setProposalLocationMessage("Searching map data…","loading");
 
         try{
-            const response=await fetch(
+            const response=await demoMapFetch(
                 `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
             );
             if(!response.ok) throw new Error(`Location service returned ${response.status}`);
@@ -1758,7 +1786,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
         try{
     
-            const response = await fetch(
+            const response = await demoMapFetch(
                 `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
             );
     
@@ -1883,7 +1911,7 @@ function openEditProposalForm(site){
     window.bdDraftSubmittedAt = null;
     window.bdUploadedDraft = null;
     window.bdDraftDirty = false;
-    sessionStorage.removeItem("bdProposalDraft");
+    delete window.bdProposalDraft;
 
     B2B.closeModal("siteModal");
     const form = document.getElementById("siteProposalForm");
@@ -2052,7 +2080,7 @@ function initializeProposalMap(){
         return;
     }
 
-    proposalMap = L.map("proposalMap").setView([14.5995,120.9842],13);
+    proposalMap = L.map("proposalMap").setView([14.9011,120.8490],12);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
         attribution:"© OpenStreetMap"
     }).addTo(proposalMap);
@@ -2107,7 +2135,7 @@ async function reverseProposalLocation(lat,lng){
     const requestKey = `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
     setProposalLocationMessage('Resolving the selected pin. Review the resulting address before assessment.','loading');
     try{
-        const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
+        const response=await demoMapFetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
         if(!response.ok) throw new Error('Address lookup failed');
         const data=await response.json();
         if (`${document.getElementById('latitude').value},${document.getElementById('longitude').value}` !== requestKey) return;
@@ -2297,11 +2325,11 @@ async function attachLiveMarketContext(lat,lng,inputKey){
     const stateEl=document.getElementById("analysisState");
 
     if(!Number.isFinite(lat) || !Number.isFinite(lng)){
-        if(stateEl) stateEl.textContent="Scored instantly from site details • select a location to load live map context";
+        if(stateEl) stateEl.textContent="Scored instantly from site details • select a location to load sample map context";
         return;
     }
 
-    if(stateEl) stateEl.textContent="Scored instantly from site details • loading live map context…";
+    if(stateEl) stateEl.textContent="Scored instantly from site details • loading sample map context…";
 
     try{
         const data=await fetchViability({lat,lng});
@@ -2335,7 +2363,7 @@ async function attachLiveMarketContext(lat,lng,inputKey){
             setLiveStateRetryable(stateEl,summary.retry,()=>attachLiveMarketContext(lat,lng,inputKey));
         }
     }catch(error){
-        console.error("Live market context unavailable:",error);
+        console.error("Sample map context unavailable:",error);
         if(inputKey!==window.bdAssessmentKey?.()) return;
         ["competitorCount","mallCount","schoolCount","transportCount"].forEach(id=>{
             const e=document.getElementById(id); if(e) e.textContent="Unavailable";
@@ -2346,7 +2374,7 @@ async function attachLiveMarketContext(lat,lng,inputKey){
         const breakdownEl=document.getElementById("competitorBreakdown");
         if(breakdownEl) breakdownEl.textContent="Unavailable";
         if(stateEl){
-            stateEl.textContent="Scored instantly from site details • live map context unavailable — tap to retry";
+            stateEl.textContent="Scored instantly from site details • sample map context unavailable — tap to retry";
             setLiveStateRetryable(stateEl,true,()=>attachLiveMarketContext(lat,lng,inputKey));
         }
     }
@@ -2488,7 +2516,7 @@ async function submitNewSiteProposal(event){
     window.bdDraftSubmittedAt=null;
     window.bdUploadedDraft=null;
     window.bdDraftDirty=false;
-    sessionStorage.removeItem('bdProposalDraft');
+    delete window.bdProposalDraft;
     editingApplication=null;
     const titleEl=document.getElementById("proposalModalTitle");
     if(titleEl) titleEl.textContent="New Site Proposal";

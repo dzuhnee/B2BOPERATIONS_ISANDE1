@@ -2,7 +2,7 @@ import { db } from "./firebase.js";
 import {
     collection,
     doc,
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./demo-firestore.js";
 import {
     requireRole,
     watchCollection,

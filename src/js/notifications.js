@@ -65,23 +65,8 @@
     const user = getUser();
     if (!originalButton || !user) return;
 
-    const storageIdentity = user.email || user.name || user.role;
-    const dataKey = `b2b-notifications:${storageIdentity}`;
-    const readKey = `b2b-read-notifications:${storageIdentity}`;
-
     let notifications = [];
-    try {
-      notifications = JSON.parse(localStorage.getItem(dataKey) || '[]');
-      if (!Array.isArray(notifications)) notifications = [];
-    } catch (_) {
-      notifications = [];
-    }
     let readIds = new Set();
-    try {
-      readIds = new Set(JSON.parse(localStorage.getItem(readKey) || '[]'));
-    } catch (_) {
-      readIds = new Set();
-    }
 
     const wrapper = document.createElement('div');
     wrapper.className = 'notification-wrapper';
@@ -108,12 +93,8 @@
     const summary = wrapper.querySelector('.notification-summary');
     const markAll = wrapper.querySelector('.notification-mark-all');
 
-    function persistData() {
-      localStorage.setItem(dataKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
-    }
-    function persistRead() {
-      localStorage.setItem(readKey, JSON.stringify(Array.from(readIds)));
-    }
+    function persistData() {}
+    function persistRead() {}
 
     function updateStatus() {
       const unread = notifications.filter((notification) => !readIds.has(notification.id)).length;

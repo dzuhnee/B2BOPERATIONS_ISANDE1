@@ -27,6 +27,7 @@ const deliveryRecords = [
 // untouched fixture once live data arrives — never to seed Firestore (see
 // connectBackend(), which now watches with an empty seed list).
 const demoDeliveryFixtures = structuredClone(deliveryRecords);
+deliveryRecords.length = 0;
 
 // supplyActivity: append-only feed shown on the Overview (newest first).
 const activityRecords = [
@@ -36,6 +37,7 @@ const activityRecords = [
   {id:'SACT-SEED-04',title:'Stock availability updated',description:'Pulilan opening inventory is now 94% complete.',when:'2 hours ago',tone:'gray',icon:'boxes'}
 ];
 const demoActivityFixtures = structuredClone(activityRecords);
+activityRecords.length = 0;
 
 /** True only for a live record that still exactly matches a bundled demo fixture — never for an edited or genuinely new record. */
 function isDemoFixture(record, fixtures){
@@ -46,7 +48,7 @@ function isDemoFixture(record, fixtures){
 const DELIVERY_STATUSES = ['Scheduled','In Transit','Received','Incomplete','Delayed','Damaged'];
 const EXCEPTION_STATUSES = ['Incomplete','Delayed','Damaged'];
 const LAUNCH_DOC = 'pulilan';
-const LAUNCH_DATE_ISO = '2026-08-01';
+const LAUNCH_DATE_ISO = '2027-02-01';
 
 // Opening requirements and the delivery record that fulfils each one.
 const LAUNCH_ITEMS = [
@@ -54,6 +56,14 @@ const LAUNCH_ITEMS = [
   {key:'pos',id:'DEL-2026-0731',match:/\bpos\b/i,label:'POS Terminals',detail:'Mandatory opening requirement',inventoryLabel:'POS Terminals',inventoryDetail:'Mandatory equipment',mandatory:true,blocker:true},
   {key:'inventory',id:'DEL-2026-0725',match:/inventory/i,label:'Opening Inventory',detail:'Food and packaging supplies',inventoryLabel:'Packaging Materials',inventoryDetail:'Opening inventory',mandatory:false}
 ];
+const launchItems = () => {
+  const records=deliveryRecords.filter(record=>record.branch==='Pulilan, Bulacan');
+  return records.length ? records.map((record,index)=>({
+    key:index===0?'pos':record.id,id:record.id,label:record.item,
+    detail:record.branch,inventoryLabel:record.item,inventoryDetail:record.supplier,
+    mandatory:index===0,blocker:index===0
+  })) : LAUNCH_ITEMS;
+};
 
 let session = null;
 let savedSettings = null;
@@ -76,15 +86,15 @@ const show = (message, type='success') => {
   clearTimeout(toast._timer); toast._timer = setTimeout(() => toast.classList.remove('show'), 2800);
 };
 const formatDate = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-US',{month:'long',day:'numeric'}) : 'Schedule TBD';
-const isMandatory = record => LAUNCH_ITEMS.some(item => item.mandatory && launchRecord(item) === record);
+const isMandatory = record => launchItems().some(item => item.mandatory && launchRecord(item) === record);
 
 function launchRecord(item){
-  return deliveryRecords.find(record => record.id === item.id) || deliveryRecords.find(record => item.match.test(record.item));
+  return deliveryRecords.find(record => record.id === item.id) || deliveryRecords.find(record => item.match?.test(record.item));
 }
 
 /** Readiness figures derived from the delivery records. */
 function launchState(){
-  const rows = LAUNCH_ITEMS.map(item => {
+  const rows = launchItems().map(item => {
     const record = launchRecord(item);
     const required = record ? record.expected : 0;
     const available = record ? Math.min(record.received, required) : 0;
@@ -143,8 +153,8 @@ function attentionStatusTone(record){
 }
 
 function lastUpdated(){
-  const times = deliveryRecords.map(record => record.updatedAt?.toDate?.()).filter(Boolean);
-  if (!times.length) return {time:'10:42', day:'Today'};
+  const times = deliveryRecords.map(record => record.updatedAt?.toDate?.() || (record.updatedAt ? new Date(record.updatedAt) : null)).filter(date => date && !Number.isNaN(date.getTime()));
+  if (!times.length) return {time:'—', day:'Not available'};
   const latest = new Date(Math.max(...times));
   return {time:latest.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}), day:latest.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
 }
@@ -227,7 +237,7 @@ function deliveriesTemplate(){
     <article class="stat-card"><div class="stat-icon orange"><i data-lucide="clock-alert"></i></div><div><span>Exceptions</span><strong>${loadError ? '—' : exceptions}</strong></div></article>
     <article class="stat-card"><div class="stat-icon green"><i data-lucide="package-check"></i></div><div><span>Completed</span><strong>${loadError ? '—' : completed}</strong></div></article>
   </div>
-  <section class="panel"><div class="panel-heading"><div><h2>Pulilan Delivery Schedule</h2><p>Updates are saved to Firebase and refresh every supply section</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Pulilan delivery schedule table"><table><thead><tr><th>Delivery</th><th>Branch</th><th>Supplier</th><th>Schedule</th><th>Status</th><th></th></tr></thead><tbody id="deliveryRows">
+  <section class="panel"><div class="panel-heading"><div><h2>Pulilan Delivery Schedule</h2><p>Sample updates stay in memory and refresh every supply section</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Pulilan delivery schedule table"><table><thead><tr><th>Delivery</th><th>Branch</th><th>Supplier</th><th>Schedule</th><th>Status</th><th></th></tr></thead><tbody id="deliveryRows">
     ${deliveryRecords.map(record => `<tr data-search="${escapeHtml(`${record.item} ${record.branch} ${record.supplier} ${record.status}`)}"><td><strong>${escapeHtml(record.item)} × ${record.expected}</strong><span>${escapeHtml(record.id)} • ${record.received} of ${record.expected} received</span></td><td>${escapeHtml(record.branch)}</td><td>${escapeHtml(record.supplier)}</td><td>${escapeHtml(record.schedule)}</td><td><span class="table-status ${statusClass(record.status)}">${escapeHtml(record.status)}</span></td><td><button class="review-btn edit-delivery" data-id="${escapeHtml(record.id)}">${record.status === 'Received' ? 'View / Update' : 'Update'}</button></td></tr>`).join('')}
   </tbody></table></div></section>`;
 }
@@ -249,7 +259,7 @@ function receivingTemplate(){
 function inventoryTemplate(){
   const state = launchState();
   const updated = lastUpdated();
-  return `<div class="welcome-row"><div><h1>Inventory</h1><p>Show required, available, and pending quantities for the Pulilan launch.</p></div><button class="primary-btn compact inventory-update">+ Update Stock</button></div><div class="stats-grid"><article class="stat-card"><div class="stat-icon green"><i data-lucide="boxes"></i></div><div><span>Available Units</span><strong>${loadError ? '—' : deliveryRecords.reduce((sum, record) => sum + Number(record.received || 0), 0).toLocaleString('en-US')}</strong></div></article><article class="stat-card"><div class="stat-icon yellow"><i data-lucide="package-open"></i></div><div><span>Pending Units</span><strong>${loadError ? '—' : state.pendingUnits}</strong></div></article><article class="stat-card"><div class="stat-icon orange"><i data-lucide="package-minus"></i></div><div><span>Shortages</span><strong>${loadError ? '—' : state.pos.pending}</strong></div></article><article class="stat-card"><div class="stat-icon red"><i data-lucide="refresh-cw"></i></div><div><span>Last Updated</span><strong>${escapeHtml(updated.day)}, ${escapeHtml(updated.time)}</strong></div></article></div><section class="panel"><div class="panel-heading"><div><h2>Pulilan Inventory Availability</h2><p>Current stock compared with required opening quantities</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Pulilan inventory availability table"><table><thead><tr><th>Item</th><th>Required</th><th>Available</th><th>Pending</th><th>Variance</th><th>Status</th></tr></thead><tbody>
+  return `<div class="welcome-row"><div><h1>Inventory</h1><p>Show required, available, and pending quantities for the Pulilan launch.</p></div><button class="primary-btn compact inventory-update">+ Update Stock</button></div><div class="stats-grid"><article class="stat-card"><div class="stat-icon green"><i data-lucide="boxes"></i></div><div><span>Available Units</span><strong>${loadError ? '—' : deliveryRecords.filter(record=>record.branch==='Pulilan, Bulacan').reduce((sum, record) => sum + Number(record.received || 0), 0).toLocaleString('en-US')}</strong></div></article><article class="stat-card"><div class="stat-icon yellow"><i data-lucide="package-open"></i></div><div><span>Pending Units</span><strong>${loadError ? '—' : state.pendingUnits}</strong></div></article><article class="stat-card"><div class="stat-icon orange"><i data-lucide="package-minus"></i></div><div><span>Shortages</span><strong>${loadError ? '—' : state.pos.pending}</strong></div></article><article class="stat-card"><div class="stat-icon red"><i data-lucide="refresh-cw"></i></div><div><span>Last Updated</span><strong>${escapeHtml(updated.day)}, ${escapeHtml(updated.time)}</strong></div></article></div><section class="panel"><div class="panel-heading"><div><h2>Pulilan Inventory Availability</h2><p>Current stock compared with required opening quantities</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Pulilan inventory availability table"><table><thead><tr><th>Item</th><th>Required</th><th>Available</th><th>Pending</th><th>Variance</th><th>Status</th></tr></thead><tbody>
     ${[...state.rows].sort((left, right) => Number(Boolean(right.blocker)) - Number(Boolean(left.blocker))).map(row => { const [label, tone] = readinessStatus(row); const inventoryLabel = label === 'Launch Blocker' ? 'Shortage' : label; return `<tr data-search="${escapeHtml(`${row.inventoryLabel} Pulilan ${inventoryLabel}`)}"><td><strong>${escapeHtml(row.inventoryLabel)}</strong><span>${escapeHtml(row.inventoryDetail)}</span></td><td>${row.required}</td><td>${row.available}</td><td>${row.pending}</td><td>${row.available - row.required}</td><td><span class="status ${tone}">${inventoryLabel}</span></td></tr>`; }).join('')}
   </tbody></table></div></section>`;
 }
@@ -400,7 +410,7 @@ function setBusy(button, busy, label = 'Saving…'){
 
 function ensureConnected(){
   if (session) return true;
-  show('Still connecting to Firebase. Try again in a moment.');
+  show('Loading sample records. Try again in a moment.');
   return false;
 }
 
@@ -456,8 +466,8 @@ async function saveDelivery(){
       data.status === 'Received' ? 'green' : exception ? 'red' : 'yellow',
       data.status === 'Received' ? 'package-check' : exception ? 'package-x' : 'calendar-clock'
     );
-    show(`${savedId} saved — ${data.received} of ${data.expected} received.`, exception ? 'warning' : 'success');
-    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`${savedId} saved — ${data.received} of ${data.expected} received.`,icon:'truck',section:'deliveries'});
+    show(`${savedId} updated in this page — ${data.received} of ${data.expected} received.`, exception ? 'warning' : 'success');
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`${savedId} updated in this page — ${data.received} of ${data.expected} received.`,icon:'truck',section:'deliveries'});
   } catch (error){
     // The draft stays in the form (modal does not close) so the user can fix and retry.
     console.error('Could not save delivery:', error);
@@ -523,7 +533,7 @@ async function saveSettingsSection(button){
     const settings = readSettingsForm(page);
     await saveSettings(session, settings);
     savedSettings = settings;
-    show('Settings saved.');
+    show('Settings applied for this page only.');
   } catch (error){
     if (!(error instanceof ValidationError)) console.error('Could not save settings:', error);
     show(describeError(error, 'save your settings'),'error');
@@ -555,7 +565,7 @@ document.addEventListener('click',event => {
   if (event.target.closest('.new-delivery')){ openDelivery(); return; }
   if (event.target.closest('.receive-btn')){ openDelivery(null,'Record Pulilan Receipt',{status:'Received'}); return; }
   if (event.target.closest('.issue-btn')){ openDelivery(null,'Report Supplier Issue',{status:'Incomplete'}); return; }
-  if (event.target.closest('.inventory-update')){ openDelivery(launchRecord(LAUNCH_ITEMS[2])?.id || null,'Update Pulilan Inventory'); return; }
+  if (event.target.closest('.inventory-update')){ openDelivery(launchRecord(launchItems()[2])?.id || null,'Update Pulilan Inventory'); return; }
   if (event.target.closest('.confirm-ready')){
     const state = launchState();
     show(state.posComplete ? `Pulilan is ${state.overall}% supply-ready with no mandatory shortage. Confirm it under Launch Confirmation.` : `Pulilan remains conditionally ready: ${state.pos.pending} mandatory POS terminals are still missing.`);

@@ -25,7 +25,7 @@ import {
     serverTimestamp,
     setDoc,
     where
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+} from "./demo-firestore.js";
 
 const DOCUMENTS = "siteDocuments";
 const CHUNK_CHARS = 700000; // multiple of 4, so every chunk is valid base64 on its own
