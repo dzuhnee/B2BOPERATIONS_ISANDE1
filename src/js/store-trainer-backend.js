@@ -4,12 +4,11 @@ import { db } from "./firebase.js";
 import {
     doc,
     collection,
-    getDoc
+    getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 import {
     requireRole,
-    watchCollection,
     saveRecord,
     logActivity,
     loadSettings,
@@ -33,6 +32,8 @@ const COLLECTIONS = {
 
 let currentUser = null;
 let started = false;
+const loaded = new Set();
+const failures = new Map();
 
 const listeners = [];
 
@@ -49,7 +50,7 @@ const records = {
 
 function notifyData() {
     window.dispatchEvent(new CustomEvent("storetrainer:data", {
-        detail: { ...records }
+        detail: { ...records, ready: loaded.size === Object.keys(COLLECTIONS).length, errors: Object.fromEntries(failures) }
     }));
 }
 
@@ -66,7 +67,7 @@ async function recordActivity(action, details) {
         action,
         details,
         role: "Store Trainer"
-    });
+    }).catch(error => console.error("Training record saved; activity log unavailable", error));
 }
 
 async function createRecord(collectionName, data) {
@@ -81,10 +82,7 @@ async function createRecord(collectionName, data) {
     return reference.id;
 }
 
-/* ---------- Seed data ----------
-   Seeds the trainer's six collections the first time each is empty, so the
-   dashboard never opens to a blank state. Once seeded, every row below is a
-   real Firestore document the trainer can edit like any other record. */
+/* Historical fixture fingerprints only. Never write these records. */
 
 const batchSeed = [
     { id: "TRN-2607-A", name: "Pulilan New Hire Batch A", location: "Pulilan, Bulacan", traineeCount: 12, periodLabel: "July 15–29, 2026", progress: 75, status: "Ongoing", notes: [] },
@@ -171,6 +169,26 @@ const SEEDS = {
     activities: activitySeed
 };
 
+function isUnchangedFixture(record, key) {
+    const fixture = SEEDS[key]?.find(item => item.id === record.id);
+    if (!fixture) return false;
+    const metadata = new Set(['seededAt', 'order', 'id']);
+    // Any edit/audit stamp or extra business field means this is retained.
+    return Object.keys(record).every(field => metadata.has(field) || field in fixture)
+        && Object.entries(fixture).every(([field, value]) => JSON.stringify(record[field]) === JSON.stringify(value));
+}
+
+async function createUnique(collectionName, id, data) {
+    return runTransaction(db, async transaction => {
+        const reference = doc(db, collectionName, id);
+        if ((await transaction.get(reference)).exists()) throw new Error('This record already exists. Review the existing item.');
+        transaction.set(reference, {...data, createdAt:new Date().toISOString(), createdBy:currentUser.email,
+            updatedAt:serverTimestamp(), updatedBy:currentUser.email});
+        return id;
+    });
+}
+function stableId(parts) { return encodeURIComponent(parts.map(value => String(value).trim().toLowerCase()).join('|')); }
+
 /* ---------- Backend initialization ---------- */
 
 async function start() {
@@ -179,15 +197,18 @@ async function start() {
     currentUser = await requireRole("Store Trainer");
 
     Object.entries(COLLECTIONS).forEach(([key, collectionName]) => {
-        const unsubscribe = watchCollection(
-            collectionName,
-            SEEDS[key] || [],
-            data => {
-                records[key] = data;
-                notifyData();
-            },
-            error => handleError(error, `load ${key}`)
-        );
+        const unsubscribe = onSnapshot(collection(db, collectionName), snapshot => {
+            records[key] = snapshot.docs.map(item => ({...item.data(), id:item.id}))
+                .filter(item => !isUnchangedFixture(item, key));
+            loaded.add(key);
+            failures.delete(key);
+            notifyData();
+        }, error => {
+            failures.set(key, describeError(error, `load ${key}`));
+            loaded.delete(key);
+            notifyData();
+            handleError(error, `load ${key}`);
+        });
 
         listeners.push(unsubscribe);
     });
@@ -235,6 +256,7 @@ async function saveAttendance({
     batchName,
     trainees,
     absentees = [],
+    sessionDate,
     notes = ""
 }) {
     sessionId = requiredText(sessionId, "Session ID", 100);
@@ -247,6 +269,15 @@ async function saveAttendance({
         throw new Error("Invalid attendance information.");
     }
 
+    if (new Set(trainees).size !== trainees.length || absentees.some(name => !trainees.includes(name))) {
+        throw new Error('Attendance must contain each roster member exactly once.');
+    }
+    const persisted = await getDoc(doc(db, COLLECTIONS.sessions, sessionId));
+    if (!persisted.exists()) throw new Error('This session no longer exists.');
+    const roster = persisted.data().roster || persisted.data().attendance?.map(item => item.traineeName);
+    if (!roster || roster.length !== trainees.length || roster.some(name => !trainees.includes(name))) {
+        throw new Error('The session roster changed. Reopen the session before recording attendance.');
+    }
     const absentNames = new Set(absentees);
 
     const attendance = trainees.map(name => ({
@@ -254,14 +285,18 @@ async function saveAttendance({
         status: absentNames.has(name) ? "Absent" : "Present"
     }));
 
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate || '') || Number.isNaN(new Date(sessionDate).getTime())) throw new Error('Enter the actual session date.');
     const presentCount = attendance.filter(
         trainee => trainee.status === "Present"
     ).length;
 
+    const previous = persisted.data();
+    if (JSON.stringify(previous.attendance) === JSON.stringify(attendance) && previous.sessionDate === sessionDate && (previous.trainerNotes || '') === notes.trim()) return {presentCount,total:attendance.length};
     await saveRecord(COLLECTIONS.sessions, sessionId, {
         name: requiredText(sessionName, "Session name", 120),
         batchName: requiredText(batchName, "Batch name", 120),
         attendance,
+        sessionDate,
         presentCount,
         absentCount: attendance.length - presentCount,
         totalTrainees: attendance.length,
@@ -317,10 +352,8 @@ async function createAssessment({
         remarks: optionalText(notes, "Assessment notes", 1000)
     };
 
-    const id = await createRecord(
-        COLLECTIONS.assessments,
-        data
-    );
+    if (records.assessments.some(item => (item.employeeId || item.traineeName).trim().toLowerCase() === (data.employeeId || data.traineeName).trim().toLowerCase() && item.batchName === data.batchName && item.trainingType === data.trainingType)) throw new Error('An assessment for this trainee, batch and training type already exists. Review the existing item.');
+    const id = await createUnique(COLLECTIONS.assessments, stableId([data.employeeId || data.traineeName, data.batchName, data.trainingType]), data);
 
     await recordActivity(
         "Assessment created",
@@ -345,6 +378,7 @@ async function saveAssessment({
         100
     );
 
+    if (score === null || score === undefined || score === "") throw new Error("Enter a training score.");
     const cleanScore = wholeNumber(
         score,
         "Training score",
@@ -368,6 +402,10 @@ async function saveAssessment({
         assessedAt: new Date().toISOString()
     };
 
+    const previous = await getDoc(doc(db, COLLECTIONS.assessments, assessmentId));
+    if (!previous.exists()) throw new Error('The assessment no longer exists. Reopen the assessment list.');
+    const old = previous.data();
+    if (old.status === 'Completed' && old.score === cleanScore && (old.remarks || '') === data.remarks) return {score:cleanScore,result};
     await saveRecord(
         COLLECTIONS.assessments,
         assessmentId,
@@ -395,6 +433,7 @@ async function certifyEmployee({
     score,
     crewRole
 }) {
+    if (score === null || score === undefined || score === "") throw new Error("Enter a training score.");
     const cleanScore = wholeNumber(
         score,
         "Assessment score",
@@ -420,12 +459,35 @@ async function certifyEmployee({
         certifiedBy: currentUser.email
     };
 
-    await saveRecord(
-        COLLECTIONS.certifications,
-        id,
-        data,
-        currentUser
-    );
+    // Read the actual requirements again; button attributes are never evidence.
+    const [assessmentDocs, sessionDocs, coachingDocs] = await Promise.all([
+        getDocs(collection(db, COLLECTIONS.assessments)), getDocs(collection(db, COLLECTIONS.sessions)),
+        getDocs(collection(db, COLLECTIONS.coaching))
+    ]);
+    const assessments = assessmentDocs.docs.filter(item => !isUnchangedFixture({...item.data(),id:item.id}, 'assessments')).filter(item => item.data().employeeId === id && item.data().batchName === data.batchName);
+    const sessions = sessionDocs.docs.filter(item => !isUnchangedFixture({...item.data(),id:item.id}, 'sessions')).filter(item => item.data().batchName === data.batchName);
+    const coaching = coachingDocs.docs.filter(item => !isUnchangedFixture({...item.data(),id:item.id}, 'coaching')).filter(item => item.data().employeeId === id && item.data().batchName === data.batchName);
+    if (!assessments.length || !sessions.length) throw new Error('Certification requires persisted assessments and session attendance. Required data is not available.');
+    await runTransaction(db, async transaction => {
+        const reference = doc(db, COLLECTIONS.certifications, id);
+        const existing = await transaction.get(reference);
+        const evidence = await Promise.all([...assessments, ...sessions, ...coaching].map(item => transaction.get(item.ref)));
+        if (existing.exists()) throw new Error('This employee is already certified. Use Download Certificate.');
+        const values = evidence.map(item => item.data());
+        const scores = values.slice(0, assessments.length);
+        if (scores.some(item => item.status !== 'Completed' || item.score == null || !Number.isFinite(Number(item.score)) || (!Number.isInteger(Number(item.score)) || Number(item.score) < 80 || Number(item.score) > 100))) {
+            throw new Error('Complete and pass all recorded assessments before certification.');
+        }
+        const attendance = values.slice(assessments.length, assessments.length + sessions.length);
+        if (attendance.some(item => item.attendance?.filter(row => row.traineeName === data.traineeName).length !== 1 || !item.attendance?.some(row => row.traineeName === data.traineeName && row.status === 'Present'))) {
+            throw new Error('Verified present attendance is required for every recorded batch session.');
+        }
+        if (values.slice(assessments.length + sessions.length).some(item => item.status !== 'Completed')) {
+            throw new Error('Complete the assigned retraining before certification.');
+        }
+        data.assessmentScore = Math.min(...scores.map(item => Number(item.score)));
+        transaction.set(reference, {...data, updatedAt:serverTimestamp(), updatedBy:currentUser.email});
+    });
 
     await recordActivity(
         "Employee certified",
@@ -455,10 +517,8 @@ async function assignCoaching({
         assignedBy: currentUser.email
     };
 
-    const id = await createRecord(
-        COLLECTIONS.coaching,
-        data
-    );
+    if (records.coaching.some(item => (item.employeeId || item.traineeName) === (data.employeeId || data.traineeName) && item.batchName === data.batchName && item.status !== 'Completed')) throw new Error('An active retraining plan already exists. Review that plan.');
+    const id = await createUnique(COLLECTIONS.coaching, stableId([data.employeeId || data.traineeName, data.batchName]), data);
 
     await recordActivity(
         "Coaching assigned",
@@ -468,12 +528,34 @@ async function assignCoaching({
     return id;
 }
 
+async function completeCoaching(coachingId, remarks) {
+    const id = requiredText(coachingId, 'Retraining ID', 500);
+    const note = requiredText(remarks, 'Retraining completion evidence', 1500);
+    const reference = doc(db, COLLECTIONS.coaching, id);
+    const snapshot = await getDoc(reference);
+    if (!snapshot.exists()) throw new Error('The retraining record no longer exists.');
+    const plan = snapshot.data();
+    const assessments = (await getDocs(collection(db, COLLECTIONS.assessments))).docs
+        .map(item => item.data()).filter(item => item.employeeId && item.employeeId === plan.employeeId && item.batchName === plan.batchName);
+    const assigned = new Date(plan.assignedAt).getTime();
+    if (!assessments.length || !Number.isFinite(assigned) || assessments.some(item => item.status !== 'Completed' || item.score == null || (!Number.isInteger(Number(item.score)) || Number(item.score) < 80 || Number(item.score) > 100) || !Number.isFinite(Number(item.score)) || !(new Date(item.assessedAt).getTime() >= assigned))) {
+        throw new Error('Record passing reassessments after the retraining assignment before completing this plan.');
+    }
+    await runTransaction(db, async transaction => {
+        const current = await transaction.get(reference);
+        if (!current.exists() || current.data().status === 'Completed') throw new Error('Retraining is already completed or no longer exists.');
+        transaction.set(reference, {status:'Completed', completionEvidence:note, completedAt:new Date().toISOString(), completedBy:currentUser.email,
+            updatedAt:serverTimestamp(), updatedBy:currentUser.email}, {merge:true});
+    });
+    await recordActivity('Retraining completed', plan.traineeName);
+}
+
 /* ---------- Settings ---------- */
 
 async function loadTrainerSettings(root) {
     const settings = await loadSettings(currentUser);
 
-    applySettingsForm(root, settings);
+    if (root.isConnected && root.dataset.settingsDirty !== "true") applySettingsForm(root, settings);
 
     return settings;
 }
@@ -509,6 +591,7 @@ window.storeTrainerBackend = {
 
     certifyEmployee,
     assignCoaching,
+    completeCoaching,
 
     loadTrainerSettings,
     saveTrainerSettings,
@@ -519,7 +602,7 @@ window.storeTrainerBackend = {
         });
 
         // Immediately provide records that may have already loaded.
-        callback({ ...records });
+        callback({ ...records, ready: loaded.size === Object.keys(COLLECTIONS).length, errors: Object.fromEntries(failures) });
     },
 
     onError: callback => {

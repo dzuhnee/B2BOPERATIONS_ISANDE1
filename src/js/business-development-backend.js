@@ -1,134 +1,47 @@
-/* ==========================================================
-   BEE-TO-BEE OPERATIONS
-   BUSINESS DEVELOPMENT — FIRESTORE BACKEND
-
-   Firestore layout:
-   - siteApplications/{siteId}      one document per site application
-   - siteArchives/{siteId}          archive metadata (reason, archivedDate, ...)
-   - businessDevelopment/dashboard  stats, alerts, aiInsights,
-                                    recommendations, locationDatabase
-
-   On load this module replaces the contents of
-   window.businessDevelopmentData with what is stored in Firestore,
-   so the existing rendering code keeps working unchanged.
-
-   The first time it runs against an empty database it seeds
-   Firestore from js/business-development-data.js.
-========================================================== */
-
-import { auth, db } from "./firebase.js";
-import {
-    collection,
-    doc,
-    getDoc,
-    getDocs,
-    increment,
-    runTransaction,
-    serverTimestamp,
-    writeBatch
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-
-const APPLICATIONS = "siteApplications";
-const ARCHIVES = "siteArchives";
-const dashboardRef = doc(db, "businessDevelopment", "dashboard");
-
+/* Business Development: no automatic seeding; existing fixtures are hidden only
+   when every field matches the bundled source and no uploaded evidence exists. */
+import { auth, db } from './firebase.js';
+import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+const fixtures = structuredClone(window.businessDevelopmentData);
 const localData = window.businessDevelopmentData;
-// Snapshot of the bundled demo data, used only to seed an empty database.
-const seedData = localData ? structuredClone(localData) : null;
-
-// Waits for Firebase's persisted session to finish rehydrating before reading
-// auth.currentUser, instead of trusting the first onAuthStateChanged callback
-// (which can fire with a transient null on a freshly-opened tab).
-async function waitForSignedInUser(){
-    await auth.authStateReady();
-    return auth.currentUser;
-}
-
-async function seedFirestore(){
-    if(!seedData) throw new Error("No local seed data available.");
-
-    const { applications = [], archives = [], user, ...dashboard } = seedData;
-    const batch = writeBatch(db);
-
-    applications.forEach((application, index)=>{
-        batch.set(doc(db, APPLICATIONS, application.id), { ...application, order:index });
-    });
-    archives.forEach(archive=>{
-        batch.set(doc(db, ARCHIVES, archive.id), archive);
-    });
-    batch.set(dashboardRef, { ...dashboard, seededAt:serverTimestamp() });
-
-    await batch.commit();
-    console.info(`Seeded Firestore with ${applications.length} applications and ${archives.length} archives.`);
-}
-
+Object.assign(localData,{applications:[],archives:[],stats:{},alerts:[],recommendations:{},aiInsights:[],locationDatabase:[]});
+window.bdLoadState = 'loading';
 async function loadBusinessDevelopmentData(){
-    const user = await waitForSignedInUser();
-
-    if(!user){
-        // The Firebase session is gone, so Firestore would reject reads.
-        localStorage.removeItem("loggedInUser");
-        location.href = "index.html";
-        return new Promise(()=>{}); // stop the dashboard from rendering
-    }
-
-    let dashboardSnap = await getDoc(dashboardRef);
-    if(!dashboardSnap.exists()){
-        await seedFirestore();
-        dashboardSnap = await getDoc(dashboardRef);
-    }
-
-    const [applicationSnap, archiveSnap] = await Promise.all([
-        getDocs(collection(db, APPLICATIONS)),
-        getDocs(collection(db, ARCHIVES))
+    window.bdLoadState = 'loading';
+    await auth.authStateReady();
+    if (auth.currentUser?.email?.toLowerCase() !== 'sophia.ramirez@5joys.com') throw new Error('Sign in with the Business Development account to load site applications.');
+    const [applications,archives,documents,dashboard] = await Promise.all([
+        getDocs(collection(db,'siteApplications')),getDocs(collection(db,'siteArchives')),getDocs(collection(db,'siteDocuments')),getDoc(doc(db,'businessDevelopment','dashboard'))
     ]);
-
-    const applications = applicationSnap.docs
-        .map(d=>({ id:d.id, ...d.data() }))
-        .sort((a,b)=>(a.order ?? 0) - (b.order ?? 0));
-    const archives = archiveSnap.docs.map(d=>({ id:d.id, ...d.data() }));
-
-    const { seededAt, ...dashboard } = dashboardSnap.data();
-    Object.assign(localData, dashboard, { applications, archives });
-
+    const evidenceIds = new Set(documents.docs.map(d=>d.data().applicationId));
+    const records = snapshot => snapshot.docs.map(d=>({...d.data(),id:d.id}));
+    const filter = (snapshot,source) => records(snapshot).filter(r=>!window.BDUI.isFixture(r,source,evidenceIds));
+    localData.applications = filter(applications,fixtures.applications || []).sort((a,b)=>(window.BDUI.submissionDay(b)||'').localeCompare(window.BDUI.submissionDay(a)||''));
+    localData.archives = filter(archives,fixtures.archives || []);
+    const recommendations=dashboard.exists() ? dashboard.data().recommendations || {} : {};
+    localData.recommendations=Object.fromEntries(Object.entries(recommendations).filter(([,items])=>Array.isArray(items)).map(([key,items])=>[key,items.filter(item=>localData.applications.some(r=>r.id===item.id))]));
+    for (const record of localData.applications) record.documentCount=documents.docs.filter(d=>d.data().applicationId===record.id).length;
+    window.bdLoadState='ready';
     return localData;
 }
-
-/**
- * Save a new site proposal. Overwrites an existing application with the same id
- * and only bumps the dashboard counters when the id is new.
- */
 async function saveSiteProposal(application){
-    const ref = doc(db, APPLICATIONS, application.id);
-
-    return runTransaction(db, async transaction=>{
-        const existing = await transaction.get(ref);
-
-        transaction.set(ref, {
-            ...application,
-            workflowStatus: existing.data()?.workflowStatus || {
-                legal:"Pending Review",
-                engineering:"Pending Review",
-                finance:"Pending Review",
-                operations:"Pending Review"
-            },
-            order:-Date.now(), // newest first
-            createdAt:serverTimestamp(),
-            createdBy:auth.currentUser?.uid || null
-        });
-
-        if(!existing.exists()){
-            transaction.update(dashboardRef, {
-                "stats.totalApplications":increment(1),
-                "stats.pendingAnalysis":increment(1)
-            });
+    if (auth.currentUser?.email?.toLowerCase() !== 'sophia.ramirez@5joys.com') throw new Error('Your Business Development session expired. Sign in again.');
+    return runTransaction(db,async transaction=>{
+        const ref=doc(db,'siteApplications',application.id);
+        const existing=await transaction.get(ref);
+        // An identical retry is safe; never overwrite an application or its approvals.
+        if (existing.exists()) {
+            if (existing.data().submissionToken === application.submissionToken && existing.data().createdBy === auth.currentUser.uid) {
+                const persisted=existing.data();
+                const changed=Object.keys(application).filter(key=>!['workflowStatus','submittedAt','submittedDate'].includes(key)).some(key=>JSON.stringify(persisted[key])!==JSON.stringify(application[key]));
+                if(changed)throw new Error('This application was already saved with different details. Refresh applications to inspect the saved version. Your current draft is retained.');
+                return {isNew:false,application:{...persisted,id:application.id}};
+            }
+            throw new Error('This application ID is already in use. Your draft has been retained.');
         }
-
-        return { isNew:!existing.exists() };
+        transaction.set(ref,{...application,workflowStatus:{legal:'Pending Review',engineering:'Pending Review',finance:'Pending Review',operations:'Pending Review'},createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+        return {isNew:true};
     });
 }
-
-window.bdBackend = {
-    ready:loadBusinessDevelopmentData(),
-    saveSiteProposal
-};
+const ready=loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;});
+window.bdBackend={ready,reload:()=>loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;}),saveSiteProposal};

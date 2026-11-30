@@ -9,11 +9,13 @@
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/dashboard.css?v=20261112-1">
+    <link rel="stylesheet" href="css/store-trainer.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@1.84.0/dist/umd/lucide.min.js"></script>
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
-<body class="dashboard-body">
+<body class="dashboard-body trainer-dashboard">
+<a class="trainer-skip" href="#trainerMain">Skip to main content</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="brand">
@@ -21,13 +23,14 @@
             <div><strong>Bee-to-Bee</strong><span>Operations</span></div>
         </div>
 
-        <nav class="nav-menu">
+        <nav class="nav-menu" aria-label="Store Trainer">
             <button class="nav-item active" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
             <button class="nav-item" data-section="batches"><i data-lucide="users"></i><span>Training Batches</span></button>
             <button class="nav-item" data-section="sessions"><i data-lucide="calendar-check"></i><span>Training Sessions</span></button>
-            <button class="nav-item" data-section="assessments"><i data-lucide="clipboard-list"></i><span>Assessments</span><em>3</em></button>
+            <button class="nav-item" data-section="assessments"><i data-lucide="clipboard-list"></i><span>Assessments</span></button>
             <button class="nav-item" data-section="certifications"><i data-lucide="badge-check"></i><span>Certifications</span></button>
             <button class="nav-item" data-section="progress"><i data-lucide="chart-no-axes-combined"></i><span>Training Progress</span></button>
+            <button class="nav-item" data-section="reports"><i data-lucide="file-chart-column"></i><span>Reports</span></button>
         </nav>
 
         <div class="sidebar-footer">
@@ -36,12 +39,12 @@
         </div>
     </aside>
 
-    <main class="main-content">
+    <main class="main-content" id="trainerMain" tabindex="-1">
         <header class="topbar">
-            <button class="icon-btn mobile-menu" id="menuBtn"><i data-lucide="menu"></i></button>
-            <div class="search-box"><i data-lucide="search"></i><input id="globalSearch" type="search" placeholder="Search trainees, batches, or assessments..."></div>
+            <button class="icon-btn mobile-menu" id="menuBtn" aria-label="Open navigation"><i data-lucide="menu"></i></button>
+            <div class="search-box"><i data-lucide="search"></i><input id="globalSearch" aria-label="Search training records" type="search" placeholder="Search trainees, batches, or assessments..."></div>
             <div class="topbar-actions">
-                <button class="icon-btn notification-btn" id="notifBtn"><i data-lucide="bell"></i><span></span></button>
+                <button class="icon-btn notification-btn" id="notifBtn" aria-label="Notifications"><i data-lucide="bell"></i><span></span></button>
                 <div class="user-profile">
                     <div class="avatar">MD</div>
                     <div><strong>Michael Dela Cruz</strong><span>Store Trainer</span></div>
@@ -112,6 +115,10 @@
             <input type="text" id="modalNameInput" placeholder="e.g. Juan Dela Cruz">
         </div>
 
+        <div class="modal-field" id="modalIdentityField">
+            <label for="modalEmployeeInput">Employee ID</label><input id="modalEmployeeInput" maxlength="40">
+            <label for="modalTrainingInput">Training type</label><input id="modalTrainingInput" maxlength="100">
+        </div>
         <div class="modal-field assessment-score-field" id="modalAssessmentField">
             <div class="form-grid">
                 <label for="modalScoreInput">Training Score
@@ -127,6 +134,7 @@
             </div>
         </div>
 
+        <div class="modal-field" id="modalSessionDateField"><label for="modalSessionDate">Actual session date (Manila)</label><input id="modalSessionDate" type="date"></div>
         <div class="modal-field" id="modalListField">
             <div class="session-list-heading">
                 <label id="modalListLabel">Attendance</label>
@@ -140,6 +148,7 @@
             <label for="trainerNote">Store Trainer Remarks</label>
             <textarea id="trainerNote" placeholder="Enter assessment remarks or coaching instructions..."></textarea>
         </div>
+        <p id="trainerInlineError" role="alert" tabindex="-1"></p>
         <div class="modal-actions"><button class="secondary-btn" id="cancelModal" type="button">Cancel</button><button class="primary-btn" id="saveReview" type="button">Save Assessment</button></div>
     </div>
 </div>
@@ -150,6 +159,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script src="js/dashboard-utils.js"></script>
+<script src="js/store-trainer-reports.js"></script>
 <script src="js/store-trainer.js"></script>
 <script type="module" src="js/store-trainer-backend.js"></script>
 <script src="js/notifications.js"></script>

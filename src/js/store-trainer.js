@@ -10,6 +10,13 @@ const overviewHTML = pageContent.innerHTML;
 // Tracks what the review modal is currently being used for, since it is reused
 // across "Assess", "Add Batch Note", "New Assessment", "Assign Coaching", "Certify", and Sessions.
 let modalMode = null;
+let trainingReady = false;
+let trainingErrors = {};
+const trainerPendingDownloads = new Set();
+let modalBusy = false;
+let modalDirty = false;
+let modalOpener = null;
+let settingsDirty = false;
 let modalContext = {};
 
 // Live Firestore-backed state. Replaced wholesale on every backend snapshot
@@ -43,18 +50,20 @@ function initIcons() {
    Joins trainingAssessments with trainingCertifications/trainingCoaching so both sections
    render the exact same derived state through the exact same action buttons. */
 function buildTrainingLifecycle() {
-  const certByEmployee = new Map(latestTrainingCertifications.map(c => [c.employeeId, c]));
+  const certByEmployee = new Map(latestTrainingCertifications.filter(c=>c.certificationStatus==='Certified').map(c => [`${c.employeeId}|${c.batchName}`, c]));
   const coachingByEmployee = new Map(latestTrainingCoaching.map(c => [c.employeeId || c.traineeName, c]));
 
   return latestTrainingAssessments.map(a => {
-    const scored = a.score !== null && a.score !== undefined && a.status === 'Completed';
+    const scored = a.score !== null && a.score !== undefined && a.score !== '' && Number.isFinite(Number(a.score)) && a.status === 'Completed';
 
     if (!scored) {
       return { ...a, lifecycle: 'pending' };
     }
 
     if (a.score >= 80) {
-      const certification = certByEmployee.get(a.employeeId);
+      const certification = certByEmployee.get(`${a.employeeId}|${a.batchName}`);
+      const eligible = certificationEligibility(a);
+      if (!certification && !eligible) return {...a, lifecycle:'requirements-incomplete'};
       return certification
         ? { ...a, lifecycle: 'certified', certification }
         : { ...a, lifecycle: 'for-certification' };
@@ -67,12 +76,24 @@ function buildTrainingLifecycle() {
   });
 }
 
+function certificationEligibility(item) {
+  if (!item.employeeId || !item.batchName) return false;
+  const assessments = latestTrainingAssessments.filter(a => a.employeeId === item.employeeId && a.batchName === item.batchName);
+  const sessions = latestTrainingSessions.filter(s => s.batchName === item.batchName);
+  return assessments.length > 0 && sessions.length > 0
+    && assessments.every(a => a.status === 'Completed' && a.score != null && a.score !== '' && Number.isFinite(Number(a.score)) && Number.isInteger(Number(a.score)) && Number(a.score) >= 80 && Number(a.score) <= 100)
+    && sessions.every(s => s.attendance?.filter(a => a.traineeName === item.traineeName).length === 1 && s.attendance.some(a => a.traineeName === item.traineeName && a.status === 'Present'))
+    && !latestTrainingCoaching.some(c => c.employeeId === item.employeeId && c.batchName === item.batchName && c.status !== 'Completed');
+}
+
 // Renders the one action-button shape each lifecycle state maps to, shared verbatim
 // between the Overview "Trainees Requiring Action" table and the Certifications tab.
 function lifecycleActionButton(item) {
   const scoreLabel = item.score != null ? `${item.score}%` : '';
 
   switch (item.lifecycle) {
+    case 'requirements-incomplete':
+      return '<button class="review-btn" data-open-section="sessions">Review Requirements</button>';
     case 'pending':
       return `<button class="review-btn" data-trainee="${escapeHtml(item.traineeName)}" data-assessment-id="${escapeHtml(item.id)}" data-employee-id="${escapeHtml(item.employeeId || '')}" data-batch-name="${escapeHtml(item.batchName || '')}" data-training-type="${escapeHtml(item.trainingType || '')}" data-crew-role="${escapeHtml(item.crewRole || '')}">Assess</button>`;
 
@@ -89,7 +110,7 @@ function lifecycleActionButton(item) {
 
     case 'coaching-in-progress': {
       const due = item.coaching?.dueDate ? ` · due ${formatLocalDate(item.coaching.dueDate)}` : '';
-      return `<span class="muted-note">Coaching in progress${due}</span>`;
+      return `<span class="muted-note">Coaching in progress${escapeHtml(due)}</span><button class="review-btn" data-trainee="${escapeHtml(item.traineeName)}" data-assessment-id="${escapeHtml(item.id)}" data-employee-id="${escapeHtml(item.employeeId || '')}" data-batch-name="${escapeHtml(item.batchName || '')}">Reassess</button>`;
     }
 
     default:
@@ -99,6 +120,7 @@ function lifecycleActionButton(item) {
 
 function lifecycleStatusBadge(item) {
   switch (item.lifecycle) {
+    case 'requirements-incomplete': return '<span class="table-status action">Incomplete Requirements</span>';
     case 'for-certification': return '<span class="table-status investigating cert-status">For Certification</span>';
     case 'certified': return '<span class="table-status monitoring cert-status">Certified</span>';
     case 'needs-coaching': return '<span class="table-status action cert-status">Reassessment Required</span>';
@@ -113,7 +135,7 @@ function renderStatsGrid(container, cards) {
   container.innerHTML = cards.map(card => `
     <article class="stat-card">
       <div class="stat-icon ${card.tone}"><i data-lucide="${card.icon}"></i></div>
-      <div><span>${escapeHtml(card.label)}</span><strong>${card.value}</strong><small>${card.captionHtml || ''}</small></div>
+      <div><span>${escapeHtml(card.label)}</span><strong>${trainingReady ? escapeHtml(card.value) : '—'}</strong></div>
     </article>`).join('');
   initIcons();
 }
@@ -126,6 +148,10 @@ function showField(id, visible) {
 }
 
 function openReview(title, description, saveLabel) {
+  modalOpener = document.activeElement;
+  modalDirty = false;
+  document.getElementById('trainerInlineError').textContent = '';
+  document.querySelector('.app-shell').inert = true;
   modalTitle.textContent = title;
   modal.classList.remove('session-modal-active');
   const modalEyebrow = document.getElementById('modalEyebrow');
@@ -142,6 +168,8 @@ function openReview(title, description, saveLabel) {
 
   showField('modalBatchField', false);
   showField('modalNameField', false);
+  showField('modalIdentityField', false);
+  showField('modalSessionDateField', false);
   showField('modalListField', false);
   showField('modalAssessmentField', false);
 
@@ -154,6 +182,11 @@ function openReview(title, description, saveLabel) {
 }
 
 function closeReview() {
+  if (modalBusy) return;
+  if (modalDirty && !window.confirm('Discard your unsaved training changes?')) return;
+  document.querySelector('.app-shell').inert = false;
+  if (modalOpener?.isConnected) modalOpener.focus();
+  else pageContent.querySelector('h1')?.focus();
   modal.classList.remove('open');
   modal.classList.remove('session-modal-active');
   modal.setAttribute('aria-hidden', 'true');
@@ -162,6 +195,8 @@ function closeReview() {
 
   showField('modalBatchField', false);
   showField('modalNameField', false);
+  showField('modalIdentityField', false);
+  showField('modalSessionDateField', false);
   showField('modalListField', false);
   showField('modalAssessmentField', false);
   note.placeholder = 'Enter assessment remarks or coaching instructions...';
@@ -221,10 +256,10 @@ function renderRosterList(names, mode, absentees = []) {
     const isAbsent = absentees.includes(n);
     return `
       <label class="session-roster-row${readOnly ? ' read-only' : ''}">
-        <input type="checkbox" class="attendance-check" data-name="${escapeHtml(n)}" ${isAbsent ? '' : 'checked'} ${readOnly ? 'disabled' : ''}>
+        <input type="checkbox" class="attendance-check" data-name="${escapeHtml(n)}" ${mode === 'mark' || isAbsent ? '' : 'checked'} ${mode === 'mark' ? 'data-requires-review="true"' : ''} ${readOnly ? 'disabled' : ''}>
         <span class="session-trainee-copy"><span class="session-trainee-avatar">${escapeHtml(traineeInitials(n))}</span><span class="session-trainee-name">${escapeHtml(n)}</span></span>
-        <span class="att-tag ${isAbsent ? 'absent' : 'present'}">${isAbsent ? 'Absent' : 'Present'}</span>
-      </label>`;
+        <span class="att-tag ${isAbsent ? 'absent' : 'present'}">${mode === 'mark' ? 'Not recorded' : isAbsent ? 'Absent' : 'Present'}</span>
+      </label>${mode === 'mark' ? `<button type="button" class="text-btn attendance-absent" data-name="${escapeHtml(n)}">Confirm absent: ${escapeHtml(n)}</button>` : ''}`;
   }).join('');
 }
 
@@ -241,6 +276,7 @@ function updateAttendanceSummary(mode, total) {
 
 document.getElementById('markAllPresentBtn').addEventListener('click', () => {
   document.querySelectorAll('#modalListContent .attendance-check:not(:disabled)').forEach(cb => {
+    cb.dataset.reviewed='true';
     cb.checked = true;
     cb.dispatchEvent(new Event('change', { bubbles: true }));
   });
@@ -277,6 +313,11 @@ function openNewAssessmentModal() {
   document.getElementById('modalEyebrow').textContent = 'NEW ASSESSMENT';
 
   showField('modalNameField', true);
+  showField('modalIdentityField', true);
+  showField('modalBatchField', true);
+  document.getElementById('modalEmployeeInput').value='';
+  document.getElementById('modalTrainingInput').value='';
+  document.getElementById('modalBatchSelect').innerHTML='<option value="">Choose a batch</option>'+latestTrainingBatches.map(batch=>`<option value="${escapeHtml(batch.id)}" data-name="${escapeHtml(batch.name)}">${escapeHtml(batch.name)}</option>`).join('');
   if (nameInput) setTimeout(() => nameInput.focus(), 0);
 }
 
@@ -318,7 +359,7 @@ function openSessionModal(sessionId) {
   const markAllBtn = document.getElementById('markAllPresentBtn');
 
   const hasAttendance = Array.isArray(session.attendance) && session.attendance.length > 0;
-  const trainees = hasAttendance ? session.attendance.map(a => a.traineeName) : (session.roster || []);
+  const trainees = [...new Set([...(session.roster || []),...(hasAttendance ? session.attendance.map(a=>a.traineeName) : [])])];
   const absentees = hasAttendance ? session.attendance.filter(a => a.status === 'Absent').map(a => a.traineeName) : [];
 
   let title, desc, listLabelText, listMode, saveLabel;
@@ -327,7 +368,7 @@ function openSessionModal(sessionId) {
     title = session.name;
     desc = `${session.batchName} • ${trainees.length} trainees`;
     listLabelText = 'Edit Attendance';
-    listMode = 'edit';
+    listMode = trainees.some(name=>!session.attendance.some(a=>a.traineeName===name && ['Present','Absent'].includes(a.status))) ? 'mark' : 'edit';
     saveLabel = 'Update Attendance';
     note.placeholder = 'Add a follow-up remark about this session (optional)...';
   } else if (session.status === 'Scheduled') {
@@ -354,6 +395,7 @@ function openSessionModal(sessionId) {
 
     listContent.querySelectorAll('.attendance-check').forEach(cb => {
       cb.addEventListener('change', () => {
+        cb.dataset.reviewed='true';
         const tag = cb.closest('label').querySelector('.att-tag');
         if (tag) {
           tag.textContent = cb.checked ? 'Present' : 'Absent';
@@ -385,7 +427,10 @@ function openSessionModal(sessionId) {
         : 'UPCOMING TRAINING SESSION';
   }
 
+  showField('modalSessionDateField', true);
+  document.getElementById('modalSessionDate').value=TrainerReports.day(session.sessionDate);
   showField('modalListField', true);
+  if (markAllBtn) markAllBtn.style.display = listMode === 'mark' ? '' : 'none';
 }
 
 function showToast(message = 'Changes saved successfully.') {
@@ -408,7 +453,9 @@ async function getStoreTrainerBackend() {
 function showBackendError(error, action) {
   console.error(`Failed to ${action}:`, error);
   const message = error.message || `Could not ${action}.`;
-  showToast(`${message} Check your connection and try again — nothing was saved.`);
+  showToast(message);
+  const inline = document.getElementById('trainerInlineError');
+  if (modal.classList.contains('open')) { inline.textContent = `${message} Your draft is retained. Retry Save when ready.`; inline.focus(); }
 }
 
 /* ---------- Assessments tab ---------- */
@@ -434,7 +481,7 @@ function renderAssessments() {
     .sort((a, b) => (a.traineeName || '').localeCompare(b.traineeName || ''))
     .forEach(item => {
       const row = document.createElement('tr');
-      const score = Number.isFinite(Number(item.score)) ? Number(item.score) : null;
+      const score = item.score != null && item.score !== '' && Number.isFinite(Number(item.score)) ? Number(item.score) : null;
       const pending = item.status !== 'Completed' || score === null;
       const result = pending ? 'Not Assessed' : (item.result || (score >= 80 ? 'Passed' : 'Reassessment Required'));
       row.dataset.search = `${item.traineeName || ''} ${item.employeeId || ''} ${item.batchName || ''} ${item.trainingType || ''} ${result} ${score ?? ''}`.toLowerCase();
@@ -506,7 +553,7 @@ function renderBatches() {
         const notesHtml = notes.length
           ? `<ul style="margin:0;padding-left:16px;font-size:13px;line-height:1.5;">${notes.map(n => `<li><b>${escapeHtml(formatLocalDate(n.createdAt) || 'Note')}:</b> ${escapeHtml(n.text || '')}</li>`).join('')}</ul>`
           : '—';
-        return `<tr data-search="${escapeHtml(`${batch.name} ${batch.location} ${batch.traineeCount} trainees ${batch.status}`.toLowerCase())}" data-batch-id="${escapeHtml(batch.id)}"><td><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)}</span></td><td>${escapeHtml(batch.location || '—')}</td><td>${batch.traineeCount ?? '—'}</td><td>${escapeHtml(batch.periodLabel || '—')}</td><td>${batch.progress ?? 0}%</td><td><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></td><td class="batch-notes" data-empty="${notes.length ? 'false' : 'true'}">${notesHtml}</td></tr>`;
+        return `<tr data-search="${escapeHtml(`${batch.name} ${batch.location} ${batch.traineeCount} trainees ${batch.status}`.toLowerCase())}" data-batch-id="${escapeHtml(batch.id)}"><td><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)}</span></td><td>${escapeHtml(batch.location || '—')}</td><td>${escapeHtml(batch.traineeCount ?? '—')}</td><td>${escapeHtml(batch.periodLabel || '—')}</td><td>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</td><td><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></td><td class="batch-notes" data-empty="${notes.length ? 'false' : 'true'}">${notesHtml}</td></tr>`;
       }).join('') || '<tr><td colspan="7">No training batches yet.</td></tr>'}
     </tbody></table></div></section>`;
 
@@ -542,7 +589,7 @@ function sessionButtonLabel(session) {
 }
 
 function renderSessions() {
-  const sessionsToday = latestTrainingSessions.filter(s => /^today/i.test(s.scheduleLabel || '')).length;
+  const sessionsToday = latestTrainingSessions.filter(s => TrainerReports.day(s.sessionDate) === TrainerReports.day(new Date())).length;
   const completed = latestTrainingSessions.filter(s => Array.isArray(s.attendance) && s.attendance.length).length;
   const upcoming = latestTrainingSessions.filter(s => s.status === 'Upcoming').length;
   const absences = latestTrainingSessions.reduce((sum, s) => sum + (Array.isArray(s.attendance) ? s.attendance.filter(a => a.status === 'Absent').length : 0), 0);
@@ -568,7 +615,7 @@ function renderSessions() {
 
 function renderCertifications() {
   const lifecycle = buildTrainingLifecycle().filter(item => item.lifecycle !== 'pending');
-  const certified = lifecycle.filter(i => i.lifecycle === 'certified').length;
+  const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
   const forCertification = lifecycle.filter(i => i.lifecycle === 'for-certification').length;
   const needsCoaching = lifecycle.filter(i => i.lifecycle === 'needs-coaching').length;
   const coachingInProgress = lifecycle.filter(i => i.lifecycle === 'coaching-in-progress').length;
@@ -579,7 +626,7 @@ function renderCertifications() {
     <section class="panel"><div class="panel-heading"><div><h2>Employee Certification Status</h2><p>Only certified employees may be deployed to active stores</p></div></div><div class="table-wrap"><table><thead><tr><th>Employee</th><th>Batch</th><th>Assessment Score</th><th>Certification Status</th><th>Deployment</th><th></th></tr></thead><tbody>
       ${lifecycle.map(item => {
         const deployment = item.lifecycle === 'certified' ? 'Ready for Deployment' : item.lifecycle === 'for-certification' ? 'Not Yet Eligible' : 'Not Eligible';
-        return `<tr data-search="${escapeHtml(`${item.traineeName} ${item.batchName} ${item.lifecycle}`.toLowerCase())}"><td><strong>${escapeHtml(item.traineeName)}</strong><span>${escapeHtml(item.employeeId || '')} • ${escapeHtml(item.crewRole || '')}</span></td><td>${escapeHtml(item.batchName || '—')}</td><td>${item.score != null ? `${item.score}%` : '—'}</td><td>${lifecycleStatusBadge(item)}</td><td class="deployment-cell">${escapeHtml(deployment)}</td><td>${lifecycleActionButton(item)}</td></tr>`;
+        return `<tr data-search="${escapeHtml(`${item.traineeName} ${item.batchName} ${item.lifecycle}`.toLowerCase())}"><td><strong>${escapeHtml(item.traineeName)}</strong><span>${escapeHtml(item.employeeId || '')} • ${escapeHtml(item.crewRole || '')}</span></td><td>${escapeHtml(item.batchName || '—')}</td><td>${item.score != null ? escapeHtml(`${item.score}%`) : '—'}</td><td>${lifecycleStatusBadge(item)}</td><td class="deployment-cell">${escapeHtml(deployment)}</td><td>${lifecycleActionButton(item)}</td></tr>`;
       }).join('') || '<tr><td colspan="6">No assessed trainees yet — scores appear here once assessments are submitted.</td></tr>'}
     </tbody></table></div></section>`;
 
@@ -590,6 +637,9 @@ function renderCertifications() {
     { label: 'Certified', value: certified, icon: 'badge-check', tone: 'green', captionHtml: '<b class="positive">Eligible</b> for deployment' }
   ]);
 
+  const plans=document.createElement('section'); plans.className='panel';
+  plans.innerHTML=`<div class="panel-heading"><div><h2>Retraining register</h2><p>Record a passing reassessment after assignment, then review completion evidence.</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Retraining register"><table><thead><tr><th>Trainee</th><th>Batch</th><th>Plan</th><th>Status</th><th>Action</th></tr></thead><tbody>${latestTrainingCoaching.map(c=>`<tr><td>${escapeHtml(c.traineeName)}</td><td>${escapeHtml(c.batchName || '—')}</td><td>${escapeHtml(c.plan || 'Not available')}</td><td>${escapeHtml(c.status || 'Not available')}</td><td>${c.status==='Completed' ? 'Completed' : `<button class="review-btn" data-complete-coaching="${escapeHtml(c.id)}">Review Completion</button>`}</td></tr>`).join('') || '<tr><td colspan="5">No retraining assignments recorded.</td></tr>'}</tbody></table></div>`;
+  pageContent.append(plans);
   initIcons();
 }
 
@@ -600,11 +650,11 @@ function renderProgress() {
   const needsCoaching = lifecycle.filter(i => i.lifecycle === 'needs-coaching').length;
   const coachingInProgress = lifecycle.filter(i => i.lifecycle === 'coaching-in-progress').length;
   const forCertification = lifecycle.filter(i => i.lifecycle === 'for-certification').length;
-  const certified = lifecycle.filter(i => i.lifecycle === 'certified').length;
-  const certifiableTotal = certified + forCertification + needsCoaching + coachingInProgress;
+  const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
+  const certifiableTotal = new Set(lifecycle.filter(i=>i.lifecycle!=='pending').map(i=>i.employeeId || i.traineeName)).size;
   const certRate = certifiableTotal ? Math.round((certified / certifiableTotal) * 100) : 0;
   const overallCompletion = latestTrainingBatches.length
-    ? Math.round(latestTrainingBatches.reduce((sum, b) => sum + (b.progress || 0), 0) / latestTrainingBatches.length)
+    ? Math.round(latestTrainingBatches.reduce((sum, b) => sum + (Number(b.progress) || 0), 0) / latestTrainingBatches.length)
     : 0;
 
   const ranked = latestTrainingBatches.slice().sort((a, b) => (b.progress || 0) - (a.progress || 0));
@@ -612,21 +662,21 @@ function renderProgress() {
   const focusItems = [];
   const pendingCount = lifecycle.filter(i => i.lifecycle === 'pending').length;
   if (pendingCount) focusItems.push({ dot: 'red', icon: 'clipboard-alert', title: 'Complete pending assessments', desc: `${pendingCount} trainee${pendingCount === 1 ? '' : 's'} still need${pendingCount === 1 ? 's' : ''} competency evaluation.`, small: 'High priority' });
-  if (needsCoaching) focusItems.push({ dot: 'yellow', icon: 'rotate-ccw', title: 'Coach trainees below standard', desc: `${needsCoaching} trainee${needsCoaching === 1 ? '' : 's'} scored below the 80% passing requirement.`, small: 'Due this week' });
+  if (needsCoaching) focusItems.push({ dot: 'yellow', icon: 'rotate-ccw', title: 'Coach trainees below standard', desc: `${needsCoaching} trainee${needsCoaching === 1 ? '' : 's'} scored below the 80% passing requirement.`, small: 'Reassessment required' });
   if (forCertification) focusItems.push({ dot: 'green', icon: 'badge-check', title: 'Review certification-ready trainees', desc: `${forCertification} trainee${forCertification === 1 ? '' : 's'} passed assessment and ${forCertification === 1 ? 'is' : 'are'} awaiting certification.`, small: 'Ready for review' });
 
   pageContent.innerHTML = `
     <div class="welcome-row"><div><h1 tabindex="-1">Training Progress</h1><p>Monitor completion rates, certification results, and coaching needs.</p></div><div class="date-control"><i data-lucide="calendar-range"></i><span>July 2026</span></div></div>
     <div class="stats-grid" id="progressStats"></div>
     <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Batch Completion Ranking</h2><p>Current completion percentage by training batch</p></div></div><div class="branch-list">
-      ${ranked.map((batch, index) => `<article class="branch-row"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)} • ${batch.traineeCount ?? 0} trainees</span></div><div class="score"><strong>${batch.progress ?? 0}%</strong><div><span style="width:${batch.progress ?? 0}%"></span></div></div><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></article>`).join('') || '<p>No batches yet.</p>'}
+      ${ranked.map((batch, index) => `<article class="branch-row"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)} • ${escapeHtml(batch.traineeCount ?? '—')} trainees</span></div><div class="score"><strong>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</strong><div><span style="width:${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%"></span></div></div><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></article>`).join('') || '<p>No batches yet.</p>'}
     </div></section><section class="panel"><div class="panel-heading"><div><h2>Trainer Focus</h2><p>Recommended training priorities</p></div></div><div class="timeline">
       ${focusItems.map(item => `<div class="timeline-item"><span class="dot ${item.dot}"><i data-lucide="${item.icon}"></i></span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.desc)}</p><small>${escapeHtml(item.small)}</small></div></div>`).join('') || '<p>No outstanding training priorities right now.</p>'}
     </div></section></div>`;
 
   renderStatsGrid(document.getElementById('progressStats'), [
-    { label: 'Overall Completion', value: `${overallCompletion}%`, icon: 'trending-up', tone: 'red', captionHtml: 'Average across assigned batches' },
-    { label: 'Certification Rate', value: `${certRate}%`, icon: 'badge-check', tone: 'green', captionHtml: `<b class="positive">${certified} certified</b> trainees` },
+    { label: 'Overall Completion', value: latestTrainingBatches.length && latestTrainingBatches.every(b=>b.progress != null && Number.isFinite(Number(b.progress)) && Number(b.progress)>=0 && Number(b.progress)<=100) ? `${overallCompletion}%` : '—', icon: 'trending-up', tone: 'red', captionHtml: 'Average across assigned batches' },
+    { label: 'Certification Rate', value: certifiableTotal ? `${certRate}%` : '—', icon: 'badge-check', tone: 'green', captionHtml: `<b class="positive">${certified} certified</b> trainees` },
     { label: 'Coaching Needed', value: needsCoaching + coachingInProgress, icon: 'users', tone: 'orange', captionHtml: 'Across all batches' }
   ]);
 
@@ -656,8 +706,8 @@ function renderOverviewBatchList() {
   container.innerHTML = ranked.map((batch, index) => `
     <article class="branch-row" data-search="${escapeHtml(`${batch.name} ${batch.status} ${batch.progress}`.toLowerCase())}">
       <div class="branch-rank">${index + 1}</div>
-      <div class="branch-name"><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)} • ${batch.traineeCount ?? 0} trainees</span></div>
-      <div class="score"><strong>${batch.progress ?? 0}%</strong><div><span style="width:${batch.progress ?? 0}%"></span></div></div>
+      <div class="branch-name"><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)} • ${escapeHtml(batch.traineeCount ?? '—')} trainees</span></div>
+      <div class="score"><strong>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</strong><div><span style="width:${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%"></span></div></div>
       <span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span>
     </article>`).join('') || '<p>No training batches yet.</p>';
 }
@@ -703,16 +753,16 @@ function renderOverviewActionTable() {
   const alertBody = document.getElementById('overviewAlertBody');
   if (!tbody) return;
 
-  const order = { pending: 0, 'needs-coaching': 1, 'for-certification': 2 };
+  const order = { pending: 0, 'needs-coaching': 1, 'for-certification': 2, 'requirements-incomplete':3 };
   const actionable = buildTrainingLifecycle()
     .filter(item => item.lifecycle in order)
     .sort((a, b) => order[a.lifecycle] - order[b.lifecycle])
-    .slice(0, 5);
+    ;
 
   const requirementLabel = {
     pending: 'Competency Assessment',
     'needs-coaching': 'Coaching Required',
-    'for-certification': 'Final Certification'
+    'for-certification': 'Final Certification', 'requirements-incomplete':'Attendance or assessment requirements incomplete'
   };
 
   tbody.innerHTML = actionable.map(item => `
@@ -742,20 +792,20 @@ function renderOverview() {
   pageContent.innerHTML = overviewHTML;
 
   const lifecycle = buildTrainingLifecycle();
-  const assignedTrainees = latestTrainingBatches.reduce((sum, b) => sum + (b.traineeCount || 0), 0);
+  const assignedTrainees = latestTrainingBatches.reduce((sum, b) => sum + (Number(b.traineeCount) || 0), 0);
   const activeBatches = latestTrainingBatches.filter(b => b.status === 'Ongoing' || b.status === 'In Progress').length;
   const sessionsCompleted = latestTrainingSessions.filter(s => Array.isArray(s.attendance) && s.attendance.length).length;
   const sessionsUpcoming = latestTrainingSessions.filter(s => s.status === 'Upcoming' || s.status === 'Scheduled').length;
   const pendingCount = lifecycle.filter(i => i.lifecycle === 'pending').length;
-  const certified = lifecycle.filter(i => i.lifecycle === 'certified').length;
-  const certifiableTotal = lifecycle.filter(i => ['certified', 'for-certification', 'needs-coaching', 'coaching-in-progress'].includes(i.lifecycle)).length;
+  const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
+  const certifiableTotal = new Set(lifecycle.filter(i=>i.lifecycle!=='pending').map(i=>i.employeeId || i.traineeName)).size;
   const certRate = certifiableTotal ? Math.round((certified / certifiableTotal) * 100) : 0;
 
   renderStatsGrid(document.getElementById('overviewStats'), [
-    { label: 'Assigned Trainees', value: assignedTrainees, icon: 'users', tone: 'red', captionHtml: `<b class="positive">${activeBatches} active batch${activeBatches === 1 ? '' : 'es'}</b> this month` },
+    { label: 'Assigned Trainees', value: latestTrainingBatches.every(b=>b.traineeCount != null && Number.isInteger(Number(b.traineeCount)) && Number(b.traineeCount)>=0) ? assignedTrainees : '—', icon: 'users', tone: 'red', captionHtml: `<b class="positive">${activeBatches} active batch${activeBatches === 1 ? '' : 'es'}</b> this month` },
     { label: 'Sessions Completed', value: `${sessionsCompleted}/${latestTrainingSessions.length}`, icon: 'calendar-check', tone: 'yellow', captionHtml: `${sessionsUpcoming} session${sessionsUpcoming === 1 ? '' : 's'} upcoming` },
     { label: 'Pending Assessments', value: pendingCount, icon: 'clipboard-list', tone: 'orange', captionHtml: pendingCount ? '<b class="negative">Due before deployment</b>' : 'All caught up' },
-    { label: 'Certification Rate', value: `${certRate}%`, icon: 'badge-check', tone: 'green', captionHtml: `<b class="positive">${certified} certified</b> employees` }
+    { label: 'Certification Rate', value: certifiableTotal ? `${certRate}%` : '—', icon: 'badge-check', tone: 'green', captionHtml: `<b class="positive">${certified} certified</b> employees` }
   ]);
 
   renderOverviewBatchList();
@@ -855,10 +905,10 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     doc.setFontSize(13);
     doc.setTextColor(40, 40, 40);
     doc.text(`has successfully completed the ${batch || 'assigned'} training program`, w / 2, cursorY + 184, { align: 'center' });
-    doc.text(`with an assessment score of ${score || 'Passing'}, meeting all competency`, w / 2, cursorY + 202, { align: 'center' });
+    doc.text(`with an assessment score of ${score || 'Not available'}, meeting all competency`, w / 2, cursorY + 202, { align: 'center' });
     doc.text(`requirements for deployment as ${role || 'Crew'}.`, w / 2, cursorY + 220, { align: 'center' });
 
-    const dateStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-US', { timeZone:'Asia/Manila', year: 'numeric', month: 'long', day: 'numeric' });
     doc.setFontSize(10.5);
     doc.setTextColor(90, 90, 90);
     doc.text(`Issued on ${dateStr}`, w / 2, cursorY + 244, { align: 'center' });
@@ -871,7 +921,7 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     doc.setFont('times', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(30, 30, 30);
-    doc.text('Michael Dela Cruz', leftX, h - 74, { align: 'center' });
+    doc.text(window.storeTrainerBackend?.getUser()?.name || 'Store Trainer', leftX, h - 74, { align: 'center' });
     doc.setFont('times', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(90, 90, 90);
@@ -906,6 +956,7 @@ const SECTION_RENDERERS = {
   assessments: null, // assessments tab's static shell lives in HTML markup rendered below
   certifications: renderCertifications,
   progress: renderProgress,
+  reports: renderTrainerReports,
   settings: renderSettingsSection
 };
 
@@ -924,6 +975,12 @@ const ASSESSMENTS_SHELL = `
 
 function renderSection(section, { preserveScroll = false } = {}) {
   const target = section || 'overview';
+  if (settingsDirty && pageContent.dataset.currentSection === 'settings' && target !== 'settings') {
+    if (!confirm('Discard your unsaved settings?')) { syncTrainerNav('settings'); return; }
+    settingsDirty = false; pageContent.dataset.settingsDirty='false';
+  }
+  if (preserveScroll && target === 'settings') return;
+  if (preserveScroll && target === 'reports') {updateTrainerReport(); enhanceTrainerSection(target); return;}
 
   if (target === 'assessments') {
     pageContent.innerHTML = ASSESSMENTS_SHELL;
@@ -933,6 +990,7 @@ function renderSection(section, { preserveScroll = false } = {}) {
   }
 
   pageContent.dataset.currentSection = target;
+  enhanceTrainerSection(target);
   initIcons();
 
   if (!preserveScroll) {
@@ -966,9 +1024,12 @@ document.addEventListener('click', e => {
   const downloadBtn = e.target.closest('.cert-download-btn');
   if (downloadBtn) {
     const { name, batch, score, role } = downloadBtn.dataset;
+    if (downloadBtn.disabled || trainerPendingDownloads.has(name+'|'+batch)) return;
+    trainerPendingDownloads.add(name+'|'+batch);
+    downloadBtn.disabled = true;
     generateCertificatePDF({ name, batch, score, role }).then(ok => {
       if (ok) showToast(`Certificate for ${name} downloaded.`);
-    });
+    }).finally(()=>{trainerPendingDownloads.delete(name+'|'+batch);downloadBtn.disabled = false;});
     return;
   }
 
@@ -997,7 +1058,7 @@ document.addEventListener('click', e => {
   // --- Assessments/Overview/Certifications: assess a pending trainee (shared across all three) ---
   const trainee = e.target.closest('[data-trainee]');
   if (trainee) {
-    const currentScore = Number(trainee.dataset.score);
+    const currentScore = trainee.dataset.score === undefined || trainee.dataset.score === '' ? NaN : Number(trainee.dataset.score);
     modalMode = 'assessment';
     modalContext = {
       name: trainee.dataset.trainee,
@@ -1033,16 +1094,24 @@ document.addEventListener('click', e => {
 
   // --- Settings: save profile/notification changes ---
   if (e.target.closest('.save-settings')) {
+    const button=e.target.closest('.save-settings');
+    if(button.disabled) return;
+    const settingsButtons=[...pageContent.querySelectorAll('.save-settings')];
+    settingsButtons.forEach(b=>b.disabled=true);
     getStoreTrainerBackend()
       .then(backend => backend.saveTrainerSettings(pageContent))
-      .then(() => showToast('Settings updated successfully.'))
-      .catch(error => showBackendError(error, 'save your settings'));
+      .then(() => {settingsDirty=false; pageContent.dataset.settingsDirty='false'; showToast('Settings updated successfully.');})
+      .catch(error => {
+        let inline=pageContent.querySelector('#trainerSettingsError');
+        if(!inline){inline=document.createElement('p');inline.id='trainerSettingsError';inline.setAttribute('role','alert');button.after(inline);}
+        inline.textContent=error.message+' Your settings draft is retained. Retry Save.';
+      }).finally(()=>settingsButtons.forEach(b=>b.disabled=false));
     return;
   }
 
   // --- Topbar: notification bell (notifications.js owns the real dropdown; this is the pre-swap fallback) ---
   if (e.target.closest('.notification-btn')) {
-    showToast('You have 3 items requiring your attention.');
+    showToast(trainingReady ? 'Review current training requirements in Overview.' : 'Training records are not available yet.');
     return;
   }
 
@@ -1070,10 +1139,15 @@ function updateAssessmentPreview() {
     return;
   }
 
-  const score = Math.max(0, Math.min(100, Number(scoreInput.value) || 0));
+  const score = Number(scoreInput.value);
+  if (!Number.isInteger(score) || score < 0 || score > 100) {
+    preview.textContent='Enter a whole-number score from 0 to 100.';
+    if(saveBtn)saveBtn.disabled=modalBusy;
+    return;
+  }
   const passed = score >= 80;
   preview.classList.toggle('passed', passed);
-  preview.innerHTML = `<i data-lucide="${passed ? 'circle-check' : 'rotate-ccw'}"></i><span><strong>${score}% — ${passed ? 'Passed' : 'Reassessment Required'}</strong><small>${passed ? 'Eligible to proceed to certification review.' : 'Scores below 80% cannot proceed to certification.'}</small></span>`;
+  preview.innerHTML = `<i data-lucide="${passed ? 'circle-check' : 'rotate-ccw'}"></i><span><strong>${score}% — ${passed ? 'Passed' : 'Reassessment Required'}</strong><small>${passed ? 'Passing score; attendance and all other recorded requirements must also be verified.' : 'Scores below 80% cannot proceed to certification.'}</small></span>`;
   if (saveBtn && modalMode === 'assessment') saveBtn.disabled = false;
   initIcons();
 }
@@ -1085,10 +1159,26 @@ modal.addEventListener('click', event => {
 });
 
 document.getElementById('saveReview').addEventListener('click', async () => {
+  if (modalBusy) return;
+  modalBusy = true;
+  const submit = document.getElementById('saveReview');
+  submit.disabled = true;
+  const draftControls=[...modal.querySelectorAll('input,textarea,select,button:not(#saveReview)')].map(control=>[control,control.disabled]);
+  draftControls.forEach(([control])=>control.disabled=true);
+  document.getElementById('trainerInlineError').textContent = '';
+  try {
   const mode = modalMode;
   const context = modalContext;
 
   switch (mode) {
+    case 'completecoaching': {
+      try {
+        const backend=await getStoreTrainerBackend();
+        await backend.completeCoaching(context.id,note.value.trim());
+        modalDirty=false; modalBusy=false; closeReview();showToast('Retraining completion saved.');
+      } catch(error) {showBackendError(error,'complete retraining');}
+      break;
+    }
     case 'batchnote': {
       const select = document.getElementById('modalBatchSelect');
       const batchId = select?.value;
@@ -1097,14 +1187,14 @@ document.getElementById('saveReview').addEventListener('click', async () => {
       const noteText = note.value.trim();
 
       if (!batchId || !batchName || !noteText) {
-        showToast('Select a batch and enter a note before saving.');
+        showBackendError(new Error('Select a batch and enter a note before saving.'), 'validate batch note');
         return;
       }
 
       try {
         const backend = await getStoreTrainerBackend();
         await backend.addBatchNote(batchId, batchName, noteText);
-        closeReview();
+        modalDirty = false; modalBusy = false; closeReview();
         showToast(`Note added to ${batchName}.`);
       } catch (error) {
         showBackendError(error, 'save the batch note');
@@ -1120,8 +1210,9 @@ document.getElementById('saveReview').addEventListener('click', async () => {
         const backend = await getStoreTrainerBackend();
         const sessionNotes = note.value.trim();
         const checks = document.querySelectorAll('#modalListContent .attendance-check');
+        if (Array.from(checks).some(cb=>cb.dataset.requiresReview === 'true' && cb.dataset.reviewed !== 'true')) throw new Error('Review every attendance checkbox, or use Mark all present, before saving. Use Confirm absent for each absence.');
         const absentees = Array.from(checks).filter(cb => !cb.checked).map(cb => cb.dataset.name);
-        const trainees = session?.attendance?.map(a => a.traineeName) || session?.roster || [];
+        const trainees = [...new Set([...(session?.roster || []),...(session?.attendance || []).map(a=>a.traineeName)])];
 
         if (sessionType === 'scheduled' || sessionType === 'completed') {
           const result = await backend.saveAttendance({
@@ -1130,10 +1221,11 @@ document.getElementById('saveReview').addEventListener('click', async () => {
             batchName,
             trainees,
             absentees,
+            sessionDate:document.getElementById('modalSessionDate').value,
             notes: sessionNotes
           });
 
-          closeReview();
+          modalDirty = false; modalBusy = false; closeReview();
           showToast(
             sessionType === 'completed'
               ? `Attendance updated: ${result.presentCount}/${result.total} present for ${sessionName}.`
@@ -1141,7 +1233,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
           );
         } else {
           await backend.saveSessionNotes(sessionId, sessionName, sessionNotes);
-          closeReview();
+          modalDirty = false; modalBusy = false; closeReview();
           showToast(`Preparation notes saved for ${sessionName}.`);
         }
       } catch (error) {
@@ -1153,7 +1245,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
     case 'coaching': {
       const plan = note.value.trim();
       if (!plan) {
-        showToast('Describe the coaching plan before saving.');
+        showBackendError(new Error('Describe the coaching plan before saving.'), 'validate coaching');
         note.focus();
         return;
       }
@@ -1165,7 +1257,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
           batchName: context.batch,
           plan
         });
-        closeReview();
+        modalDirty = false; modalBusy = false; closeReview();
         showToast(`Coaching plan assigned to ${context.name}. They'll stay off the certification list until it's completed.`);
       } catch (error) {
         showBackendError(error, 'assign this coaching plan');
@@ -1185,7 +1277,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
         });
 
         const ok = await generateCertificatePDF({ name: context.name, batch: context.batch, score: `${data.assessmentScore}%`, role: context.role });
-        closeReview();
+        modalDirty = false; modalBusy = false; closeReview();
         showToast(ok
           ? `${context.name} certified. Their certificate downloaded — deployment is now unblocked.`
           : `${context.name} is certified, but the certificate file didn't download. Try "Download Certificate" from the Certifications tab.`);
@@ -1200,15 +1292,19 @@ document.getElementById('saveReview').addEventListener('click', async () => {
       const traineeName = nameInput ? nameInput.value.trim() : '';
 
       if (!traineeName) {
-        showToast('Enter a trainee name before creating the assessment.');
+        showBackendError(new Error('Enter a trainee name before creating the assessment.'), 'validate trainee');
         if (nameInput) nameInput.focus();
         return;
       }
 
       try {
         const backend = await getStoreTrainerBackend();
-        await backend.createAssessment({ traineeName, notes: note.value.trim() });
-        closeReview();
+        await backend.createAssessment({ traineeName,
+          employeeId:document.getElementById('modalEmployeeInput').value,
+          trainingType:document.getElementById('modalTrainingInput').value,
+          batchName:document.getElementById('modalBatchSelect').selectedOptions[0]?.dataset.name || '',
+          notes: note.value.trim() });
+        modalDirty = false; modalBusy = false; closeReview();
         showToast(`Assessment created for ${traineeName}.`);
       } catch (error) {
         showBackendError(error, 'create the assessment');
@@ -1219,8 +1315,8 @@ document.getElementById('saveReview').addEventListener('click', async () => {
     case 'assessment': {
       const scoreInput = document.getElementById('modalScoreInput');
       const rawScore = scoreInput?.value;
-      if (rawScore === '' || rawScore === null || rawScore === undefined || !Number.isFinite(Number(rawScore)) || Number(rawScore) < 0 || Number(rawScore) > 100) {
-        showToast('Enter a valid score from 0 to 100.');
+      if (rawScore === '' || rawScore === null || rawScore === undefined || !Number.isInteger(Number(rawScore)) || Number(rawScore) < 0 || Number(rawScore) > 100) {
+        showBackendError(new Error('Enter a whole-number score from 0 to 100.'), 'validate score');
         scoreInput?.focus();
         return;
       }
@@ -1229,7 +1325,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
       try {
         const backend = await getStoreTrainerBackend();
         if (!context.assessmentId) {
-          closeReview();
+          modalDirty = false; modalBusy = false; closeReview();
           showToast('This record could not be found. Refresh the page and try again.');
           break;
         }
@@ -1244,7 +1340,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
           remarks: note.value.trim()
         });
 
-        closeReview();
+        modalDirty = false; modalBusy = false; closeReview();
         showToast(`${context.name} recorded at ${saved.score}% — ${saved.result}.`);
       } catch (error) {
         showBackendError(error, 'save the assessment');
@@ -1253,10 +1349,11 @@ document.getElementById('saveReview').addEventListener('click', async () => {
     }
 
     default:
-      closeReview();
+      modalDirty = false; modalBusy = false; closeReview();
       showToast('Changes saved successfully.');
       break;
   }
+  } finally { modalBusy = false; draftControls.forEach(([control,disabled])=>control.disabled=disabled);submit.disabled = false; }
 });
 
 document.getElementById('globalSearch').addEventListener('input', event => {
@@ -1279,10 +1376,170 @@ document.addEventListener('DOMContentLoaded', () => {
         latestTrainingCoaching = data.coaching || [];
         latestTrainingActivities = data.activities || [];
 
+        trainingReady = data.ready === true;
+        trainingErrors = data.errors || {};
         renderSection(pageContent.dataset.currentSection || 'overview', { preserveScroll: true });
       });
     })
     .catch(error => {
+      trainingErrors = {initialization:error.message};
+      enhanceTrainerSection(pageContent.dataset.currentSection || 'overview');
       showBackendError(error, 'load saved training records');
     });
 });
+
+/* Persona-scoped resilience, navigation and reporting. */
+const trainerReportSelection = {type:'attendance',from:'',to:''};
+function trainerData() {
+  return {sessions:latestTrainingSessions,assessments:latestTrainingAssessments,certifications:latestTrainingCertifications,coaching:latestTrainingCoaching};
+}
+function syncTrainerNav(section) {
+  document.querySelectorAll('.nav-item[data-section]').forEach(button => {
+    button.classList.toggle('active',button.dataset.section === section);
+    if (button.dataset.section === section) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+}
+function enhanceTrainerSection(section) {
+  syncTrainerNav(section);
+  pageContent.querySelectorAll('.table-wrap').forEach((table,index)=>{
+    table.tabIndex=0; table.setAttribute('role','region');
+    table.setAttribute('aria-label',`${section} table ${index+1}, scroll to see all columns`);
+  });
+  pageContent.querySelectorAll('.date-control span').forEach(span=>span.textContent=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',dateStyle:'long'}).format(new Date()));
+  pageContent.querySelectorAll('.trainer-load-error').forEach(el=>el.remove());
+  if (!trainingReady && section !== 'settings') {
+    const state = document.createElement('div'); state.className='trainer-load-error'; state.setAttribute('role','status');
+    state.innerHTML = Object.keys(trainingErrors).length
+      ? `<strong>Training records could not be fully loaded.</strong><p>${escapeHtml(Object.values(trainingErrors).join(' '))}</p><button class="secondary-btn" id="trainerRetry">Retry loading</button>`
+      : '<strong>Loading training records…</strong><p>Metrics and actions are available after all six sources load.</p>';
+    pageContent.prepend(state);
+    pageContent.querySelectorAll('.stat-card strong').forEach(el=>el.textContent='—');
+    pageContent.querySelectorAll('tbody').forEach(body=>body.innerHTML='<tr><td colspan="8">Training records are not available yet.</td></tr>');
+    pageContent.querySelectorAll('.branch-list,.timeline').forEach(el=>el.textContent='Training records are not available yet.');
+    pageContent.querySelectorAll('button:not(#trainerRetry):not([data-open-section])').forEach(el=>el.disabled=true);
+    const title = pageContent.querySelector('#overviewAlertTitle');
+    const body = pageContent.querySelector('#overviewAlertBody');
+    if (title) title.textContent='Training requirements are not available yet';
+    if (body) body.textContent='Wait for the records to load or retry after a connection failure.';
+  }
+  pageContent.querySelectorAll('.attention-grid').forEach(el=>el.remove());
+  if (section==='overview' && trainingReady) renderTrainerAttention();
+  if (trainingReady) {
+    const user=window.storeTrainerBackend?.getUser();
+    const profile=document.querySelector('.user-profile strong'); if(profile)profile.textContent=user?.name || 'Store Trainer';
+    const avatar=document.querySelector('.user-profile .avatar');if(avatar)avatar.textContent=traineeInitials(user?.name || 'Store Trainer');
+    if(section==='overview'){const h=pageContent.querySelector('h1');if(h)h.textContent='Training Overview';}
+  }
+  const search = document.getElementById('globalSearch');
+  if (search.value) search.dispatchEvent(new Event('input'));
+}
+function renderTrainerAttention() {
+  const lifecycle=buildTrainingLifecycle();
+  const missingSessions=latestTrainingSessions.filter(s=>!Array.isArray(s.attendance) || !s.attendance.length || (s.roster || []).some(name=>!s.attendance.some(a=>a.traineeName===name && ['Present','Absent'].includes(a.status))));
+  const items = [
+    {icon:'clipboard-list',title:'Pending assessments',count:lifecycle.filter(a=>a.lifecycle==='pending').length,section:'assessments',text:'Record demonstrated competency. Missing scores remain unassessed.'},
+    {icon:'calendar-check',title:'Missing attendance',count:missingSessions.length,section:'sessions',text:'Verify each session roster and explicitly record attendance before certification.'},
+    {icon:'rotate-ccw',title:'Retraining requirements',count:lifecycle.filter(a=>['needs-coaching','coaching-in-progress'].includes(a.lifecycle)).length,section:'certifications',text:'Review below-standard assessments and outstanding coaching plans.'},
+    {icon:'badge-check',title:'Certification requirements',count:lifecycle.filter(a=>['requirements-incomplete','for-certification'].includes(a.lifecycle)).length,section:'certifications',text:'Check all recorded assessments, present attendance, and completed retraining. Passing a score alone does not establish eligibility.'}
+  ].filter(item=>item.count);
+  const grid=document.createElement('section'); grid.className='attention-grid'; grid.setAttribute('aria-label','Training items requiring attention');
+  grid.innerHTML=items.map(item=>`<article class="attention-card"><div class="attention-top"><i data-lucide="${item.icon}"></i><span class="trainer-badge">${item.count} to review</span></div><h3>${item.title}</h3><p>${item.text}</p><button class="review-btn" data-open-section="${item.section}" aria-label="Review Item: ${item.title}">Review Item <i data-lucide="arrow-right"></i></button></article>`).join('') || '<p>No outstanding requirements in the loaded records.</p>';
+  pageContent.querySelector('.stats-grid')?.after(grid);
+  const title=pageContent.querySelector('#overviewAlertTitle');
+  if(title) title.textContent=items.length ? `${items.length} training areas require review` : 'No outstanding requirements in the loaded records';
+  initIcons();
+}
+function renderTrainerReports() {
+  pageContent.innerHTML=`<div class="welcome-row"><div><h1 tabindex="-1">Training Reports</h1><p>Review training delivery, certification, and retraining records.</p></div></div><section class="panel"><div class="panel-heading"><div><h2>Report register</h2><p>CSV and printable PDF use the same report and inclusive period.</p></div></div><div class="trainer-report-controls"><label>Report type<select id="trainerReportType"><option value="attendance">Training Attendance &amp; Assessment</option><option value="certification">Certification &amp; Retraining</option></select></label><label>Period from<input type="date" id="trainerReportFrom"></label><label>Period to<input type="date" id="trainerReportTo"></label></div><div class="trainer-report-actions"><button class="primary-btn" id="trainerCSV">Download CSV</button><button class="secondary-btn" id="trainerPDF">Download PDF / Print</button></div><p class="trainer-report-note" id="trainerReportError" role="alert"></p><p class="trainer-report-note" id="trainerReportSummary" role="status"></p><div class="table-wrap" tabindex="0" role="region" aria-label="Report preview"><table id="trainerReportPreview"></table></div></section>`;
+  ['Type','From','To'].forEach(key=>{
+    const input=document.getElementById(`trainerReport${key}`); input.value=trainerReportSelection[key.toLowerCase()];
+    input.addEventListener('change',()=>{trainerReportSelection[key.toLowerCase()]=input.value; updateTrainerReport();});
+  });
+  updateTrainerReport();
+}
+function updateTrainerReport() {
+  const error=document.getElementById('trainerReportError'); if(!error) return;
+  error.textContent='';
+  try {
+    const report=TrainerReports.model(trainerData(),trainerReportSelection);
+    document.getElementById('trainerReportSummary').textContent=trainingReady ? `${report.summary}. ${report.rows.length} register rows.` : 'Training sources are not available yet.';
+    document.getElementById('trainerReportPreview').innerHTML=`<thead><tr>${report.headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${trainingReady ? report.rows.map(row=>`<tr>${row.map(cell=>`<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">No records match this report and period.</td></tr>' : '<tr><td colspan="8">Training records are not available yet.</td></tr>'}</tbody>`;
+    ['trainerCSV','trainerPDF'].forEach(id=>document.getElementById(id).disabled=!trainingReady);
+  } catch(err) {error.textContent=err.message; ['trainerCSV','trainerPDF'].forEach(id=>document.getElementById(id).disabled=true);}
+}
+function trainerReportMetadata(report) {
+  const user=window.storeTrainerBackend?.getUser();
+  return [
+    ['Bee-to-Bee Operations',report.title],['Report identifier',`TRN-${trainerReportSelection.type.toUpperCase()}-${Date.now()}`],
+    ['Reporting period',report.period],['Period date fields',report.basis],
+    ['Generated (Asia/Manila)',new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'long',timeStyle:'long'}).format(new Date())],
+    ['Responsible user',user?.name || 'Not available'],['Department / role','Training / Store Trainer'],['Scope',report.scope],
+    ['Summary',report.summary],['Undated source records',report.undated],['Requirements catalogue','Not available; eligibility checks use all recorded batch sessions and employee assessments.']
+  ];
+}
+async function exportTrainerReport(format) {
+  const error=document.getElementById('trainerReportError'); error.textContent='';
+  const buttons=['trainerCSV','trainerPDF'].map(id=>document.getElementById(id));
+  if(!trainingReady || buttons.some(button=>button.dataset.busy)) return;
+  buttons.forEach(button=>{button.disabled=true;button.dataset.busy='true';});
+  try {
+    const report=TrainerReports.model(trainerData(),trainerReportSelection), metadata=trainerReportMetadata(report);
+    if(format==='csv') {
+      const csv=[...metadata,[],report.headers,...report.rows,[],['Reviewed by: ____________________    Date: __________'],['Confidential — Bee-to-Bee Operations. Authorized internal use only.']].map(row=>row.map(TrainerReports.csvCell).join(',')).join('\r\n');
+      const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+      const link=document.createElement('a'); link.href=url;link.download=`Store-Trainer-${trainerReportSelection.type}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    } else {
+      if(!window.jspdf?.jsPDF) throw new Error('PDF library is unavailable. Check your connection and retry.');
+      const logo=await loadLogoDataUrl();
+      if(!logo) throw new Error('The Bee-to-Bee logo could not load. Retry the branded export.');
+      const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'a4'});
+      const w=pdf.internal.pageSize.getWidth(),h=pdf.internal.pageSize.getHeight(); let y=42;
+      function paper(){pdf.setFillColor(255,255,255);pdf.rect(0,0,w,h,'F');}
+      paper();
+      pdf.addImage(logo.url,'PNG',36,24,48,48*logo.ratio);
+      pdf.setTextColor(120,31,43); pdf.setFont('helvetica','bold');pdf.setFontSize(18);pdf.text('Bee-to-Bee Operations',100,y);y+=24;pdf.setFontSize(15);pdf.text(report.title,100,y);y+=32;
+      pdf.setTextColor(45,45,45);pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+      function line(text) {
+        for(const part of pdf.splitTextToSize(String(text),w-72)) {
+          if(y>h-64) {pdf.addPage();paper();y=36;}
+          pdf.text(part,36,y);y+=14;
+        }
+      }
+      metadata.slice(1).filter(([key])=>!['Period date fields','Scope','Undated source records','Requirements catalogue'].includes(key)).forEach(([key,value])=>line(`${key}: ${value}`));y+=12;
+      const widths=[88,72,108,105,130,82,82,100]; const usable=w-72; const scale=usable/widths.reduce((a,b)=>a+b,0);
+      function row(cells,header=false) {
+        pdf.setFont('helvetica',header?'bold':'normal');pdf.setFontSize(8);
+        const wrapped=cells.map((cell,i)=>pdf.splitTextToSize(String(cell),widths[i]*scale-10));
+        const height=Math.max(...wrapped.map(lines=>lines.length))*11+12;
+        if(y+height>h-55) {pdf.addPage();paper();y=36;if(!header)row(report.headers,true);}
+        let x=36; if(header){pdf.setFillColor(245,239,240);pdf.rect(36,y,usable,height,'F');}
+        wrapped.forEach((lines,i)=>{pdf.text(lines,x+5,y+12);x+=widths[i]*scale;});y+=height;
+        pdf.setDrawColor(215,215,215);pdf.line(36,y,w-36,y);
+      }
+      row(report.headers,true);report.rows.forEach(cells=>row(cells));
+      if(!report.rows.length)line('No records match this report and period.');y+=24;
+      line('Reviewed by: ______________________________    Date: ______________');
+      const pages=pdf.internal.getNumberOfPages();
+      for(let page=1;page<=pages;page++){pdf.setPage(page);pdf.setFontSize(8);pdf.text('Confidential - Bee-to-Bee Operations. Authorized internal use only.',36,h-22);pdf.text(`Page ${page} of ${pages}`,w-100,h-22);}
+      pdf.save(`Store-Trainer-${trainerReportSelection.type}.pdf`);
+    }
+  } catch(err) {error.textContent=err.message;}
+  finally {buttons.forEach(button=>{delete button.dataset.busy;button.disabled=!trainingReady;});}
+}
+modal.addEventListener('input',()=>{modalDirty=true;});
+modal.addEventListener('change',()=>{modalDirty=true;});
+pageContent.addEventListener('input',()=>{if(pageContent.dataset.currentSection==='settings'){settingsDirty=true;pageContent.dataset.settingsDirty='true';}});
+window.addEventListener('beforeunload',event=>{if(modalDirty || settingsDirty){event.preventDefault();event.returnValue='';}});
+document.addEventListener('click',event=>{
+  const absent=event.target.closest('.attendance-absent');
+  if(absent){const cb=[...document.querySelectorAll('.attendance-check')].find(cb=>cb.dataset.name===absent.dataset.name);if(cb){cb.checked=false;cb.dispatchEvent(new Event('change',{bubbles:true}));modalDirty=true;}}
+  const complete=event.target.closest('[data-complete-coaching]');
+  if(complete){modalMode='completecoaching';modalContext={id:complete.dataset.completeCoaching};openReview('Review Retraining Completion','Record the actual completion evidence. Passing reassessments must be dated after assignment.','Save Completion');}
+  if(event.target.closest('#trainerRetry')) location.reload();
+  if(event.target.closest('#trainerCSV')) exportTrainerReport('csv');
+  if(event.target.closest('#trainerPDF')) exportTrainerReport('pdf');
+});
+renderSection('overview',{preserveScroll:true});
+
+document.addEventListener('keydown',event=>{if(event.key==='Escape' && modal.classList.contains('open')){event.stopImmediatePropagation();event.preventDefault();closeReview();}},true);
