@@ -1095,7 +1095,7 @@ async function searchAnalysisLocation(query){
 
         const places=await response.json();
         if(!places.length){
-            setAnalysisLocationMessage("Location not found. Try a municipality, landmark, or complete address.","error");
+            setAnalysisLocationMessage("No results for that search — try a nearby landmark, or click the map to drop a pin instead.","error");
             return;
         }
 
@@ -1575,7 +1575,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
             const data=await response.json();
             if(data.length===0){
-                setProposalLocationMessage("Location not found. Try a municipality, landmark, or complete address.","error");
+                setProposalLocationMessage("No results for that search — try a nearby landmark, or place the pin manually.","error");
                 return;
             }
 
