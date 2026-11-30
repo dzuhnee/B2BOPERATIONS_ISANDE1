@@ -4,19 +4,15 @@
     window.renderBDReports=()=>{
         const e=BDUI.escape;
         document.getElementById('pageContent').innerHTML=`<div class="page-header"><div><h1>Business Development Reports</h1><p class="subtitle">Registers of site applications and recorded department review progress.</p></div></div>
-        <section class="dashboard-section"><div class="bd-report-controls"><label>Report type<select id="bdReportType"><option value="register">Site Application Register</option><option value="progress">Site Evaluation &amp; Approval Progress</option></select></label><label>Period from<input type="date" id="bdReportFrom" value="${e(selection.from)}"></label><label>Period to<input type="date" id="bdReportTo" value="${e(selection.to)}"></label></div><div class="bd-report-controls"><p>Inclusive period uses <strong>application submission date</strong> (Asia/Manila). Legacy records use submittedDate when submittedAt is absent. Undated records appear only with no date limits. Review dates do not change the report period.</p><p>Scope: site applications returned by Firestore to this account. Unchanged bundled fixtures without authored metadata or attached evidence are hidden. This is not a verified-site or launch-readiness certification.</p><div class="bd-report-actions"><button class="csv-download-btn" id="bdCSV">Download CSV</button><button class="secondary-btn" id="bdPrint">Print / Save as PDF</button><button class="secondary-btn" id="bdReportRefresh">Refresh records</button></div><p id="bdReportError" class="bd-error" role="alert"></p><p id="bdReportSummary" role="status"></p></div><div id="bdReportPreview"></div></section>`;
+        <section class="dashboard-section"><div class="bd-report-controls"><label>Report type<select id="bdReportType"><option value="register">Site Application Register</option><option value="progress">Site Evaluation &amp; Approval Progress</option></select></label><label>Period from<input type="date" id="bdReportFrom" value="${e(selection.from)}"></label><label>Period to<input type="date" id="bdReportTo" value="${e(selection.to)}"></label></div><div class="bd-report-controls"><div class="bd-report-actions"><button class="csv-download-btn" id="bdCSV">Download CSV</button><button class="primary-btn" id="bdPrint">Print / Save as PDF</button></div><p id="bdReportError" class="bd-error" role="alert"></p></div><div id="bdReportPreview"></div></section>`;
         document.getElementById('bdReportType').value=selection.type;
         for(const [id,key] of [['bdReportType','type'],['bdReportFrom','from'],['bdReportTo','to']])document.getElementById(id).addEventListener('change',event=>{selection[key]=event.target.value;preview();});
         document.getElementById('bdCSV').onclick=()=>exportReport(false);
         document.getElementById('bdPrint').onclick=()=>exportReport(true);
-        document.getElementById('bdReportRefresh').onclick=async event=>{
-            const button=event.currentTarget;button.disabled=true;
-            try{await window.bdBackend.reload();preview();}catch(error){document.getElementById('bdReportError').textContent='Refresh failed. The previous snapshot remains visible. Retry refresh before exporting.';document.getElementById('bdCSV').disabled=true;document.getElementById('bdPrint').disabled=true;}finally{button.disabled=false;}
-        };
         preview();
     };
     function model(){
-        if(window.bdLoadState!=='ready')throw new Error('Applications are unavailable. Refresh records and retry.');
+        if(window.bdLoadState!=='ready')throw new Error('Applications are unavailable. Reload the page and retry.');
         return BDUI.reportModel(window.businessDevelopmentData.applications,selection);
     }
     function table(report){const e=BDUI.escape;return `<table class="${report.columns.length===8?'bd-report-progress':'bd-report-register'}"><thead><tr>${report.columns.map(c=>`<th scope="col">${e(c)}</th>`).join('')}</tr></thead><tbody>${report.rows.map(row=>`<tr>${row.map(value=>`<td>${e(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;}
@@ -24,8 +20,7 @@
         const error=document.getElementById('bdReportError');error.textContent='';
         try{
             const report=model();
-            document.getElementById('bdReportSummary').textContent=`${report.records.length} applications in the selected period. ${report.missingDates} records have no usable submission date.`;
-            document.getElementById('bdReportPreview').innerHTML=report.rows.length?`<div class="table-wrap" tabindex="0" role="region" aria-label="Report register, scroll for more columns">${table(report)}</div>`:'<p class="bd-empty">No applications match this reporting period.</p>';
+            document.getElementById('bdReportPreview').innerHTML=report.rows.length?`<div class="table-wrap" tabindex="0" role="region" aria-label="Report register, scroll for more columns">${table(report)}</div>`:'';
             document.getElementById('bdCSV').disabled=false;document.getElementById('bdPrint').disabled=false;
         }catch(err){error.textContent=err.message;document.getElementById('bdReportPreview').replaceChildren();document.getElementById('bdCSV').disabled=true;document.getElementById('bdPrint').disabled=true;}
     }

@@ -19,7 +19,7 @@ thead { display:table-header-group; }
 tr { break-inside:avoid; }
 footer { margin-top:28px; padding-top:16px; border-top:1px solid #bbb; font-size:9pt; }
 .report-toolbar { margin-bottom:24px; }
-button { padding:12px 18px; background:#42464a; color:white; border:0; cursor:pointer; }
+button { padding:12px 18px; background:#42464a; color:white; border:0; border-radius:10px; cursor:pointer; }
 button:hover { background:#30343a; }
 @media screen and (max-width:700px) { .report-metadata,.report-summary { grid-template-columns:1fr; } body { overflow-x:auto; } }
 th { white-space:nowrap; }

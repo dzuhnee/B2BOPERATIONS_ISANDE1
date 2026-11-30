@@ -44,6 +44,7 @@
 .bd-report-controls select,.bd-report-controls input { width:100%; margin:0; min-height:44px; font:inherit; }
 .bd-report-actions { display:flex; flex-wrap:wrap; gap:12px; }
 .bd-report-actions button { width:auto; }
+.bd-report-actions .primary-btn { padding:10px 18px; font:600 13px/1.2 Poppins,Arial,sans-serif; }
 .bd-error { color:#8b1e32; line-height:1.6; font-size:.875rem; }
 .bd-error:empty { display:none; }
 .bd-dashboard .proposal-modal-card { background:#f6f6f5; }
