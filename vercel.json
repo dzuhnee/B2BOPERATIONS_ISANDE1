@@ -2,6 +2,9 @@
   "buildCommand": "",
   "outputDirectory": "src",
   "framework": null,
+  "functions": {
+    "api/viability.js": { "maxDuration": 20 }
+  },
   "headers": [
     {
       "source": "/",
