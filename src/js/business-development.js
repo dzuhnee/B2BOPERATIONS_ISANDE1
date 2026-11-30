@@ -145,6 +145,22 @@ function siteScore(value){
     return value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : `${Number(value)}%`;
 }
 
+// Site IDs must follow the SP-YYYY-NNN convention shared by every department page
+// (department head, executive, legal, finance, operations). The register treats the
+// Firestore document ID as the site's identity across all personas, so a differently
+// shaped ID here reads as a different, longer site ID once it reaches the register.
+function nextSiteId(){
+    const year=new Date().getFullYear();
+    const prefix=`SP-${year}-`;
+    const used=[...businessDevelopmentData.applications,...businessDevelopmentData.archives]
+        .map(site=>site.id)
+        .filter(id=>typeof id==="string"&&id.startsWith(prefix))
+        .map(id=>Number(id.slice(prefix.length)))
+        .filter(Number.isFinite);
+    const next=(used.length?Math.max(...used):0)+1;
+    return `${prefix}${String(next).padStart(3,"0")}`;
+}
+
 
 function getRecommendationContext(siteId){
     const groups = businessDevelopmentData.recommendations || {};
@@ -2152,7 +2168,7 @@ async function submitNewSiteProposal(event){
     // box's text can be edited after a successful search without re-triggering one,
     // letting the stored location drift from what was actually geocoded.
     const location=document.getElementById("formattedAddress")?.value?.trim()||document.getElementById("locationSearch").value.trim();
-    const generatedId=window.bdDraftId || (window.bdDraftId=`SP-${crypto.randomUUID()}`);
+    const generatedId=window.bdDraftId || (window.bdDraftId=nextSiteId());
     window.bdPersistDraft?.();
     const municipality=document.getElementById("municipality").value.trim();
     const status=currentProposalAssessment.score>=85?"Recommended":"Pending Review";

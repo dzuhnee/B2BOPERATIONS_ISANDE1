@@ -9,6 +9,7 @@
     "vercel": "^68.0.0"
   },
   "scripts": {
+    "test:completeness": "node --test scripts/tests/persona-completeness.cjs",
     "test:hr": "node --test scripts/tests/hr-review.cjs",
     "test:finance": "node --test scripts/tests/finance-review.cjs",
     "test:legal": "node --test scripts/tests/legal-review.cjs",
