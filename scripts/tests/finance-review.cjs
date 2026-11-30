@@ -91,3 +91,29 @@ test('decision saving prevents duplicates, preserves a failed draft, and permits
   assert.equal(context.pendingDecision, null);
   assert.equal(context.savingDecision, false);
 });
+
+test('Finance excludes identified demo records and retains Sophia’s location-based proposal and new submissions', () => {
+  const nodes = new Map();
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, {textContent:'',innerHTML:'',value:'',classList:{toggle(){}},addEventListener(){},querySelectorAll(){return []}});
+    return nodes.get(id);
+  };
+  const context = {window:{departmentHeadData:{proposals:[]}},document:{body:{dataset:{}},getElementById:node,querySelectorAll:()=>[],addEventListener(){}},B2B:{bindModal(){},initShell(){},icon(){},badge:x=>x},console,Intl,Date};
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync('src/js/department-head-dashboard.js','utf8'),context);
+  vm.runInContext(fs.readFileSync('src/js/finance-head.js','utf8').replace('initializeFinanceHeadDashboard();',''),context);
+  const config = vm.runInContext('financeHeadConfig',context);
+  const controller = context.window.B2BDepartmentHead.initialize(config);
+  const proposal = id => ({id,site:'Philippines',location:'Bocaue, Bulacan',status:'Pending Review',history:[],deadline:'',submitted:'2026-11-28'});
+  controller.setApplications([...config.excludedProposalIds.map(proposal),proposal('SP-2026-80966'),proposal('new-real-proposal')]);
+  const visible = context.window.departmentHeadData.proposals;
+  assert.equal(visible.length,2);
+  assert.equal(visible[0].id,'SP-2026-80966');
+  assert.equal(visible[0].site,'Bocaue Municipal Hall reference site');
+  assert.equal(visible[0].latitude,14.79385);
+  assert.equal(visible[0].longitude,120.94295);
+  assert.match(visible[0].address,/Igulot, Bocaue, Bulacan/);
+  assert.equal(visible[0].referenceLocation,true);
+  assert.equal(visible[1].id,'new-real-proposal');
+  assert.equal(node('proposalCount').textContent,'2');
+});

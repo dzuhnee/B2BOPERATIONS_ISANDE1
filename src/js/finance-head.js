@@ -2,6 +2,28 @@
 const financeHeadConfig = {
     department: 'Finance',
     persistent: true,
+    // Demo/test records identified for removal from the Finance workspace.
+    // Explicit IDs leave future genuine submissions visible.
+    excludedProposalIds: [
+        'SP-2026-42148', 'SP-2026-74420', 'SP-2026-09526',
+        'SP-2026-13360', 'SP-2026-25911', 'SP-2026-84403',
+        'SP-2026-051', 'SP-2026-047', 'SP-2026-044',
+        'SP-2026-041', 'SP-2026-038', 'PROP-2026-014', 'SP-2026-027'
+    ],
+    locationNamedProposalIds: ['SP-2026-80966'],
+    // User-selected reference landmark; this does not verify the proposed property.
+    proposalLocationOverrides: {
+        'SP-2026-80966': {
+            site: 'Bocaue Municipal Hall reference site',
+            location: 'Bocaue, Bulacan',
+            address: 'Bocaue Municipal Hall, Igulot, Bocaue, Bulacan, Philippines (reference location)',
+            latitude: 14.79385,
+            longitude: 120.94295,
+            referenceLocation: true
+        }
+    },
+    hiddenSitePhotoIds: ['SP-2026-80966'],
+    hiddenDocumentNames: {'SP-2026-80966': ['_ (1).jpeg']},
     user: {
         name: 'Carlo Lim',
         initials: 'CL',

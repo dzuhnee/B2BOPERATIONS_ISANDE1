@@ -88,7 +88,7 @@ window.B2BDepartmentHead = (() => {
             /** Re-renders the current section, except Settings (it may hold unsaved input). */
             refresh() {
                 if (activeSection === 'settings') return;
-                const filters = ['tableSearch', 'statusFilter', 'locationFilter', 'sortFilter']
+                const filters = ['tableSearch', 'statusFilter', 'locationFilter', 'sortFilter', 'financeReportType', 'financeReportFrom', 'financeReportTo']
                     .map(id => [id, document.getElementById(id)?.value]);
                 renderSection(activeSection);
                 filters.forEach(([id, value]) => {
@@ -101,7 +101,14 @@ window.B2BDepartmentHead = (() => {
             setApplications(applications) {
                 dataLoaded = true;
                 loadError = '';
-                sourceApplications = applications;
+                const excludedIds = new Set(roleConfig.excludedProposalIds || []);
+                const locationNamedIds = new Set(roleConfig.locationNamedProposalIds || []);
+                sourceApplications = applications.filter(proposal => !excludedIds.has(proposal.id)).map(proposal => {
+                    const locationOverride = roleConfig.proposalLocationOverrides?.[proposal.id];
+                    if (locationOverride) return {...proposal, ...locationOverride};
+                    if (!locationNamedIds.has(proposal.id)) return proposal;
+                    return {...proposal, site: proposal.location || proposal.site};
+                });
                 mergeReviews();
                 this.refresh();
             },
@@ -204,7 +211,6 @@ window.B2BDepartmentHead = (() => {
 
         function renderStatCards() {
             return `
-                ${department === 'Finance' ? `<section class="panel finance-exposure"><div class="panel-heading"><div><h2>Lease exposure in assigned proposals</h2><p>${dataLoaded ? `${money(data.proposals.reduce((sum,p) => sum + (p.monthlyRent > 0 ? p.monthlyRent * 12 : 0), 0))} per year across ${data.proposals.filter(p => p.monthlyRent > 0).length} proposals with submitted rent. ${data.proposals.filter(p => !(p.monthlyRent > 0)).length} proposals have no rent figure. Annual exposure = monthly rent × 12; excludes deposits, fit-out and other costs.` : 'Loading lease figures from your assigned proposals…'}</p><button class="secondary-btn" type="button" id="exportFinanceReport">Download finance CSV</button></div></div></section>` : ''}
                 <div class="stats-grid five">
                     ${getStats().map(stat => `
                         <article class="stat-card">
@@ -214,7 +220,7 @@ window.B2BDepartmentHead = (() => {
                             <div>
                                 <span>${stat.label}</span>
                                 <strong>${department === 'Finance' && (!dataLoaded || loadError) ? '—' : stat.value}</strong>
-                                <small>${department === 'Finance' && (!dataLoaded || loadError) ? (loadError ? 'Reviews unavailable' : 'Loading reviews…') : stat.caption}</small>
+                                ${department === 'Finance' ? ((!dataLoaded || loadError) ? `<small>${loadError ? 'Reviews unavailable' : 'Loading reviews…'}</small>` : '') : `<small>${stat.caption}</small>`}
                             </div>
                         </article>
                     `).join('')}
@@ -414,12 +420,12 @@ window.B2BDepartmentHead = (() => {
                                 <article class="attention-card ${tone}">
                                     <div class="focus-card-top">
                                         <i data-lucide="${getAttentionIcon()}"></i>
-                                        ${B2B.badge(escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status))}
+                                        ${department === 'Finance' ? `<span class="status-badge finance-attention-status ${isOverdue(proposal) ? 'overdue' : proposal.status === 'Revision Requested' ? 'revision' : 'pending'}">${escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status)}</span>` : B2B.badge(escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status))}
                                     </div>
                                     <h3>${escapeHtml(proposal.site)}</h3>
                                     <p>${description}</p>
                                     <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">
-                                        Open review <i data-lucide="arrow-up-right"></i>
+                                        ${department === 'Finance' ? '<i data-lucide="eye"></i> Review Item' : 'Open review <i data-lucide="arrow-up-right"></i>'}
                                     </button>
                                 </article>
                             `;
@@ -515,6 +521,12 @@ window.B2BDepartmentHead = (() => {
 
         function renderSection(section) {
             activeSection = section;
+            document.querySelectorAll('.nav-item[data-section]').forEach(item => {
+                const current = item.dataset.section === section;
+                item.classList.toggle('active', current);
+                if (current) item.setAttribute('aria-current', 'page');
+                else item.removeAttribute('aria-current');
+            });
             let html = '';
 
             if (section === 'overview' || section === 'proposals') {
@@ -536,6 +548,21 @@ window.B2BDepartmentHead = (() => {
                     ${renderProposalTable()}
                     ${section === 'overview' ? `${department === 'Finance' ? '' : '<div style="height:22px"></div>'}${renderAttentionItems()}` : ''}
                 `;
+            } else if (section === 'reports' && department === 'Finance') {
+                html = `<div class="welcome-row"><div><h1>Finance reports</h1><p>Download assigned review data or export a report for printing or saving as PDF.</p></div></div>
+                    <section class="panel finance-reports" aria-label="Finance report exports">
+                        <div class="panel-heading"><div><h2>Assigned finance reviews</h2><p>Exports include all loaded assigned reviews, regardless of search filters.</p></div></div>
+                        <div class="finance-report-filters">
+                            <label for="financeReportType">Report Type<select id="financeReportType"><option value="cross-department">Cross department</option><option value="executive-franchise">Executive franchise</option></select></label>
+                            <label for="financeReportFrom">Period from<input id="financeReportFrom" type="date"></label>
+                            <label for="financeReportTo">Period to<input id="financeReportTo" type="date"></label>
+                        </div>
+                        <div class="finance-report-actions">
+                            <button class="secondary-btn" type="button" id="exportFinanceReport">Download finance CSV</button>
+                            <button class="primary-btn" type="button" id="exportPrintableReport">Export report</button>
+                        </div>
+                        <p class="finance-report-note" id="financeReportError" role="alert"></p>
+                    </section>`;
             } else if (section === 'progress') {
                 html = renderApprovalProgress();
             } else if (section === 'attention') {
@@ -620,7 +647,8 @@ window.B2BDepartmentHead = (() => {
 
             container.innerHTML = '<p class="uploaded-documents-note">Loading uploaded documents…</p>';
             try {
-                const documents = await store.listSiteDocuments(proposalId);
+                const hiddenNames = roleConfig.hiddenDocumentNames?.[proposalId] || [];
+                const documents = (await store.listSiteDocuments(proposalId)).filter(item => !hiddenNames.includes(item.name));
                 if (selectedProposal?.id !== proposalId) return; // another proposal was opened meanwhile
                 uploadedDocuments = new Map(documents.map(item => [item.id, item]));
                 container.innerHTML = documents.length
@@ -721,7 +749,7 @@ window.B2BDepartmentHead = (() => {
             const f = readFinance();
             const roi = f.projectedInvestment > 0 && Number.isFinite(f.annualNetReturn) ? (f.annualNetReturn / f.projectedInvestment * 100).toFixed(2) + '%' : 'Not available';
             const gap = Number.isFinite(f.availableBudget) && Number.isFinite(f.projectedInvestment) ? money(f.availableBudget - f.projectedInvestment) : 'Not available';
-            result.textContent = `Annual ROI: ${roi}. Budget remaining after investment: ${gap}. ${financeProblems().join('; ')}`;
+            result.textContent = roi === 'Not available' || gap === 'Not available' ? '' : `Annual ROI: ${roi}. Budget remaining after investment: ${gap}.`;
         }
         function renderProposalDetail() {
             const requirements = roleRequirements;
@@ -735,6 +763,7 @@ window.B2BDepartmentHead = (() => {
                             <h3>Proposal Overview</h3>
                             <div class="detail-section-body info-grid">
                                 <div class="info-item full"><span>Address</span><strong>${escapeHtml(selectedProposal.address)}</strong></div>
+                                ${selectedProposal.referenceLocation ? `<div class="info-item full"><span>Reference map pin</span><strong><a href="https://www.openstreetmap.org/?mlat=${selectedProposal.latitude}&mlon=${selectedProposal.longitude}#map=18/${selectedProposal.latitude}/${selectedProposal.longitude}" target="_blank" rel="noopener noreferrer">View Bocaue reference location</a></strong><span>User-selected reference landmark; the proposed property has not been verified.</span></div>` : ''}
                                 <div class="info-item"><span>Proposed Opening</span><strong>${escapeHtml(selectedProposal.opening)}</strong></div>
                                 <div class="info-item"><span>Business Development Officer</span><strong>${escapeHtml(selectedProposal.submittedBy)}</strong></div>
                                 <div class="info-item"><span>Overall site viability (not financial ROI)</span><strong class="score-large">${escapeHtml(selectedProposal.score)}%</strong></div>
@@ -801,7 +830,7 @@ window.B2BDepartmentHead = (() => {
                         <section class="detail-section">
                             <h3>Supporting Documents</h3>
                             <div class="detail-section-body document-list">
-                                ${selectedProposal.image ? `
+                                ${selectedProposal.image && !(roleConfig.hiddenSitePhotoIds || []).includes(selectedProposal.id) ? `
                                     <div class="document-row">
                                         <img class="document-thumb" src="${escapeHtml(selectedProposal.image)}"
                                             alt="${escapeHtml(selectedProposal.site)} site photo">
