@@ -27,7 +27,7 @@
   document.querySelector('.topbar-actions')?.prepend(trigger);
   const layer = document.createElement('div');
   layer.className = 'tour-layer'; layer.hidden = true;
-  layer.innerHTML = '<div class="tour-backdrop"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourDescription"><div class="tour-card-top"><span class="tour-kicker">ROLE-BASED PRODUCT TOUR</span><button type="button" class="tour-close" aria-label="Close tour">×</button></div><p class="tour-count"></p><h2 id="tourTitle"></h2><p id="tourDescription"></p><div class="tour-progress" aria-hidden="true"></div><div class="tour-controls"><button class="tour-skip" type="button">Skip tour</button><div><button class="tour-back" type="button">Back</button><button class="tour-next" type="button">Next</button></div></div></div>';
+  layer.innerHTML = '<div class="tour-backdrop"></div><div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourDescription"><div class="tour-card-top"><button type="button" class="tour-close" aria-label="Close tour">×</button></div><p class="tour-count"></p><h2 id="tourTitle"></h2><p id="tourDescription"></p><div class="tour-progress" aria-hidden="true"></div><div class="tour-controls"><button class="tour-skip" type="button">Skip tour</button><div><button class="tour-back" type="button">Back</button><button class="tour-next" type="button">Next</button></div></div></div>';
   document.body.append(layer);
   const card = layer.querySelector('.tour-card'), next = layer.querySelector('.tour-next'), back = layer.querySelector('.tour-back');
   let step = 0, previousFocus;
