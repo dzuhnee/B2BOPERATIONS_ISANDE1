@@ -4083,3 +4083,17 @@ table td:nth-child(4)>span {
 }
 .finance-dashboard #exportFinanceReport.csv-download-btn:hover,
 .operations-dashboard #exportFinanceReport.csv-download-btn:hover { background:var(--btn-light-gray-hover); }
+
+/* Let page and section subtitles use the available row before wrapping. */
+body.dashboard-body .page-content :is(
+    .welcome-row > div:first-child > p,
+    .panel-heading > div:first-child > p,
+    .page-header .subtitle
+) {
+    max-width: none;
+    max-inline-size: none;
+    min-width: 0;
+    white-space: normal;
+    text-wrap: wrap;
+    overflow-x: visible;
+}
