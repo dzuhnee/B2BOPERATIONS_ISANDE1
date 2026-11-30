@@ -217,7 +217,7 @@ async function start() {
 
     // HR owns applicant assignments. This read-only subscription keeps the
     // trainer roster current even when older mirrored batch docs lack trainees.
-    const applicantsUnsubscribe = onSnapshot(collection(db, COLLECTIONS.hrApplicants), snapshot => {
+    const applicantsUnsubscribe = onSnapshot(collection(db, "hrApplicants"), snapshot => {
         records.hrApplicants = snapshot.docs.map(item => ({...item.data(), id:item.id}))
             .filter(item => !item.withdrawn && item.employeeId && item.batch && item.batch !== '—');
         loaded.add('hrApplicants');

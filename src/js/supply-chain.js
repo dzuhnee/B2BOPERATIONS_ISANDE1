@@ -498,7 +498,7 @@ async function confirmLaunch(button){
       branch:'Pulilan, Bulacan',
       status:'Full Supply Readiness',
       readiness:state.overall,
-      recipient:'Ruth Torres — Store Manager',
+      recipient:'Ruth Reyes — Store Manager',
       subject, message,
       confirmedByName:session.name
     }, session);

@@ -95,6 +95,65 @@ test('Store Manager no longer auto-seeds Firestore on an empty collection', () =
   assert.doesNotMatch(legacyBackend, /seedReadinessIfEmpty|seedTasksIfEmpty|seedIssuesIfEmpty|seedPostLaunchSamplesIfEmpty|SAMPLE_READINESS|SAMPLE_TASKS/);
 });
 
+test('Store Manager reads Supply Chain\'s real deliveries/launch confirmation for its own branch, never another branch, and never fabricates a confirmation', () => {
+  const source = fs.readFileSync('src/js/store-manager.js', 'utf8');
+  const dataStart = source.indexOf("// Read-only view of Supply Chain's real delivery");
+  const dataEnd = source.indexOf('/* ---------- Honest load state');
+  const panelStart = source.indexOf('function supplyReadinessPanel(){');
+  const panelEnd = source.indexOf('function readinessTemplate(){');
+  // let/const top-level bindings inside a vm script aren't visible as
+  // context properties, so expose a setter closure plus the function
+  // declarations this test needs onto `this` from inside the same script.
+  const exposed = source.slice(dataStart, dataEnd) + source.slice(panelStart, panelEnd) + `
+    this.supplyLoadState = supplyLoadState;
+    this.supplyDeliveriesForBranch = supplyDeliveriesForBranch;
+    this.supplyLaunchConfirmationForBranch = supplyLaunchConfirmationForBranch;
+    this.supplyReadinessPanel = supplyReadinessPanel;
+    this.setSupplyData = (deliveries, confirmations) => { rawSupplyDeliveries = deliveries; rawSupplyLaunchConfirmations = confirmations; };
+  `;
+  const context = {
+    myBranch: {branchId: 'BR-001', branchName: 'Pulilan, Bulacan'},
+    icon: name => `<i data-lucide="${name}"></i>`,
+    escapeStoreHtml: value => String(value ?? ''),
+    statusClass: () => 'strong',
+    formatWhen: () => '2026-12-01'
+  };
+  vm.createContext(context);
+  vm.runInContext(exposed, context);
+
+  // Nothing loaded yet: honest loading state, no confirmation fabricated.
+  assert.equal(context.supplyDeliveriesForBranch().length, 0);
+  assert.equal(context.supplyLaunchConfirmationForBranch(), null);
+  assert.match(context.supplyReadinessPanel(), /Loading…/);
+
+  context.setSupplyData(
+    [
+      {item:'POS Terminals', branch:'Pulilan, Bulacan', supplier:'TechPro Systems', expected:4, received:2, status:'Incomplete'},
+      {item:'Kitchen Equipment', branch:'Mexico, Pampanga', supplier:'Other Supplier', expected:1, received:1, status:'Received'}
+    ],
+    [{branch:'Pulilan, Bulacan', readiness:94, confirmedByName:'Carlos Ibarra', updatedAt:{}}]
+  );
+  context.supplyLoadState.deliveries = true;
+  context.supplyLoadState.launch = true;
+
+  const forBranch = context.supplyDeliveriesForBranch();
+  assert.equal(forBranch.length, 1, 'only this branch\'s own deliveries are shown, never another branch\'s');
+  assert.equal(forBranch[0].item, 'POS Terminals');
+  assert.equal(context.supplyLaunchConfirmationForBranch().confirmedByName, 'Carlos Ibarra');
+
+  const panel = context.supplyReadinessPanel();
+  assert.match(panel, /POS Terminals/);
+  assert.doesNotMatch(panel, /Kitchen Equipment/, 'another branch\'s delivery must never leak into this panel');
+  assert.match(panel, /Carlos Ibarra/);
+
+  // A branch Supply Chain has no records for at all gets an honest empty
+  // state, never an invented delivery or confirmation.
+  context.myBranch = {branchId: 'BR-008', branchName: 'Paombong, Bulacan'};
+  const untracked = context.supplyReadinessPanel();
+  assert.match(untracked, /no delivery records for this branch yet/);
+  assert.doesNotMatch(untracked, /Carlos Ibarra/);
+});
+
 test('Only unchanged, explicitly seeded Store Manager fixtures are omitted', () => {
   const source = fs.readFileSync('src/js/store-manager-provenance.js', 'utf8')
     .replace('export function isUnchangedStoreFixture', 'function isUnchangedStoreFixture') + '\nglobalThis.isUnchangedStoreFixture = isUnchangedStoreFixture;';

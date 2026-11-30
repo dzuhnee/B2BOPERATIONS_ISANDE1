@@ -85,6 +85,22 @@ const dailyReport = () => {
   return reports[0] || {id:'', branchId:myBranch.branchId, branch:`${myBranch.branchId} — ${myBranch.branchName}`, reportingDate:todayIso(), submissionTime:'', salesStatus:'', salesSummary:'', attendancePresent:'', attendanceScheduled:'', checklistComplete:'', managerNote:''};
 };
 
+// Read-only view of Supply Chain's real delivery and launch-confirmation
+// records for this branch (Supply Chain owns and writes these; Store
+// Manager only reads). Best-effort: a load failure here never blocks the
+// branch's own readiness data, since Supply Chain may not track every
+// branch (today it only tracks Pulilan, Bulacan).
+let rawSupplyDeliveries = [];
+let rawSupplyLaunchConfirmations = [];
+const supplyLoadState = {deliveries:false, launch:false, errors:{}};
+const supplyDeliveriesForBranch = () => rawSupplyDeliveries.filter(item=>item.branch===myBranch.branchName);
+const supplyLaunchConfirmationForBranch = () => rawSupplyLaunchConfirmations.find(item=>item.branch===myBranch.branchName) || null;
+function supplyStateBlock(emptyText){
+  if(supplyLoadState.errors.deliveries || supplyLoadState.errors.launch) return `<p class="list-empty">${escapeStoreHtml(supplyLoadState.errors.deliveries||supplyLoadState.errors.launch)} Reload to retry.</p>`;
+  if(!supplyLoadState.deliveries || !supplyLoadState.launch) return `<p class="list-empty">Loading…</p>`;
+  return `<p class="list-empty">${emptyText}</p>`;
+}
+
 /* ---------- Honest load state: every collection must report in before any
    metric is treated as real. Until then, show "—" / "Loading…", never 0. ---------- */
 const loadState = Object.fromEntries(Object.keys(STORES).map(key=>[key,false]));
@@ -197,9 +213,27 @@ function overviewTemplate(){
   <section class="panel incident-panel"><div class="panel-heading"><div><h2>Launch Issues Requiring Attention</h2><p>Coordinate with responsible teams and track each issue until resolved</p></div><button class="text-btn" data-open-section="issues">View issue register ${icon('arrow-right')}</button></div>${issueTable(openIssues().slice(0,3),'storeIssues')}</section>`;
 }
 
+function supplyReadinessPanel(){
+  const deliveries = supplyDeliveriesForBranch();
+  const confirmation = supplyLaunchConfirmationForBranch();
+  const bothLoaded = supplyLoadState.deliveries && supplyLoadState.launch && !supplyLoadState.errors.deliveries && !supplyLoadState.errors.launch;
+  const confirmedNote = confirmation
+    ? `<div class="clearance-saved-note">${icon('check-circle-2')} Supply Chain confirmed full supply readiness (${escapeStoreHtml(confirmation.readiness)}%) — ${escapeStoreHtml(confirmation.confirmedByName||'Supply Chain Officer')}, ${escapeStoreHtml(formatWhen(confirmation.updatedAt))}</div>`
+    : bothLoaded ? `<p class="list-empty">Supply Chain has not yet confirmed full supply readiness for this branch.</p>` : '';
+  return `<section class="panel"><div class="panel-heading"><div><h2>Supply Chain Deliveries</h2><p>Read-only — Supply Chain Officer owns and updates these delivery records for your branch</p></div></div>
+  ${confirmation ? confirmedNote : ''}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Supply Chain deliveries table"><table><thead><tr><th>Item</th><th>Supplier</th><th>Expected</th><th>Received</th><th>Status</th></tr></thead><tbody>${
+    deliveries.length ? deliveries.map(item=>`<tr data-search="${escapeStoreHtml(item.item)} ${escapeStoreHtml(item.supplier)} ${escapeStoreHtml(item.status)}"><td><strong>${escapeStoreHtml(item.item)}</strong></td><td>${escapeStoreHtml(item.supplier)}</td><td>${escapeStoreHtml(item.expected)}</td><td>${escapeStoreHtml(item.received)}</td><td><span class="table-status ${statusClass(item.status)}">${escapeStoreHtml(item.status)}</span></td></tr>`).join('')
+    : `<tr><td colspan="5" class="list-empty">${bothLoaded ? 'Supply Chain has no delivery records for this branch yet.' : supplyLoadState.errors.deliveries ? escapeStoreHtml(supplyLoadState.errors.deliveries)+' Reload to retry.' : 'Loading…'}</td></tr>`
+  }</tbody></table></div>
+  ${!confirmation ? confirmedNote : ''}
+  </section>`;
+}
+
 function readinessTemplate(){ return `${header('Launch Readiness','Verify equipment, systems, facilities, staffing, and other branch requirements.','<button class="primary-btn" data-add-readiness>'+icon('plus')+' Add Requirement</button>')}
 <div class="stats-grid store"><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Overall Completion</span><strong>${loaded()&&readinessPercent()!==null?`${readinessPercent()}%`:'—'}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} verified`:'Not yet available'}</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('asterisk')}</div><div><span>Mandatory Complete</span><strong>${loaded()&&mandatoryTotal()>0?`${mandatoryComplete()}<span>/${mandatoryTotal()}</span>`:'—'}</strong><small>Required before clearance</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('clock-3')}</div><div><span>Pending Verification</span><strong>${metric(readinessItems.filter(i=>i.status!=='Complete').length)}</strong><small>Needs status or evidence</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('shield-alert')}</div><div><span>Critical Blockers</span><strong>${metric(issues.filter(i=>i.priority==='Critical'&&i.status!=='Resolved').length)}</strong><small>Must be resolved first</small></div></article></div>
-<section class="panel"><div class="panel-heading"><div><h2>Digital Pre-Opening Checklist</h2><p>Update requirement status, evidence, and remarks</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Launch readiness table"><table><thead><tr><th>Requirement</th><th>Category</th><th>Responsible Team</th><th>Evidence</th><th>Status</th><th></th></tr></thead><tbody>${readinessItems.length ? readinessItems.map(item=>`<tr data-search="${escapeStoreHtml(item.requirement)} ${escapeStoreHtml(item.category)} ${escapeStoreHtml(item.owner)} ${escapeStoreHtml(item.status)}"><td><strong>${escapeStoreHtml(item.requirement)}</strong><span>${item.mandatory?'Mandatory requirement':'Supporting requirement'}</span></td><td>${escapeStoreHtml(item.category)}</td><td>${escapeStoreHtml(item.owner)}</td><td>${escapeStoreHtml(item.evidence)}</td><td><span class="table-status ${statusClass(item.status)}">${escapeStoreHtml(item.status)}</span></td><td><button class="review-btn" data-edit-readiness="${escapeStoreHtml(item.id)}">Update</button></td></tr>`).join('') : stateRow(6,'storeReadiness','No readiness requirements recorded.')}</tbody></table></div></section>`; }
+<section class="panel"><div class="panel-heading"><div><h2>Digital Pre-Opening Checklist</h2><p>Update requirement status, evidence, and remarks</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Launch readiness table"><table><thead><tr><th>Requirement</th><th>Category</th><th>Responsible Team</th><th>Evidence</th><th>Status</th><th></th></tr></thead><tbody>${readinessItems.length ? readinessItems.map(item=>`<tr data-search="${escapeStoreHtml(item.requirement)} ${escapeStoreHtml(item.category)} ${escapeStoreHtml(item.owner)} ${escapeStoreHtml(item.status)}"><td><strong>${escapeStoreHtml(item.requirement)}</strong><span>${item.mandatory?'Mandatory requirement':'Supporting requirement'}</span></td><td>${escapeStoreHtml(item.category)}</td><td>${escapeStoreHtml(item.owner)}</td><td>${escapeStoreHtml(item.evidence)}</td><td><span class="table-status ${statusClass(item.status)}">${escapeStoreHtml(item.status)}</span></td><td><button class="review-btn" data-edit-readiness="${escapeStoreHtml(item.id)}">Update</button></td></tr>`).join('') : stateRow(6,'storeReadiness','No readiness requirements recorded.')}</tbody></table></div></section>
+${supplyReadinessPanel()}`; }
 
 function tasksTemplate(){ return `${header('Readiness Tasks','Track preparation activities, assigned teams, due dates, and completion progress.','<button class="primary-btn" data-add-task>'+icon('plus')+' Add Task</button>')}<section class="panel"><div class="panel-heading"><div><h2>Assigned Launch Tasks</h2><p>Coordinate work without replacing specialist team systems</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Readiness tasks table"><table><thead><tr><th>Task</th><th>Category</th><th>Owner</th><th>Due</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${tasks.length ? tasks.map(task=>`<tr data-search="${escapeStoreHtml(task.task)} ${escapeStoreHtml(task.category)} ${escapeStoreHtml(task.owner)} ${escapeStoreHtml(task.status)}"><td><strong>${escapeStoreHtml(task.task)}</strong><span>${escapeStoreHtml(task.id)}</span></td><td>${escapeStoreHtml(task.category)}</td><td>${escapeStoreHtml(task.owner)}</td><td>${escapeStoreHtml(task.due)}</td><td><span class="priority ${priorityClass(task.priority)}">${escapeStoreHtml(task.priority)}</span></td><td><span class="table-status ${statusClass(task.status)}">${escapeStoreHtml(task.status)}</span></td><td><button class="review-btn" data-edit-task="${escapeStoreHtml(task.id)}">Update</button></td></tr>`).join('') : stateRow(7,'storeTasks','No launch tasks recorded for this branch.')}</tbody></table></div></section>`; }
 
@@ -859,6 +893,33 @@ async function connectBackend(){
       updateBadges();
       if(activeSection!=='settings' && !(activeSection==='clearance' && savingClearance)) rerender();
     });
+  });
+
+  // Supply Chain owns supplyDeliveries/supplyLaunchConfirmations; Store
+  // Manager only reads them (no write access, see firestore.rules). This is
+  // best-effort: it never joins loadState, so a Supply Chain load failure
+  // cannot block this branch's own readiness data.
+  watchCollection('supplyDeliveries',[],records=>{
+    rawSupplyDeliveries=records;
+    supplyLoadState.deliveries=true;
+    delete supplyLoadState.errors.deliveries;
+    if(activeSection==='readiness') rerender();
+  },error=>{
+    console.error('Firestore supplyDeliveries listener failed:',error);
+    supplyLoadState.deliveries=true;
+    supplyLoadState.errors.deliveries=describeError(error,'load Supply Chain delivery records');
+    if(activeSection==='readiness') rerender();
+  });
+  watchCollection('supplyLaunchConfirmations',[],records=>{
+    rawSupplyLaunchConfirmations=records;
+    supplyLoadState.launch=true;
+    delete supplyLoadState.errors.launch;
+    if(activeSection==='readiness') rerender();
+  },error=>{
+    console.error('Firestore supplyLaunchConfirmations listener failed:',error);
+    supplyLoadState.launch=true;
+    supplyLoadState.errors.launch=describeError(error,'load Supply Chain confirmation records');
+    if(activeSection==='readiness') rerender();
   });
 }
 
