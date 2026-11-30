@@ -270,6 +270,13 @@ function openSiteDetails(siteId){
     const status = site.archivedDate ? "Archived" : (site.status || site.recommendationLabel || "Pending Review");
     const mainRecommendation = site.recommendationReason || site.archiveReason || site.recommendation || "No recommendation has been recorded.";
     const editable = canEditApplication(site);
+    const recordActions=document.getElementById('bdRecordActions');
+    if(recordActions) recordActions.hidden=!!site.archivedDate;
+    const recommendation=getRecommendationContext(site.id);
+    const groupInput=document.getElementById('bdRecommendationGroup');
+    const reasonInput=document.getElementById('bdRecordReason');
+    if(groupInput) groupInput.value=recommendation?.group||'';
+    if(reasonInput) reasonInput.value=recommendation?.reason||'';
     const editButton = document.getElementById("editProposalBtn");
     const lockedNote = document.getElementById("editProposalLockedNote");
     if(editButton) editButton.hidden = !editable;
@@ -351,6 +358,24 @@ function openSiteDetails(siteId){
 function bindSiteCardInteractions(){
     if(document.body.dataset.siteCardsBound === "true") return;
     document.body.dataset.siteCardsBound = "true";
+
+    document.getElementById('saveBdRecommendation')?.addEventListener('click',async()=>{
+        const group=document.getElementById('bdRecommendationGroup').value;
+        const reason=document.getElementById('bdRecordReason').value.trim();
+        if(!group){B2B.toast('Choose a recommendation group.');return;}
+        if(!reason){B2B.toast('Enter a recommendation reason.');return;}
+        const next=structuredClone(businessDevelopmentData.recommendations||{});
+        Object.keys(next).forEach(key=>{next[key]=(next[key]||[]).filter(item=>item.id!==currentDetailSite?.id);});
+        next[group]=[...(next[group]||[]),{id:currentDetailSite.id,reason}];
+        try{await window.bdBackend.saveRecommendations(next);renderRecommendations();B2B.toast('Recommendation saved.');}
+        catch(error){B2B.toast(error.message||'Could not save recommendation.');}
+    });
+    document.getElementById('archiveBdSite')?.addEventListener('click',async()=>{
+        const reason=document.getElementById('bdRecordReason').value.trim();
+        if(!reason){B2B.toast('Enter an archive reason.');return;}
+        try{await window.bdBackend.archiveSite(currentDetailSite.id,reason);B2B.closeModal('siteModal');renderArchives();B2B.toast('Site archived.');}
+        catch(error){B2B.toast(error.message||'Could not archive site.');}
+    });
 
     document.addEventListener("click",event=>{
         const card = event.target.closest(".site-card-action");

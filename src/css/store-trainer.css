@@ -56,6 +56,21 @@
 .trainer-dashboard .review-btn { border-color:#ccc; color:#555; }
 .trainer-dashboard .review-btn:hover { border-color:var(--red); color:var(--red); background:#f8f0f1; }
 .trainer-dashboard .branch-list { overflow:auto; }
+.trainer-dashboard .trainer-create-session { padding:0 24px 24px; border:1px solid #ead4d8; }
+.trainer-dashboard .trainer-create-session .panel-heading { padding:20px 0; }
+.trainer-dashboard .trainer-session-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.trainer-dashboard .trainer-session-form-grid label { display:flex; flex-direction:column; gap:7px; color:#444; font-size:.875rem; }
+.trainer-dashboard .trainer-session-form-grid input,.trainer-dashboard .trainer-session-form-grid select,.trainer-dashboard .trainer-session-form-grid textarea { width:100%; min-height:44px; padding:9px 11px; border:1px solid #aaa; border-radius:7px; background:#fff; font:inherit; }
+.trainer-dashboard .trainer-session-form-grid textarea { min-height:76px; resize:vertical; }
+.trainer-dashboard .trainer-session-wide { grid-column:1/-1; }
+.trainer-dashboard .trainer-roster-picker { margin:20px 0; padding:14px; border:1px solid #ddd; border-radius:8px; }
+.trainer-dashboard .trainer-roster-picker legend { padding:0 6px; font-weight:600; }
+.trainer-dashboard .trainer-roster-picker p { margin:0 0 12px; color:#555; font-size:.875rem; }
+.trainer-dashboard #createSessionRoster { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px; }
+.trainer-dashboard .trainer-roster-option { display:flex; align-items:center; gap:9px; padding:9px; border:1px solid #eee; border-radius:7px; }
+.trainer-dashboard .trainer-roster-option input { width:18px; height:18px; accent-color:var(--red); }
+.trainer-dashboard #createSessionError { color:#781f2b; }
+.trainer-dashboard .trainer-session-actions { display:flex; justify-content:flex-end; }
 .trainer-dashboard .branch-row { min-width:500px; }
 .trainer-dashboard .score { flex:none; }
 @media(max-width:800px) { .trainer-dashboard .sidebar:not(.open) { visibility:hidden; } .trainer-dashboard .sidebar.open { visibility:visible; } }
@@ -66,6 +81,7 @@
 .trainer-dashboard .trainer-report-actions button:disabled { opacity:.55; cursor:not-allowed; }
 @media(max-width:800px) { .trainer-dashboard .date-control { display:flex; } .trainer-dashboard .alert-banner span { display:block; } .trainer-dashboard .branch-row .score { display:block; } }
 @media(max-width:520px) { .trainer-dashboard .branch-row .status { display:inline-flex; } .trainer-dashboard .search-box input { font-size:1rem; } }
+@media(max-width:650px) { .trainer-dashboard .trainer-session-form-grid { grid-template-columns:1fr; } .trainer-dashboard .trainer-session-wide { grid-column:auto; } }
 
 /* Training report snapshot */
 .trainer-dashboard .trainer-report-summary-cards { margin:0 24px 22px; padding:20px; border:1px solid #eee4e5; border-radius:16px; background:linear-gradient(135deg,#fff 0%,#fff9f9 100%); }

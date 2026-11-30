@@ -15,10 +15,11 @@ const COLLECTIONS = {
     readiness: "storeReadiness",
     tasks: "storeTasks",
     issues: "storeIssues",
-    clearances: "openingClearances",
-    dailyReports: "dailyOperationsReports",
-    operationalLogs: "operationalLogs",
-    correctiveActions: "correctiveActions"
+    incidents: "storeIncidents",
+    clearances: "storeClearance",
+    dailyReports: "storeDailyReports",
+    operationalLogs: "storeOperationalLogs",
+    correctiveActions: "storeCorrectiveActions"
 };
 
 const records = Object.fromEntries(Object.keys(COLLECTIONS).map(key => [key, []]));

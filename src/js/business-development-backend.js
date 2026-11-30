@@ -1,7 +1,7 @@
 /* Business Development: no automatic seeding; existing fixtures are hidden only
    when every field matches the bundled source and no uploaded evidence exists. */
 import { auth, db } from './firebase.js';
-import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 const fixtures = structuredClone(window.businessDevelopmentData);
 const localData = window.businessDevelopmentData;
 Object.assign(localData,{applications:[],archives:[],stats:{},alerts:[],recommendations:{},aiInsights:[],locationDatabase:[]});
@@ -19,7 +19,7 @@ async function loadBusinessDevelopmentData(){
     localData.applications = filter(applications,fixtures.applications || []).sort((a,b)=>(window.BDUI.submissionDay(b)||'').localeCompare(window.BDUI.submissionDay(a)||''));
     localData.archives = filter(archives,fixtures.archives || []);
     const recommendations=dashboard.exists() ? dashboard.data().recommendations || {} : {};
-    localData.recommendations=Object.fromEntries(Object.entries(recommendations).filter(([,items])=>Array.isArray(items)).map(([key,items])=>[key,items.filter(item=>localData.applications.some(r=>r.id===item.id))]));
+    localData.recommendations=Object.fromEntries(Object.entries(recommendations).filter(([,items])=>Array.isArray(items)).map(([key,items])=>[key,items.filter(item=>localData.applications.some(r=>r.id===item.id)).map(item=>({...item,group:key}))]));
     for (const record of localData.applications) record.documentCount=documents.docs.filter(d=>d.data().applicationId===record.id).length;
     window.bdLoadState='ready';
     return localData;
@@ -63,5 +63,22 @@ async function updateSiteProposal(application){
         return {application:{...persisted,...editable,id:application.id}};
     });
 }
+async function archiveSite(siteId, reason){
+    if (auth.currentUser?.email?.toLowerCase() !== 'sophia.ramirez@5joys.com') throw new Error('Your Business Development session expired. Sign in again.');
+    const application=localData.applications.find(item=>item.id===siteId);
+    if(!application) throw new Error('This application is no longer available. Reload the page.');
+    if(!String(reason||'').trim()) throw new Error('Enter an archive reason.');
+    const archived={...application,reason:String(reason).trim(),archivedDate:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date()),archivedBy:auth.currentUser.uid};
+    await setDoc(doc(db,'siteArchives',siteId),{...archived,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
+    await loadBusinessDevelopmentData();
+    return archived;
+}
+async function saveRecommendations(recommendations){
+    if (auth.currentUser?.email?.toLowerCase() !== 'sophia.ramirez@5joys.com') throw new Error('Your Business Development session expired. Sign in again.');
+    const allowed=new Set(localData.applications.map(item=>item.id));
+    const cleaned=Object.fromEntries(['highPotential','needsValidation','rejected'].map(key=>[key,(Array.isArray(recommendations?.[key])?recommendations[key]:[]).filter(item=>allowed.has(item.id)).map(item=>({id:item.id,reason:String(item.reason||'').trim().slice(0,1000)}))]));
+    await setDoc(doc(db,'businessDevelopment','dashboard'),{recommendations:cleaned,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid},{merge:true});
+    localData.recommendations=cleaned;
+}
 const ready=loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;});
-window.bdBackend={ready,reload:()=>loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;}),saveSiteProposal,updateSiteProposal};
+window.bdBackend={ready,reload:()=>loadBusinessDevelopmentData().catch(error=>{window.bdLoadState='error';throw error;}),saveSiteProposal,updateSiteProposal,archiveSite,saveRecommendations};

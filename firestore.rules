@@ -206,6 +206,17 @@ service cloud.firestore {
       allow create, update: if (isStoreTrainer() || isHrSpecialist()) && stamped();
     }
 
+    // Trainers may read HR employee assignments to build operational rosters;
+    // HR remains the only writer of applicant records.
+    match /hrApplicants/{id} {
+      allow read: if isHrSpecialist() || isStoreTrainer();
+      allow create, update: if isHrSpecialist() && stamped()
+        && request.resource.data.status in ['New Applicant', 'For Screening', 'Shortlisted', 'Interview Scheduled', 'Interview Completed', 'For Further Review', 'Hired', 'Rejected', 'Assigned to Training']
+        && request.resource.data.certification in ['Not Started', 'In Training', 'Certified', 'Retraining Required']
+        && (!request.resource.data.get('deployed', false) || request.resource.data.certification == 'Certified');
+      allow delete: if false;
+    }
+
     match /trainingSessions/{id} {
       allow read: if isStoreTrainer();
       allow write: if isStoreTrainer() && stamped();
@@ -256,7 +267,8 @@ service cloud.firestore {
         && request.resource.data.status in ['Open', 'In Progress', 'Resolved'];
     }
 
-    // Post-opening collections written by store-manager-backend.js.
+    // Legacy collection rules retained for existing records. The current
+    // Store Manager dashboard uses the prefixed collections below.
     match /openingClearances/{id} {
       allow read: if isStoreManager() || isAreaManager() || isExecutive();
       allow write: if isStoreManager() && stamped();
@@ -323,15 +335,6 @@ service cloud.firestore {
     }
 
     // ---------- HR Specialist ----------
-    match /hrApplicants/{id} {
-      allow read: if isHrSpecialist();
-      allow create, update: if isHrSpecialist() && stamped()
-        && request.resource.data.status in ['New Applicant', 'For Screening', 'Shortlisted', 'Interview Scheduled', 'Interview Completed', 'For Further Review', 'Hired', 'Rejected', 'Assigned to Training']
-        && request.resource.data.certification in ['Not Started', 'In Training', 'Certified', 'Retraining Required']
-        && (!request.resource.data.get('deployed', false) || request.resource.data.certification == 'Certified');
-      allow delete: if false;
-    }
-
     match /hrBatches/{id} {
       allow read: if isHrSpecialist();
       allow create, update: if isHrSpecialist() && stamped()

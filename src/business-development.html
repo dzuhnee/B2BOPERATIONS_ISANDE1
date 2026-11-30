@@ -1709,6 +1709,12 @@ SITE DETAILS MODAL
                 <i data-lucide="pencil"></i>
                 Edit Proposal
             </button>
+            <div id="bdRecordActions" class="decision-actions" hidden>
+                <label>Recommendation group<select id="bdRecommendationGroup"><option value="">No recommendation</option><option value="highPotential">High Potential</option><option value="needsValidation">Needs Validation</option><option value="rejected">Not Recommended</option></select></label>
+                <label>Recommendation / archive reason<input id="bdRecordReason" maxlength="1000" placeholder="Record the decision basis"></label>
+                <button class="secondary-btn" id="saveBdRecommendation" type="button">Save Recommendation</button>
+                <button class="reject-btn" id="archiveBdSite" type="button">Archive Site</button>
+            </div>
 
             <p
                 class="bd-error"

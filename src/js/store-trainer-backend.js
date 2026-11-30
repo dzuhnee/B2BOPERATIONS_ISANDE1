@@ -39,6 +39,7 @@ const listeners = [];
 
 const records = {
     batches: [],
+    hrApplicants: [],
     sessions: [],
     assessments: [],
     certifications: [],
@@ -200,6 +201,7 @@ async function start() {
         const unsubscribe = onSnapshot(collection(db, collectionName), snapshot => {
             records[key] = snapshot.docs.map(item => ({...item.data(), id:item.id}))
                 .filter(item => !isUnchangedFixture(item, key));
+            if (key === 'batches' || key === 'sessions' || key === 'assessments') syncAssignedTrainees();
             loaded.add(key);
             failures.delete(key);
             notifyData();
@@ -213,9 +215,66 @@ async function start() {
         listeners.push(unsubscribe);
     });
 
+    // HR owns applicant assignments. This read-only subscription keeps the
+    // trainer roster current even when older mirrored batch docs lack trainees.
+    const applicantsUnsubscribe = onSnapshot(collection(db, COLLECTIONS.hrApplicants), snapshot => {
+        records.hrApplicants = snapshot.docs.map(item => ({...item.data(), id:item.id}))
+            .filter(item => !item.withdrawn && item.employeeId && item.batch && item.batch !== '—');
+        loaded.add('hrApplicants');
+        failures.delete('hrApplicants');
+        syncAssignedTrainees();
+        notifyData();
+    }, error => {
+        failures.set('hrApplicants', describeError(error, 'load assigned trainees'));
+        loaded.delete('hrApplicants');
+        notifyData();
+        handleError(error, 'load assigned trainees');
+    });
+    listeners.push(applicantsUnsubscribe);
+
     started = true;
 
     return currentUser;
+}
+
+function syncAssignedTrainees() {
+    const batchesById = new Map(records.batches.map(batch => [batch.id, batch]));
+    const traineesByBatch = new Map();
+    records.hrApplicants.forEach(applicant => {
+        const list = traineesByBatch.get(applicant.batch) || [];
+        list.push(applicant);
+        traineesByBatch.set(applicant.batch, list);
+    });
+    records.batches = records.batches.map(batch => {
+        const trainees = traineesByBatch.get(batch.id) || batch.trainees || [];
+        return {...batch, trainees, traineeCount: trainees.length || Number(batch.traineeCount ?? batch.assigned ?? 0)};
+    });
+
+    // Add assigned trainees to matching sessions and create pending assessment
+    // rows. IDs are deterministic, so repeated snapshots never create duplicates.
+    records.sessions = records.sessions.map(session => {
+        const batch = [...batchesById.values()].find(item => item.name === session.batchName || item.id === session.batchId);
+        if (!batch) return session;
+        const names = (traineesByBatch.get(batch.id) || []).map(item => item.name).filter(Boolean);
+        const previousHrNames = session.hrRosterNames || [];
+        const manualRoster = (session.roster || []).filter(name => !previousHrNames.includes(name));
+        const hrRosterNames = [...new Set(names)];
+        return {...session, batchId: batch.id, hrRosterNames, roster: [...new Set([...manualRoster, ...hrRosterNames])], totalTrainees: Math.max(Number(session.totalTrainees)||0, names.length)};
+    });
+    const currentKeys = new Set(records.assessments.map(item => `${item.batchId || item.batchName}|${item.employeeId || item.traineeName}|${item.trainingType || ''}`.toLowerCase()));
+    records.hrApplicants.forEach(applicant => {
+        const batch = batchesById.get(applicant.batch);
+        if (!batch) return;
+        const key = `${batch.id}|${applicant.employeeId || applicant.name}|General`.toLowerCase();
+        if (currentKeys.has(key)) return;
+        records.assessments.push({
+            id: `hr-${stableId([batch.id, applicant.employeeId || applicant.id, 'General'])}`,
+            applicantId: applicant.id, employeeId: applicant.employeeId, traineeName: applicant.name,
+            crewRole: applicant.position || '', batchId: batch.id, batchName: batch.name,
+            trainingType: 'General', score: null, result: 'Not Assessed', status: 'Pending', remarks: ''
+        });
+        currentKeys.add(key);
+    });
 }
 
 /* ---------- Batch notes ---------- */
@@ -314,6 +373,29 @@ async function saveAttendance({
         presentCount,
         total: attendance.length
     };
+}
+
+async function createTrainingSession({name,batchName,sessionDate,startTime,endTime,roster,learningGoals='',materials='',practice='',followUp=''}) {
+    const cleanName = requiredText(name, 'Training topic', 120);
+    const cleanBatch = requiredText(batchName, 'Training batch', 120);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate || '') || Number.isNaN(new Date(sessionDate).getTime())) throw new Error('Enter the session date.');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime || '') || endTime <= startTime) throw new Error('Enter a valid start and end time.');
+    if (!Array.isArray(roster) || !roster.length || new Set(roster).size !== roster.length) throw new Error('Select at least one trainee for the session.');
+    const cleanRoster = roster.map(name => requiredText(name, 'Trainee name', 100));
+    const batch = records.batches.find(item => item.name === cleanBatch);
+    if (!batch) throw new Error('Select a current training batch.');
+    const trainerName = currentUser.displayName || currentUser.name || currentUser.email;
+    const id = await createRecord(COLLECTIONS.sessions, {
+        name: cleanName, batchName: cleanBatch, sessionDate, startTime, endTime,
+        scheduleLabel: `${sessionDate}, ${startTime}–${endTime}`, status: 'Scheduled',
+        roster: cleanRoster, totalTrainees: cleanRoster.length, trainerName,
+        learningGoals: optionalText(learningGoals, 'Learning goals', 1000),
+        materials: optionalText(materials, 'Materials or procedures', 1000),
+        practice: optionalText(practice, 'Practice or assessment', 1000),
+        followUp: optionalText(followUp, 'Follow-up actions', 1000), attendance: []
+    });
+    await recordActivity('Training session created', `${cleanName} — ${cleanBatch} (${cleanRoster.length} trainees)`);
+    return id;
 }
 
 async function saveSessionNotes(sessionId, sessionName, notes) {
@@ -583,6 +665,7 @@ window.storeTrainerBackend = {
     getRecords: () => ({ ...records }),
 
     addBatchNote,
+    createTrainingSession,
     saveAttendance,
     saveSessionNotes,
 

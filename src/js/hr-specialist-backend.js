@@ -42,13 +42,23 @@ window.hrBackend={
       const old=new Map(previous.map(r=>[r.id,JSON.stringify(r)]));
       records.filter(r=>JSON.stringify(r)!==old.get(r.id)).forEach(record=>batch.set(doc(db,name,record.id),{...record,updatedAt:serverTimestamp(),updatedBy:session.email}));
     }
-    // Store Trainer reads the operational trainingBatches collection. Mirror
-    // HR batch changes there so both roles observe the same batch document.
+    // Mirror HR batch records and assigned employee identities into the
+    // Store Trainer collection. Always write each batch so old HR batches
+    // that predate the mirror are repaired on the next HR save.
     const oldBatches=new Map(before.batches.map(r=>[r.id,JSON.stringify(r)]));
-    data.batches.filter(r=>JSON.stringify(r)!==oldBatches.get(r.id)).forEach(record=>batch.set(doc(db,'trainingBatches',record.id),{
-      ...record, traineeCount:record.assigned, periodLabel:`${record.start}–${record.end}`,
+    const assignedByBatch=new Map();
+    data.applicants.filter(applicant=>applicant.employeeId && applicant.batch && applicant.batch!=='—' && !applicant.withdrawn).forEach(applicant=>{
+      const trainees=assignedByBatch.get(applicant.batch)||[];
+      trainees.push({applicantId:applicant.id,employeeId:applicant.employeeId,name:applicant.name,position:applicant.position||'',branch:applicant.branch||'',certification:applicant.certification||'In Training'});
+      assignedByBatch.set(applicant.batch,trainees);
+    });
+    data.batches.forEach(record=>{
+      const trainees=assignedByBatch.get(record.id)||[];
+      batch.set(doc(db,'trainingBatches',record.id),{
+      ...record, trainees, traineeCount:trainees.length, periodLabel:`${record.start}–${record.end}`,
       updatedAt:serverTimestamp(),updatedBy:session.email
-    }));
+      });
+    });
     await batch.commit();
   },
   async saveSettings(){

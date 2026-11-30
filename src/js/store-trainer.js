@@ -591,6 +591,54 @@ function sessionButtonLabel(session) {
   return 'View';
 }
 
+function openCreateSessionForm() {
+  if (document.getElementById('createTrainingSessionForm')) return;
+  const form = document.createElement('section');
+  form.className = 'panel trainer-create-session';
+  form.id = 'createTrainingSessionForm';
+  const batches = [...new Set(latestTrainingBatches.map(batch => batch.name).filter(Boolean))];
+  form.innerHTML = `<div class="panel-heading"><div><h2>Plan a training session</h2><p>Choose a batch and its trainees, then add the session details.</p></div><button type="button" class="secondary-btn" id="cancelCreateSession">Cancel</button></div>
+    <div class="trainer-session-form-grid">
+      <label>Training topic<input name="name" required maxlength="120" placeholder="e.g. Food safety and cleanliness"></label>
+      <label>Training batch<select name="batchName" required><option value="">Select a batch</option>${batches.map(name=>`<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')}</select></label>
+      <label>Session date<input name="sessionDate" type="date" required value="${TrainerReports.day(new Date())}"></label>
+      <label>Start time<input name="startTime" type="time" required></label><label>End time<input name="endTime" type="time" required></label>
+      <label class="trainer-session-wide">Learning goals<textarea name="learningGoals" maxlength="1000" placeholder="What should trainees learn?"></textarea></label>
+      <label class="trainer-session-wide">Materials or procedures covered<textarea name="materials" maxlength="1000" placeholder="Materials, standards, or procedures"></textarea></label>
+      <label class="trainer-session-wide">Practice or assessment<textarea name="practice" maxlength="1000" placeholder="Practice activity or assessment"></textarea></label>
+      <label class="trainer-session-wide">Follow-up actions<textarea name="followUp" maxlength="1000" placeholder="Follow-up tasks and owner, if any"></textarea></label>
+    </div><fieldset class="trainer-roster-picker"><legend>Attendance roster</legend><p>Select the trainees expected at this session.</p><div id="createSessionRoster"><span>Select a batch to load its roster.</span></div></fieldset>
+    <p id="createSessionError" role="alert"></p><div class="trainer-session-actions"><button type="submit" class="primary-btn">Save session</button></div>`;
+  document.querySelector('.page-content').insertBefore(form, document.querySelector('.page-content').children[2] || null);
+  form.querySelector('[name=batchName]').addEventListener('change', () => {
+    const batchName = form.querySelector('[name=batchName]').value;
+    const batch = latestTrainingBatches.find(item=>item.name===batchName);
+    const names = [
+      ...(batch?.trainees || []).map(trainee=>typeof trainee==='string'?trainee:trainee.name),
+      ...latestTrainingSessions.filter(s=>s.batchName===batchName).flatMap(s=>s.roster || s.attendance?.map(a=>a.traineeName) || [])
+    ].filter(Boolean);
+    const roster = [...new Set(names)];
+    document.getElementById('createSessionRoster').innerHTML = roster.length
+      ? roster.map(name=>`<label class="trainer-roster-option"><input type="checkbox" value="${escapeHtml(name)}" checked><span>${escapeHtml(name)}</span></label>`).join('')
+      : '<span>No roster is available for this batch. Add trainees to the batch before planning a session.</span>';
+  });
+  form.querySelector('#cancelCreateSession').addEventListener('click',()=>form.remove());
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button=form.querySelector('[type=submit]'), error=form.querySelector('#createSessionError');
+    error.textContent=''; button.disabled=true;
+    try {
+      const data=Object.fromEntries(new FormData(form).entries());
+      data.roster=[...form.querySelectorAll('#createSessionRoster input:checked')].map(input=>input.value);
+      const backend=await getStoreTrainerBackend();
+      await backend.createTrainingSession(data);
+      form.remove(); showToast('Training session saved. Open it to record attendance.');
+      if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:'Training session saved.',icon:'calendar-check',section:'sessions'});
+    } catch(err) { error.textContent=err.message; button.disabled=false; }
+  });
+  form.querySelector('[name=name]').focus();
+}
+
 function renderSessions() {
   const sessionsToday = latestTrainingSessions.filter(s => TrainerReports.day(s.sessionDate) === TrainerReports.day(new Date())).length;
   const completed = latestTrainingSessions.filter(s => Array.isArray(s.attendance) && s.attendance.length).length;
@@ -600,7 +648,7 @@ function renderSessions() {
   pageContent.innerHTML = `
     <div class="welcome-row"><div><h1 tabindex="-1">Training Sessions</h1><p>Manage scheduled sessions and record trainee attendance.</p></div><div class="date-control"><i data-lucide="calendar-days"></i><span>July 21, 2026</span></div></div>
     <div class="stats-grid" id="sessionsStats"></div>
-    <section class="panel"><div class="panel-heading"><div><h2>Scheduled Training Sessions</h2><p>Open a session to record attendance and completion</p></div></div><div class="table-wrap"><table><thead><tr><th>Session</th><th>Batch</th><th>Schedule</th><th>Attendance</th><th>Status</th><th></th></tr></thead><tbody>
+    <section class="panel"><div class="panel-heading"><div><h2>Scheduled Training Sessions</h2><p>Open a session to record attendance and completion</p></div><button type="button" class="primary-btn" id="newTrainingSession">New Session</button></div><div class="table-wrap"><table><thead><tr><th>Session</th><th>Batch</th><th>Schedule</th><th>Attendance</th><th>Status</th><th></th></tr></thead><tbody>
       ${latestTrainingSessions.map(session => `<tr data-search="${escapeHtml(`${session.name} ${session.batchName} ${session.scheduleLabel}`.toLowerCase())}"><td><strong>${escapeHtml(session.name)}</strong><span>${escapeHtml(session.id)}</span></td><td>${escapeHtml(session.batchName || '—')}</td><td>${escapeHtml(session.scheduleLabel || '—')}</td><td>${escapeHtml(sessionAttendanceLabel(session))}</td><td><span class="table-status ${sessionStatusClass(session.status)}">${escapeHtml((Array.isArray(session.attendance) && session.attendance.length) ? 'Completed' : session.status)}</span></td><td><button class="review-btn session-btn" data-session-id="${escapeHtml(session.id)}">${sessionButtonLabel(session)}</button></td></tr>`).join('') || '<tr><td colspan="6">No training sessions yet.</td></tr>'}
     </tbody></table></div></section>`;
 
@@ -612,6 +660,7 @@ function renderSessions() {
   ]);
 
   initIcons();
+  document.getElementById('newTrainingSession')?.addEventListener('click',openCreateSessionForm);
 }
 
 /* ---------- Certifications tab ---------- */
