@@ -1,4 +1,9 @@
 (() => {
+  // Behavior contract for every answer below: answer from ask-bee-knowledge.js
+  // (window.AskBeeKnowledge) and the app's real screens, using the exact
+  // screen and button names as they appear in the UI; if a question is
+  // outside Bee-to-Bee Operations or outside the signed-in user's role,
+  // say so briefly instead of guessing.
   const role = document.documentElement.dataset.role || 'Team member';
   const navItems = [...document.querySelectorAll('.nav-item[data-section]')].filter(item => !item.closest('#beePanel'));
   if (!navItems.length || document.getElementById('beeLauncher')) return;
@@ -125,7 +130,13 @@
     return score?best:null;
   }
   function findFaq(q){
-    const list=roleFaq[role]; if(!list) return null;
+    const kb=window.AskBeeKnowledge||{shared:[],byRole:{}};
+    // Knowledge-base entries are checked first so a corrected/more detailed
+    // answer wins over an older roleFaq entry on a tied keyword match; the
+    // shared "any user" set is checked last since role-specific answers
+    // should be favored over generic ones.
+    const list=[...(kb.byRole?.[role]||[]), ...(roleFaq[role]||[]), ...(kb.shared||[])];
+    if(!list.length) return null;
     let best=null, score=0;
     for(const entry of list){
       let current=0;
@@ -148,7 +159,7 @@
       const choices=navItems.slice(0,4).map(item=>item.innerText.trim().replace(/\s+/g,' ')).join(', ');
       addMessage(`I can help with ${choices || 'your dashboard sections'}, plus the role-specific areas listed in your sidebar. Try asking for a section by name, such as “Where are my reports?”`);return;
     }
-    addMessage(`I’m set up to help you navigate the ${role} dashboard. Try a section name such as “reports,” “attention,” or “${navItems[1]?.innerText.trim().replace(/\s+/g,' ') || 'overview'}.”`);
+    addMessage(`That’s outside Bee-to-Bee Operations or outside what I know for the ${role} role. I can help you navigate the ${role} dashboard — try a section name such as “reports,” “attention,” or “${navItems[1]?.innerText.trim().replace(/\s+/g,' ') || 'overview'}.”`);
   }
   function open(){panel.hidden=false;launcher.setAttribute('aria-expanded','true');input.focus();if(!messages.childElementCount){addMessage(`Hi! I’m Bee, your ${role} guide. Ask where to find a task, or what a dashboard area is for.`);addMessage(roleGuides[role] || 'I can help you find your way around this dashboard.');}}
   function close(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();}
