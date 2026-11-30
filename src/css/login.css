@@ -14,7 +14,7 @@
 .bottom-wave{position:absolute;z-index:1;right:0;bottom:-1px;width:37%;height:14%;fill:#94212a}
 .right-panel{position:relative;z-index:3;grid-column:2;grid-row:1;align-self:center;justify-self:start;width:min(625px,calc(100% - 24px));padding-top:28px;display:flex;flex-direction:column;align-items:stretch}
 .login-card{width:100%;min-height:634px;padding:59px 64px 55px;border:1px solid rgba(111,35,39,.1);border-radius:34px;background:rgba(255,255,255,.78);box-shadow:0 22px 54px rgba(96,41,45,.08);backdrop-filter:blur(7px)}
-.login-card h2{font-size:clamp(35px,2.95vw,48px);font-weight:700;line-height:1.2;letter-spacing:-.035em;color:#752225;margin:0 0 7px}
+.login-card h2{font-size:clamp(35px,2.95vw,48px);font-weight:700;line-height:1.2;letter-spacing:-.035em;color:#4a4e52;margin:0 0 7px}
 .login-subtitle{font-size:clamp(16px,1.25vw,20px);color:#5b5050;line-height:1.5;margin:0 0 42px}
 .login-card form{margin:0}
 .login-card form[hidden],.google-sign-in[hidden]{display:none}
