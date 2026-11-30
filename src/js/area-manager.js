@@ -81,10 +81,22 @@ const ACTION_STATUSES = ['In Progress','Monitoring','Overdue','Completed'];
 // Firestore collection -> in-memory array it fills. `seed` keeps a frozen copy of the
 // bundled fixture (by id) purely to recognize an unedited demo row later; it is never
 // handed to watchCollection, so no collection is auto-seeded from this dashboard.
+//
+// areaDailyReports/areaIncidents hold Area Manager's OWN records: either a
+// full standalone entry for a branch with no connected Store Manager account
+// yet, or -- once a real storeDailyReports/storeIncidents document exists for
+// a branch -- just this Area Manager's review fields (status, managerNote),
+// saved under that SAME document id. `dailyReports`/`incidents` (below) are
+// the merged, rendered view; `rawAreaDailyReports`/`rawAreaIncidents` are what
+// Firestore actually returns for Area's own collection.
+const rawAreaDailyReports = [];
+const rawAreaIncidents = [];
+const rawStoreDailyReports = []; // read-only mirror of Store Manager's real storeDailyReports
+const rawStoreIncidents = [];    // read-only mirror of Store Manager's real storeIncidents
 const STORES = {
   areaBranches:{records:branches},
-  areaDailyReports:{records:dailyReports},
-  areaIncidents:{records:incidents},
+  areaDailyReports:{records:rawAreaDailyReports},
+  areaIncidents:{records:rawAreaIncidents},
   areaCorrectiveActions:{records:correctiveActions},
   areaPerformance:{records:performanceRows},
   areaActivity:{records:activityHistory}
@@ -96,6 +108,72 @@ const DEMO_FILTERED = new Set(['areaDailyReports','areaIncidents','areaCorrectiv
 function isDemoFixture(record,fixtures){
   const fixture=fixtures.find(item=>item.id===record.id);
   return Boolean(fixture) && Object.keys(fixture).every(key=>JSON.stringify(record[key])===JSON.stringify(fixture[key]));
+}
+
+/** Merges Store Manager's real, live submissions into this Area Manager's
+ * view: a real report/incident for one of this Area Manager's assigned
+ * branches takes precedence (overlaid with this Area Manager's own review
+ * fields, if any were saved under that same id); a branch with no connected
+ * Store Manager account keeps showing Area's own standalone record exactly
+ * as before. Never fabricates a branch, sale figure, or incident detail --
+ * only Store Manager's own submission is ever shown as the submission. */
+function recomputeMergedViews(){
+  const assignedBranchIds = new Set(branches.map(branch=>branch.id));
+  const reviewById = new Map(rawAreaDailyReports.map(record=>[record.id,record]));
+  const realReports = rawStoreDailyReports
+    .filter(report=>assignedBranchIds.has(report.branchId) && report.reportingDate===reportDate)
+    .map(report=>{
+      const branchMeta=branches.find(branch=>branch.id===report.branchId);
+      const review=reviewById.get(report.id)||{};
+      return {
+        id:report.id, branch:branchMeta?branchMeta.name:report.branchId, branchId:report.branchId,
+        date:report.reportingDate, submitted:report.submissionTime||'—',
+        sales:`${report.salesStatus||'Not available'}${report.salesSummary?` (${report.salesSummary})`:''}`,
+        operations:report.checklistComplete==='No'?'Opening checklist incomplete':'Opening checklist complete',
+        note:report.managerNote||'',
+        status:review.status||'For Review', managerNote:review.managerNote||'',
+        reminderSent:false, fromStoreManager:true
+      };
+    });
+  // rawAreaDailyReports/rawAreaIncidents already had unedited demo fixtures
+  // filtered out in connectBackend() before reaching here.
+  const realReportBranchNames=new Set(realReports.map(report=>report.branch));
+  const fallbackReports=rawAreaDailyReports.filter(record=>reportDateOf(record)===reportDate && !realReportBranchNames.has(record.branch));
+  const coveredBranchNames=new Set([...realReportBranchNames,...fallbackReports.map(record=>record.branch)]);
+  // A branch with neither a real nor a standalone report for this date hasn't
+  // submitted one -- shown honestly as Pending, never invented as Submitted.
+  const pendingReports=branches.filter(branch=>!coveredBranchNames.has(branch.name)).map(branch=>{
+    const pendingId=`PENDING-${branch.id}-${reportDate}`;
+    const review=reviewById.get(pendingId)||{};
+    return {id:pendingId, branch:branch.name, branchId:branch.id, date:reportDate, submitted:'Pending',
+      sales:'—', operations:'—', note:'', status:'Pending', managerNote:'',
+      reminderSent:Boolean(review.reminderSent)};
+  });
+  dailyReports.splice(0,dailyReports.length,...realReports,...fallbackReports,...pendingReports);
+
+  const incidentReviewById = new Map(rawAreaIncidents.map(record=>[record.id,record]));
+  const realIncidents = rawStoreIncidents
+    .filter(item=>assignedBranchIds.has(item.branchId))
+    .map(item=>{
+      const branchMeta=branches.find(branch=>branch.id===item.branchId);
+      const review=incidentReviewById.get(item.id)||{};
+      // Store Manager's own vocabulary (Reported/Acknowledged/Resolved, or the
+      // older Open/In Progress) is preserved unless this Area Manager recorded
+      // their own review status on top of it.
+      return {
+        id:item.id, title:item.title, branch:branchMeta?branchMeta.name:item.branchId, branchId:item.branchId,
+        reported:item.reported, priority:review.priority||item.priority,
+        // Area's own review status uses its own vocabulary (see INCIDENT_STATUSES),
+        // not Store Manager's Reported/Acknowledged/Resolved -- only "Resolved" is
+        // shared, so that is the only Store status safe to carry over as a default.
+        status:review.status||(item.status==='Resolved'?'Resolved':'Under Investigation'),
+        owner:review.owner||item.owner,
+        note:review.note||'', storeDetails:item.details||'', fromStoreManager:true
+      };
+    });
+  const realIncidentIds=new Set(realIncidents.map(item=>item.id));
+  incidents.splice(0,incidents.length,...realIncidents,
+    ...rawAreaIncidents.filter(record=>!realIncidentIds.has(record.id)));
 }
 
 // Per-collection load status: 'pending' | 'loaded' | 'error'. Drives the "—" placeholders
@@ -389,7 +467,8 @@ function openDialog(kind,id){
   }
   if(kind==='incident-review'){
     const item=incidents.find(incident=>incident.id===id); title=item.title; description=`${item.id} • ${item.branch} • Reported ${item.reported}`; saveButton.textContent='Save Review';
-    fields=fieldGrid(`<label>Priority<select id="areaPriority"><option ${item.priority==='High'?'selected':''}>High</option><option ${item.priority==='Medium'?'selected':''}>Medium</option><option ${item.priority==='Low'?'selected':''}>Low</option></select></label><label>Status<select id="areaStatus"><option ${item.status==='Under Investigation'?'selected':''}>Under Investigation</option><option ${item.status==='Action Required'?'selected':''}>Action Required</option><option ${item.status==='Monitoring'?'selected':''}>Monitoring</option><option ${item.status==='Resolved'?'selected':''}>Resolved</option></select></label><label class="full">Corrective Action Owner<input id="areaOwner" value="${escapeHtml(item.owner)}" required></label><label class="full">Area Manager Note<textarea id="areaNote" rows="5" required placeholder="Enter your review, instruction, or closure basis...">${escapeHtml(item.note)}</textarea></label>`);
+    const storeSummary=item.fromStoreManager?`<div class="area-detail-summary"><div class="wide"><span>Store Manager's Incident Details</span><strong>${escapeHtml(item.storeDetails||'Not available')}</strong></div></div>`:'';
+    fields=`${storeSummary}${fieldGrid(`<label>Priority<select id="areaPriority"><option ${item.priority==='High'?'selected':''}>High</option><option ${item.priority==='Medium'?'selected':''}>Medium</option><option ${item.priority==='Low'?'selected':''}>Low</option></select></label><label>Status<select id="areaStatus"><option ${item.status==='Under Investigation'?'selected':''}>Under Investigation</option><option ${item.status==='Action Required'?'selected':''}>Action Required</option><option ${item.status==='Monitoring'?'selected':''}>Monitoring</option><option ${item.status==='Resolved'?'selected':''}>Resolved</option></select></label><label class="full">Corrective Action Owner<input id="areaOwner" value="${escapeHtml(item.owner)}" required></label><label class="full">Area Manager Note<textarea id="areaNote" rows="5" required placeholder="Enter your review, instruction, or closure basis...">${escapeHtml(item.note)}</textarea></label>`)}`;
   }
   if(kind==='action-create'||kind==='action-edit'){
     const item=kind==='action-edit'?correctiveActions.find(action=>action.id===id):{title:'',branch:'BR-008',owner:'',due:reportDate,progress:0,status:'In Progress',note:''};
@@ -566,7 +645,7 @@ async function saveDialog(){
   const {kind,id}=activeWorkflow;
   if(['activity-history','performance-compare'].includes(kind)){ closeDialog(); return; }
   // Reporting date and period only change what is displayed, so they stay local.
-  if(kind==='report-date'){ reportDate=value('areaReportDate'); closeDialog(); renderSection(currentSection); updateBadges(); showToast(`Showing reports for ${formatDate(reportDate)}.`); return; }
+  if(kind==='report-date'){ reportDate=value('areaReportDate'); recomputeMergedViews(); closeDialog(); renderSection(currentSection); updateBadges(); showToast(`Showing reports for ${formatDate(reportDate)}.`); return; }
   if(kind==='performance-period'){ performancePeriod=value('areaPeriod'); closeDialog(); renderSection(currentSection); showToast(`Performance period changed to ${formatMonth(performancePeriod)}.`); return; }
   if(!ensureConnected()) return;
 
@@ -710,6 +789,7 @@ async function connectBackend(){
   const toastError=message=>{
     if(Date.now()-lastToast>3000){ lastToast=Date.now(); showToast(message,'error'); }
   };
+  const MERGED_SOURCE=new Set(['areaDailyReports','areaIncidents']);
   Object.entries(STORES).forEach(([name,store])=>{
     // No seed records are passed here: Firestore is never auto-seeded by this dashboard.
     watchCollection(name,[],records=>{
@@ -717,6 +797,7 @@ async function connectBackend(){
       store.records.splice(0,store.records.length,...incoming);
       loadState[name]='loaded';
       delete loadErrors[name];
+      if(MERGED_SOURCE.has(name)) recomputeMergedViews();
       updateBadges();
       // Settings may hold unsaved typing, so it is not redrawn.
       if(currentSection!=='settings') rerender();
@@ -727,6 +808,28 @@ async function connectBackend(){
       updateBadges();
       if(currentSection!=='settings') rerender();
       toastError(loadErrors[name]);
+    });
+  });
+
+  // Read-only mirrors of Store Manager's real submissions -- Store Manager
+  // remains the only writer. firestore.rules already allows isAreaManager()
+  // to read these; this dashboard only ever displays branches in its own
+  // `branches` roster, never every branch in the collection.
+  ['storeDailyReports','storeIncidents'].forEach(name=>{
+    loadState[name]='pending';
+    watchCollection(name,[],records=>{
+      (name==='storeDailyReports'?rawStoreDailyReports:rawStoreIncidents).splice(0,Infinity,...records);
+      loadState[name]='loaded';
+      delete loadErrors[name];
+      recomputeMergedViews();
+      updateBadges();
+      if(currentSection!=='settings') rerender();
+    },error=>{
+      console.error(`Firestore ${name} listener failed:`,error);
+      loadState[name]='error';
+      loadErrors[name]=describeError(error,`load Store Manager's ${name==='storeDailyReports'?'daily reports':'incidents'}`);
+      updateBadges();
+      if(currentSection!=='settings') rerender();
     });
   });
 }

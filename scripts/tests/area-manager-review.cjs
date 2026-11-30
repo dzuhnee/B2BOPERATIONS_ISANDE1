@@ -23,6 +23,45 @@ function reportApi(areaManagerData) {
   return api;
 }
 
+test('Area Manager merges Store Manager\'s real reports/incidents for assigned branches, overlaid with its own review, and keeps its own standalone record for an unconnected branch', () => {
+  const branches = [{id:'BR-001', name:'Pulilan, Bulacan'}, {id:'BR-008', name:'Paombong, Bulacan'}];
+  const reportDate = '2026-12-01';
+  const dailyReports = [];
+  const incidents = [];
+  const rawAreaDailyReports = [
+    // Area's own review overlay for a real Store report (keyed by the real id).
+    {id:'DOR-BR-001-20261201', status:'Reviewed', managerNote:'Looks fine, acknowledged.'},
+    // Area's own standalone legacy record for a branch with no Store Manager account.
+    {id:'DR-LEGACY-008', date:reportDate, branch:'Paombong, Bulacan', sales:'On target', operations:'No issues', note:'Store note.', status:'For Review', managerNote:''}
+  ];
+  const rawStoreDailyReports = [
+    {id:'DOR-BR-001-20261201', branchId:'BR-001', reportingDate:reportDate, submissionTime:'08:40', salesStatus:'On Target', salesSummary:'₱96,200.00', checklistComplete:'Yes', managerNote:'Normal day.'}
+  ];
+  const rawAreaIncidents = [];
+  const rawStoreIncidents = [
+    {id:'INC-2026-0001', branchId:'BR-001', title:'POS reboot', reported:'2026-12-01 09:00', priority:'Medium', status:'Reported', owner:'IT Team', details:'Terminal rebooted twice.'}
+  ];
+  const context = {branches, reportDate, dailyReports, incidents, rawAreaDailyReports, rawStoreDailyReports, rawAreaIncidents, rawStoreIncidents};
+  vm.createContext(context);
+  const reportDateOfFn = "const reportDateOf = report => report.date || '2026-07-20';";
+  const fn = slice(AREA_JS, 'function recomputeMergedViews', '\n\n// Per-collection load status');
+  vm.runInContext(reportDateOfFn + fn + ';this.recomputeMergedViews=recomputeMergedViews;', context);
+  context.recomputeMergedViews();
+
+  assert.equal(dailyReports.length, 2);
+  const pulilan = dailyReports.find(r => r.branchId === 'BR-001');
+  assert.equal(pulilan.sales, 'On Target (₱96,200.00)');
+  assert.equal(pulilan.status, 'Reviewed'); // Area's own review overlay, not invented
+  assert.equal(pulilan.managerNote, 'Looks fine, acknowledged.');
+  assert.equal(pulilan.note, 'Normal day.'); // Store Manager's own note, never fabricated
+  const paombong = dailyReports.find(r => r.id === 'DR-LEGACY-008');
+  assert.equal(paombong.branch, 'Paombong, Bulacan'); // unconnected branch: standalone record preserved untouched
+
+  assert.equal(incidents.length, 1);
+  assert.equal(incidents[0].owner, 'IT Team'); // no Area review saved yet -- Store's value carried over
+  assert.equal(incidents[0].status, 'Under Investigation'); // Store's "Reported" is not Area's vocabulary; never passed through raw
+});
+
 test('isDemoFixture only matches a byte-for-byte unchanged bundled record', () => {
   const context = {JSON};
   vm.createContext(context);
