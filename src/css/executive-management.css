@@ -5,3 +5,19 @@
 
 .executive-dashboard h1,.executive-dashboard h2,.executive-dashboard h3{font-weight:600}.executive-dashboard .table-wrap{scrollbar-color:#b8a1a5 #f6f6f5}.executive-dashboard .attention-card .review-btn:hover{background:#f6eeee;border-color:#8b1e2d;color:#8b1e2d}
 .executive-dashboard .alert-banner button{font-size:.875rem;font-family:inherit;padding:10px 16px}
+/* Consistent rhythm: grouped fields, separated export actions, padded panel bodies. */
+.executive-dashboard .page-content{gap:28px}
+.executive-dashboard .panel{min-width:0}
+.executive-dashboard .panel-heading{padding:22px 24px;border-bottom-color:#e6e6e6}
+.executive-dashboard .panel-heading h2{margin-bottom:6px}
+.executive-dashboard .panel-heading p{margin:0;max-width:72ch;font-size:.8125rem;line-height:1.6}
+.executive-dashboard .executive-report-body{padding:24px}
+.executive-dashboard .executive-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
+.executive-dashboard .executive-controls label{margin:0;gap:8px;min-width:0;color:#4a4a4a;font-size:.8125rem;font-weight:500}
+.executive-dashboard .executive-controls :is(input,select){width:100%;min-width:0;margin:0;font-size:.875rem}
+.executive-dashboard .executive-report-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px}
+.executive-dashboard .executive-error{margin-top:16px}
+.executive-dashboard .panel>.table-wrap{padding:0 24px 24px}
+.executive-dashboard section>h2+.executive-attention{margin-top:16px}
+@media(max-width:900px){.executive-dashboard .executive-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.executive-dashboard .panel-heading{padding:20px 16px}.executive-dashboard .executive-report-body{padding:20px 16px}.executive-dashboard .executive-controls{grid-template-columns:1fr}.executive-dashboard .executive-report-actions{margin-top:20px}.executive-dashboard .panel>.table-wrap{padding:0 16px 16px}}
