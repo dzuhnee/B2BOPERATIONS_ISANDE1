@@ -84,7 +84,7 @@
                 ['Newly Opened', 'Not available'],
                 ['High-Priority Incidents', 'Not available']
             ];
-            report.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(reportTitle)} · ${escape(identifier)}</title><style>${reportStyles}</style></head><body><p style="background:#fef3c7;color:#78350f;padding:8px 12px;margin:0;font:600 12px system-ui">DEMO DATA — Fictional sample records; edits reset on reload</p>
+            report.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(reportTitle)} · ${escape(identifier)}</title><style>${reportStyles}</style></head><body>
                 <div class="report-toolbar"><button id="printReport" type="button">Print / Save as PDF</button></div>
                 <header class="report-header"><img src="${escape(logo)}" alt="Bee-to-Bee Operations logo"><div><p class="report-brand">Bee-to-Bee Operations</p><h1>${escape(reportTitle)}</h1><p>Authorized operational and management report</p></div></header>
                 <dl class="report-metadata">${metadata.map(([label,value]) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
