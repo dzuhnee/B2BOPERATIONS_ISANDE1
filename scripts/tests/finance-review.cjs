@@ -52,3 +52,42 @@ test('Finance rejects a removed proposal before writing a decision',async()=>{
   await assert.rejects(()=>b.save(valid),/no longer exists/);
   assert.equal(b.writes.length,0); assert.equal(b.updates.length,0);
 });
+
+test('decision saving prevents duplicates, preserves a failed draft, and permits retry', async () => {
+  const nodes = new Map();
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, {textContent: 'Save approval', disabled: false, setAttribute() {}});
+    return nodes.get(id);
+  };
+  let finish;
+  let calls = 0;
+  const backend = {saveDecision: () => {calls++; return new Promise((resolve, reject) => {finish = {resolve, reject};});}};
+  const context = {
+    roleConfig: {backend}, savingDecision: false,
+    pendingDecision: {status: 'Approved', financialAssessment: valid},
+    selectedProposal: {id: 'real-id'}, department: 'Finance', roleRequirements: requirements,
+    document: {getElementById: node}, console: {error() {}},
+    updateApproveGate() {}, money: String, B2B: {toast() {}, closeModal() {}}
+  };
+  const source = fs.readFileSync('src/js/department-head-dashboard.js', 'utf8');
+  const start = source.indexOf('async function saveDecisionToBackend()');
+  const end = source.indexOf('function saveDecision()', start);
+  vm.createContext(context);
+  vm.runInContext(source.slice(start, end) + '\nthis.save = saveDecisionToBackend;', context);
+  const draft = context.pendingDecision;
+  const first = context.save();
+  await context.save();
+  assert.equal(calls, 1);
+  assert.equal(node('confirmDecision').disabled, true);
+  finish.reject(new Error('offline'));
+  await first;
+  assert.equal(context.pendingDecision, draft);
+  assert.equal(node('confirmDecision').disabled, false);
+  assert.match(node('confirmError').textContent, /entries are preserved/);
+  const retry = context.save();
+  assert.equal(calls, 2);
+  finish.resolve({});
+  await retry;
+  assert.equal(context.pendingDecision, null);
+  assert.equal(context.savingDecision, false);
+});

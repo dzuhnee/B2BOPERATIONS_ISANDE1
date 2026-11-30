@@ -17,6 +17,7 @@
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
 <body class="dashboard-body finance-dashboard">
+<a class="finance-skip-link" href="#pageContent">Skip to dashboard content</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="brand">
@@ -72,7 +73,7 @@
                 </div>
             </div>
         </header>
-        <section class="page-content" id="pageContent"></section>
+        <section class="page-content" id="pageContent" tabindex="-1" aria-label="Finance dashboard content"></section>
     </main>
 </div>
 
@@ -99,6 +100,7 @@
         </button>
         <h2 id="confirmTitle">Submit decision?</h2>
         <p id="confirmMessage"></p>
+        <p id="confirmError" role="alert" aria-live="assertive"></p>
         <div class="modal-actions">
             <button class="secondary-btn" type="button" data-close-modal>Cancel</button>
             <button class="primary-btn" type="button" id="confirmDecision">Confirm Submission</button>

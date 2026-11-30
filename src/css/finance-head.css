@@ -1,4 +1,23 @@
 /* Finance workspace: section rhythm, compact metrics, and a full-width review queue. */
+.finance-skip-link {
+    position: fixed;
+    inset-block-start: 8px;
+    inset-inline-start: 16px;
+    z-index: 2000;
+    padding: 12px 16px;
+    background: white;
+    color: var(--red);
+    transform: translateY(-200%);
+}
+.finance-skip-link:focus { transform: none; }
+.finance-dashboard #pageContent { scroll-margin-top: 90px; }
+.finance-dashboard #confirmError { color: var(--red); line-height: 1.5; }
+.finance-dashboard :is(.attention-card, .info-item, .document-row > div, .detail-grid > div) { min-width: 0; }
+.finance-dashboard :is(.attention-card p, .info-item strong, .document-row strong, #confirmMessage, #confirmError, .history-row) {
+    overflow-wrap: anywhere;
+}
+.finance-dashboard td { max-width: 28rem; overflow-wrap: anywhere; }
+.finance-dashboard .table-wrap:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
 .finance-dashboard {
     --finance-section-gap: 24px;
     --finance-group-gap: 16px;

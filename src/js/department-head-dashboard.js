@@ -62,6 +62,7 @@ window.B2BDepartmentHead = (() => {
         let activeSection = 'overview';
         let selectedProposal = null;
         let pendingDecision = null;
+        let savingDecision = false;
         let uploadedDocuments = new Map();
         let dataLoaded = false;
         let loadError = '';
@@ -86,7 +87,15 @@ window.B2BDepartmentHead = (() => {
         const controller = {
             /** Re-renders the current section, except Settings (it may hold unsaved input). */
             refresh() {
-                if (activeSection !== 'settings') renderSection(activeSection);
+                if (activeSection === 'settings') return;
+                const filters = ['tableSearch', 'statusFilter', 'locationFilter', 'sortFilter']
+                    .map(id => [id, document.getElementById(id)?.value]);
+                renderSection(activeSection);
+                filters.forEach(([id, value]) => {
+                    const control = document.getElementById(id);
+                    if (control && value !== undefined) control.value = value;
+                });
+                if (document.getElementById('proposalRows')) renderProposalRows();
             },
             /** Replaces the proposal list with the latest live Firestore applications. */
             setApplications(applications) {
@@ -144,6 +153,7 @@ window.B2BDepartmentHead = (() => {
             if (!modal) return;
             modal.addEventListener('keydown', event => {
                 if (event.key !== 'Tab' || !modal.classList.contains('open')) return;
+                if (modalId === 'proposalModal' && document.getElementById('confirmModal').classList.contains('open')) return;
                 const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, [tabindex]'))
                     .filter(element => !element.disabled && element.offsetParent !== null);
                 if (!focusables.length) return;
@@ -194,7 +204,7 @@ window.B2BDepartmentHead = (() => {
 
         function renderStatCards() {
             return `
-                ${department === 'Finance' ? `<section class="panel finance-exposure"><div class="panel-heading"><div><h2>Lease exposure in assigned proposals</h2><p>${dataLoaded ? `${money(data.proposals.reduce((sum,p) => sum + (p.monthlyRent > 0 ? p.monthlyRent * 12 : 0), 0))} per year across ${data.proposals.filter(p => p.monthlyRent > 0).length} proposals with submitted rent. ${data.proposals.filter(p => !(p.monthlyRent > 0)).length} proposals have no rent figure. Annual exposure = monthly rent × 12; excludes deposits, fit-out and other costs.` : 'Waiting for live application figures…'}</p><button class="secondary-btn" type="button" id="exportFinanceReport">Export finance CSV</button></div></div></section>` : ''}
+                ${department === 'Finance' ? `<section class="panel finance-exposure"><div class="panel-heading"><div><h2>Lease exposure in assigned proposals</h2><p>${dataLoaded ? `${money(data.proposals.reduce((sum,p) => sum + (p.monthlyRent > 0 ? p.monthlyRent * 12 : 0), 0))} per year across ${data.proposals.filter(p => p.monthlyRent > 0).length} proposals with submitted rent. ${data.proposals.filter(p => !(p.monthlyRent > 0)).length} proposals have no rent figure. Annual exposure = monthly rent × 12; excludes deposits, fit-out and other costs.` : 'Loading lease figures from your assigned proposals…'}</p><button class="secondary-btn" type="button" id="exportFinanceReport">Download finance CSV</button></div></div></section>` : ''}
                 <div class="stats-grid five">
                     ${getStats().map(stat => `
                         <article class="stat-card">
@@ -203,8 +213,8 @@ window.B2BDepartmentHead = (() => {
                             </div>
                             <div>
                                 <span>${stat.label}</span>
-                                <strong>${stat.value}</strong>
-                                <small>${stat.caption}</small>
+                                <strong>${department === 'Finance' && (!dataLoaded || loadError) ? '—' : stat.value}</strong>
+                                <small>${department === 'Finance' && (!dataLoaded || loadError) ? (loadError ? 'Reviews unavailable' : 'Loading reviews…') : stat.caption}</small>
                             </div>
                         </article>
                     `).join('')}
@@ -276,7 +286,7 @@ window.B2BDepartmentHead = (() => {
                         </div>
                     </div>
 
-                    <div class="table-wrap">
+                    <div class="table-wrap" tabindex="0" role="region" aria-label="Proposal review table">
                         <table>
                             <thead>
                                 <tr>
@@ -295,8 +305,8 @@ window.B2BDepartmentHead = (() => {
                     </div>
 
                     <div class="empty-state" id="proposalEmpty">
-                        <strong>${loadError || (dataLoaded ? 'No proposals match these filters' : 'Loading your proposals…')}</strong>
-                        <p>${loadError ? 'Check your connection. Proposals will update automatically when connectivity returns.' : dataLoaded ? 'Try changing the search or selected filters.' : 'Connecting to Firebase.'}</p>
+                        <strong>${loadError || (dataLoaded ? (department === 'Finance' && !data.proposals.length ? 'No finance reviews assigned' : 'No proposals match these filters') : 'Loading your assigned reviews…')}</strong>
+                        <p>${loadError ? 'Check your connection. Proposals will update automatically when connectivity returns.' : dataLoaded ? (department === 'Finance' && !data.proposals.length ? 'Assigned proposals will appear here when they are available for finance review.' : 'Change your search or filters to see more proposals.') : 'Your reviews will appear when loading is complete.'}</p>
                     </div>
                 </section>
             `;
@@ -310,9 +320,9 @@ window.B2BDepartmentHead = (() => {
             const sort = document.getElementById('sortFilter')?.value;
 
             if (sort === 'deadline-asc') {
-                proposals.sort((a, b) => a.deadline.localeCompare(b.deadline));
+                proposals.sort((a, b) => String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')));
             } else {
-                proposals.sort((a, b) => b.submitted.localeCompare(a.submitted));
+                proposals.sort((a, b) => String(b.submitted || '').localeCompare(String(a.submitted || '')));
             }
 
             body.innerHTML = proposals.map(proposal => `
@@ -394,11 +404,11 @@ window.B2BDepartmentHead = (() => {
                             <h2>${profile.focusTitle}</h2>
                             <p>${profile.focusSubtitle}</p>
                         </div>
-                        <span class="focus-count">${items.length} open item${items.length === 1 ? '' : 's'}</span>
+                        <span class="focus-count">${department === 'Finance' && (!dataLoaded || loadError) ? 'Not yet available' : `${items.length} open item${items.length === 1 ? '' : 's'}`}</span>
                     </div>
 
                     <div class="attention-grid focus-grid">
-                        ${items.length ? items.map(proposal => {
+                        ${department === 'Finance' && (!dataLoaded || loadError) ? `<div class="list-empty"><strong>${loadError ? 'Could not check reviews needing attention' : 'Checking reviews needing attention…'}</strong><p>${loadError ? 'Check your connection. This list will update when reviews are available.' : 'We need your assigned reviews before checking deadlines and financial evidence.'}</p></div>` : items.length ? items.map(proposal => {
                             const { description, tone } = describeAttention(proposal);
                             return `
                                 <article class="attention-card ${tone}">
@@ -434,7 +444,7 @@ window.B2BDepartmentHead = (() => {
                             <p>Current stage for every assigned proposal</p>
                         </div>
                     </div>
-                    <div class="table-wrap">
+                    <div class="table-wrap" tabindex="0" role="region" aria-label="Proposal review table">
                         <table>
                             <thead>
                                 <tr>
@@ -514,7 +524,7 @@ window.B2BDepartmentHead = (() => {
                         <div class="alert-banner">
                             <div class="alert-icon"><i data-lucide="triangle-alert"></i></div>
                             <div>
-                                <strong>${getAttentionItems().length} ${department.toLowerCase()} item${getAttentionItems().length === 1 ? '' : 's'} require attention</strong>
+                                <strong>${department === 'Finance' && (!dataLoaded || loadError) ? (loadError ? 'Finance reviews are unavailable' : 'Loading finance reviews…') : `${getAttentionItems().length} ${department.toLowerCase()} item${getAttentionItems().length === 1 ? '' : 's'} ${getAttentionItems().length === 1 ? 'requires' : 'require'} attention`}</strong>
                                 <span>${profile.focusSubtitle}</span>
                             </div>
                             <button data-section-jump="attention">
@@ -542,6 +552,7 @@ window.B2BDepartmentHead = (() => {
         }
 
         function openProposal(proposalId) {
+            if (savingDecision) return;
             selectedProposal = data.proposals.find(proposal => proposal.id === proposalId);
             if (!selectedProposal) return;
 
@@ -644,6 +655,8 @@ window.B2BDepartmentHead = (() => {
                 console.error('Could not open document:', error);
                 B2B.toast(error.code ? 'Could not open the document. Please try again.' : error.message);
             } finally {
+                savingDecision = false;
+                document.getElementById('confirmModal').setAttribute('aria-busy', 'false');
                 button.disabled = false;
             }
         }
@@ -696,7 +709,7 @@ window.B2BDepartmentHead = (() => {
             if (department !== 'Finance') return '';
             const f = selectedProposal.financialAssessment || {};
             return `<section class="detail-section finance-assessment"><h3>Financial assessment</h3><div class="detail-section-body">
-                <p>Enter verified figures from the supporting evidence. Missing values are unknown, never zero. Saved decisions retain these figures and their source.</p>
+                <p>Enter figures verified against the supporting documents. Leave unknown amounts blank; enter zero only when verified. These figures and their source are saved with your decision.</p>
                 <div class="info-grid">${financeFields.map(([key,label,help]) => `<label class="finance-field">${label}<input type="number" step="0.01" ${key === 'annualNetReturn' ? '' : 'min="0"'} data-finance="${key}" value="${Number.isFinite(f[key]) ? f[key] : ''}" aria-describedby="help-${key}"><small id="help-${key}">${help}</small></label>`).join('')}</div>
                 <label class="finance-field">Source reference and assumptions<textarea id="financeEvidence" maxlength="1000" placeholder="Document name, version/date, budget authorization, and return assumptions">${escapeHtml(f.evidence || '')}</textarea></label>
                 <p id="financeResult" role="status"></p>
@@ -773,7 +786,7 @@ window.B2BDepartmentHead = (() => {
                             <div class="detail-section-body">
                                 <label for="decisionRemarks">Remarks</label>
                                 <textarea id="decisionRemarks"
-                                    maxlength="1000" required placeholder="Record your decision rationale or requested changes..."></textarea>
+                                    maxlength="1000" required aria-describedby="decisionError approvalHint" placeholder="Explain your decision or list the changes needed..."></textarea>
                                 <p id="decisionError" style="font-size:10px;color:var(--red);min-height:15px"></p>
                                 <p id="approvalHint" role="status"></p><p>To amend a saved decision, submit a new decision with your reason. Earlier decisions remain in the history.</p><div class="decision-actions">
                                     <button class="approve-btn decision" data-decision="Approved">Approve</button>
@@ -862,6 +875,7 @@ window.B2BDepartmentHead = (() => {
         }
 
         function beginDecision(decision) {
+            if (savingDecision) return;
             if (decision === 'Approved') {
                 updateApproveGate();
                 if (document.querySelector('#proposalDetail .approve-btn').disabled) { document.getElementById('approvalHint').scrollIntoView({block: 'center'}); return; }
@@ -888,6 +902,11 @@ window.B2BDepartmentHead = (() => {
                 : '';
             const confirmVerb = { Approved: 'Approval', 'Revision Requested': 'Revision Request', Rejected: 'Rejection' }[decision] || decision;
             document.getElementById('confirmTitle').textContent = `Confirm ${confirmVerb}?`;
+            const confirmError = document.getElementById('confirmError');
+            if (confirmError) confirmError.textContent = '';
+            if (department === 'Finance') {
+                document.getElementById('confirmDecision').textContent = { Approved: 'Save approval', 'Revision Requested': 'Save revision request', Rejected: 'Save rejection' }[decision];
+            }
             document.getElementById('confirmMessage').textContent =
                 `This will record your ${department} department decision for `
                 + `${selectedProposal.site} and add it to the approval history.${exposure}` + (department === 'Finance' && Number.isFinite(pendingDecision.financialAssessment.projectedInvestment) ? ` Projected investment: ${money(pendingDecision.financialAssessment.projectedInvestment)}.` : '');
@@ -895,6 +914,7 @@ window.B2BDepartmentHead = (() => {
         }
 
         async function saveDecisionToBackend() {
+            if (savingDecision) return;
             const backend = roleConfig.backend;
             if (!backend) {
                 B2B.toast('Still connecting to Firebase. Try again in a moment.');
@@ -903,23 +923,33 @@ window.B2BDepartmentHead = (() => {
 
             const button = document.getElementById('confirmDecision');
             const label = button.textContent;
+            const submittedDecision = pendingDecision;
+            const submittedProposal = selectedProposal;
+            const confirmError = document.getElementById('confirmError');
+            if (confirmError) confirmError.textContent = '';
+            savingDecision = true;
+            document.getElementById('confirmModal').setAttribute('aria-busy', 'true');
             button.disabled = true;
             button.textContent = 'Saving…';
             let result;
             try {
                 result = await backend.saveDecision({
-                    proposal: selectedProposal,
+                    proposal: submittedProposal,
                     department,
                     requirements: roleRequirements,
-                    ...pendingDecision
+                    ...submittedDecision
                 });
             } catch (error) {
                 console.error('Could not save the department decision:', error);
                 updateApproveGate();
-                document.getElementById('decisionError').textContent = backend.describeError?.(error) || 'Could not save the decision. Please retry.';
+                const message = backend.describeError?.(error) || 'Could not save the decision. Your entries are preserved. Try saving again.';
+                if (confirmError) confirmError.textContent = message;
+                document.getElementById('decisionError').textContent = message;
                 B2B.toast(backend.describeError?.(error) || 'Could not save the decision. Please try again.', 'error');
                 return; // keep both modals open so the reviewer can retry
             } finally {
+                savingDecision = false;
+                document.getElementById('confirmModal').setAttribute('aria-busy', 'false');
                 button.disabled = false;
                 button.textContent = label;
             }
@@ -932,7 +962,7 @@ window.B2BDepartmentHead = (() => {
         }
 
         function saveDecision() {
-            if (!selectedProposal || !pendingDecision) return;
+            if (savingDecision || !selectedProposal || !pendingDecision) return;
             if (roleConfig.persistent) {
                 saveDecisionToBackend();
                 return;
@@ -955,6 +985,20 @@ window.B2BDepartmentHead = (() => {
         }
 
         function bindPageEvents() {
+            // Capture before shared modal handlers so a pending save cannot be dismissed.
+            document.addEventListener('click', event => {
+                if (!savingDecision) return;
+                if (event.target.closest('[data-close-modal]') || event.target.classList.contains('modal')) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+            document.addEventListener('keydown', event => {
+                if (savingDecision && event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
             document.addEventListener('click', event => {
                 const reviewButton = event.target.closest('.proposal-review');
                 if (reviewButton) openProposal(reviewButton.dataset.id);
