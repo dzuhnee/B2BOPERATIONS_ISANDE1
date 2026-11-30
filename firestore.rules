@@ -33,16 +33,32 @@ service cloud.firestore {
       return email() in ['engr.nina.cruz@5joys.com'];
     }
 
+    // Keep in sync with ROLE_ACCOUNTS in src/js/role-backend.js.
+    function isFinanceHead() {
+      return email() in ['carlo.lim@5joys.com'];
+    }
+
+    function isOperationsHead() {
+      return email() in ['carlos.reyes@5joys.com'];
+    }
+
     function isExecutive() {
       return email() in ['maria.santos@5joys.com'];
     }
 
     function isStoreManager() {
-      return email() == 'ruth.torres@5joys.com';
+      return email() in [
+        'ruth.reyes@5joys.com',
+        'ruth.torres@5joys.com'
+      ];
     }
 
     function isStoreTrainer() {
       return email() in ['michael.dela.cruz@5joys.com'];
+    }
+
+    function isHrSpecialist() {
+      return email() in ['angela.santos@5joys.com'];
     }
 
     // ---------- Shared validation ----------
@@ -63,13 +79,14 @@ service cloud.firestore {
     // Defense in depth for FE-002: the UI now sources `location` from a verified
     // geocode result, not free text, but a direct API/console write could still
     // bypass that. Require a plausible address string and real coordinates.
+    // RE2 (used by Firestore rules) has no backreferences, so "all one
+    // character repeated" is spelled out as an explicit alternation instead
+    // of the usual ^(.)\1{2,}$ backreference pattern.
     function validSiteApplication() {
       return request.resource.data.location is string
-        && request.resource.data.location.size() >= 3
-        && request.resource.data.location.size() <= 200
-        && !request.resource.data.location.matches('^(.)\\1{2,}$')
-        && request.resource.data.latitude is number
-        && request.resource.data.longitude is number;
+        && request.resource.data.location.size() >= 3 && request.resource.data.location.size() <= 200
+        && !request.resource.data.location.matches("^(a{3,}|b{3,}|c{3,}|d{3,}|e{3,}|f{3,}|g{3,}|h{3,}|i{3,}|j{3,}|k{3,}|l{3,}|m{3,}|n{3,}|o{3,}|p{3,}|q{3,}|r{3,}|s{3,}|t{3,}|u{3,}|v{3,}|w{3,}|x{3,}|y{3,}|z{3,}|A{3,}|B{3,}|C{3,}|D{3,}|E{3,}|F{3,}|G{3,}|H{3,}|I{3,}|J{3,}|K{3,}|L{3,}|M{3,}|N{3,}|O{3,}|P{3,}|Q{3,}|R{3,}|S{3,}|T{3,}|U{3,}|V{3,}|W{3,}|X{3,}|Y{3,}|Z{3,}|0{3,}|1{3,}|2{3,}|3{3,}|4{3,}|5{3,}|6{3,}|7{3,}|8{3,}|9{3,}| {3,}|\\.{3,}|,{3,}|-{3,}|'{3,}|#{3,})$")
+        && request.resource.data.latitude is number && request.resource.data.longitude is number;
     }
 
     // ---------- Area Manager ----------
@@ -145,6 +162,44 @@ service cloud.firestore {
         && shortText('remarks', 1000);
     }
 
+    // Finance approval must be backed by explicit evidence and reviewed requirements.
+    function validFinanceApproval() {
+      let d = request.resource.data;
+      let f = d.financialAssessment;
+      let c = d.checklist;
+      return f.projectedInvestment is number && f.projectedInvestment > 0
+        && f.annualNetReturn is number
+        && f.monthlyOperatingCost is number && f.monthlyOperatingCost >= 0
+        && f.availableBudget is number && f.availableBudget >= f.projectedInvestment
+        && f.hurdleRate is number && f.hurdleRate >= 0
+        && f.annualNetReturn * 100 >= f.hurdleRate * f.projectedInvestment
+        && f.evidence is string && f.evidence.size() > 0 && f.evidence.size() <= 1000
+        && c['Projected investment'] in ['Satisfied', 'Not Applicable']
+        && c['Expected return'] in ['Satisfied', 'Not Applicable']
+        && c['Operating cost estimate'] in ['Satisfied', 'Not Applicable']
+        && c['Financial feasibility'] in ['Satisfied', 'Not Applicable']
+        && c['Budget availability'] in ['Satisfied', 'Not Applicable'];
+    }
+
+    // ---------- Finance Head ----------
+    match /financeReviews/{proposalId} {
+      allow read: if isFinanceHead() || isExecutive();
+      allow write: if isFinanceHead() && stamped()
+        && request.resource.data.status in ['Approved', 'Revision Requested', 'Rejected']
+        && request.resource.data.remarks is string
+        && request.resource.data.remarks.size() > 0
+        && shortText('remarks', 1000)
+        && (request.resource.data.status != 'Approved' || validFinanceApproval());
+    }
+
+    // ---------- Operations Head ----------
+    match /operationsReviews/{proposalId} {
+      allow read: if isOperationsHead() || isExecutive();
+      allow write: if isOperationsHead() && stamped()
+        && request.resource.data.status in ['Approved', 'Revision Requested', 'Rejected']
+        && shortText('remarks', 1000);
+    }
+
     // ---------- Store Trainer ----------
     match /trainingBatches/{id} {
       allow read: if isStoreTrainer();
@@ -179,44 +234,111 @@ service cloud.firestore {
 
     // ---------- Store Manager ----------
     match /storeReadiness/{id} {
-      allow read: if isStoreManager();
-      allow write: if isStoreManager() && stamped();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('requirement', 160) && shortText('evidence', 200) && shortText('remarks', 1000)
+        && request.resource.data.status in ['Pending', 'In Progress', 'Complete'];
     }
 
     match /storeTasks/{id} {
-      allow read: if isStoreManager();
-      allow write: if isStoreManager() && stamped();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('task', 160) && shortText('owner', 80)
+        && request.resource.data.priority in ['Low', 'Medium', 'High']
+        && request.resource.data.status in ['Pending', 'In Progress', 'Complete'];
     }
 
     match /storeIssues/{id} {
-      allow read: if isStoreManager();
-      allow write: if isStoreManager() && stamped();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('title', 160) && shortText('owner', 80) && shortText('details', 1000)
+        && request.resource.data.priority in ['Medium', 'High', 'Critical']
+        && request.resource.data.status in ['Open', 'In Progress', 'Resolved'];
     }
 
+    // Post-opening collections written by store-manager-backend.js.
     match /openingClearances/{id} {
-      allow read: if isStoreManager();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
       allow write: if isStoreManager() && stamped();
     }
 
     match /dailyOperationsReports/{id} {
-      allow read: if isStoreManager();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
       allow write: if isStoreManager() && stamped();
     }
 
     match /operationalLogs/{id} {
-      allow read: if isStoreManager();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
       allow write: if isStoreManager() && stamped();
     }
 
     match /correctiveActions/{id} {
-      allow read: if isStoreManager();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
       allow write: if isStoreManager() && stamped();
     }
 
     match /storeManagerActivities/{id} {
-      allow read: if isStoreManager();
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
       allow create: if isStoreManager() && stamped();
-      allow update, delete: if false;
+      allow update, delete: if false; // append-only audit trail
+    }
+
+    match /storeIncidents/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('title', 160) && shortText('owner', 80) && shortText('details', 1000)
+        && request.resource.data.priority in ['Medium', 'High', 'Critical']
+        && request.resource.data.status in ['Open', 'In Progress', 'Resolved'];
+    }
+
+    match /storeCorrectiveActions/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('issue', 1000) && shortText('action', 1000) && shortText('responsible', 80) && shortText('remarks', 1000)
+        && request.resource.data.priority in ['Low', 'Medium', 'High', 'Critical']
+        && request.resource.data.status in ['Open', 'In Progress', 'Monitoring', 'Completed'];
+    }
+
+    match /storeClearance/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('remarks', 500)
+        && request.resource.data.status in ['Conditional Clearance', 'Full Clearance Requested'];
+    }
+
+    match /storeDailyReports/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('branch', 120) && shortText('salesSummary', 60) && shortText('managerNote', 1000)
+        && request.resource.data.salesStatus in ['Above Target', 'On Target', 'Below Target']
+        && request.resource.data.attendancePresent is int && request.resource.data.attendancePresent >= 0
+        && request.resource.data.attendanceScheduled is int && request.resource.data.attendanceScheduled >= 0;
+    }
+
+    match /storeOperationalLogs/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('activity', 500) && shortText('evidence', 80)
+        && request.resource.data.status in ['Complete', 'Normal', 'Resolved', 'Compliant', 'Action Required'];
+    }
+
+    // ---------- HR Specialist ----------
+    match /hrApplicants/{id} {
+      allow read: if isHrSpecialist();
+      allow create, update: if isHrSpecialist() && stamped()
+        && request.resource.data.status in ['New Applicant', 'For Screening', 'Shortlisted', 'Interview Scheduled', 'Interview Completed', 'For Further Review', 'Hired', 'Rejected', 'Assigned to Training']
+        && request.resource.data.certification in ['Not Started', 'In Training', 'Certified', 'Retraining Required']
+        && (!request.resource.data.get('deployed', false) || request.resource.data.certification == 'Certified');
+      allow delete: if false;
+    }
+
+    match /hrBatches/{id} {
+      allow read: if isHrSpecialist();
+      allow create, update: if isHrSpecialist() && stamped()
+        && request.resource.data.capacity is int && request.resource.data.capacity > 0
+        && request.resource.data.assigned is int && request.resource.data.assigned >= 0
+        && request.resource.data.assigned <= request.resource.data.capacity;
+      allow delete: if false;
     }
 
     // ---------- Shared ----------
@@ -259,7 +381,8 @@ service cloud.firestore {
     match /counters/{name} {
       allow read, write: if (name in ['areaIncidents', 'areaCorrectiveActions'] && isAreaManager())
         || (name == 'supplyDeliveries' && isSupplyChain())
-        || (name in ['trainingBatches', 'trainingSessions'] && isStoreTrainer());
+        || (name in ['trainingBatches', 'trainingSessions'] && isStoreTrainer())
+        || (name in ['storeReadiness', 'storeTasks', 'storeIssues', 'storeIncidents'] && isStoreManager());
     }
 
     match /userSettings/{uid} {

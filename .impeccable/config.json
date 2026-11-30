@@ -1,0 +1,42 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "src/*.html"
+        ],
+        "createdAt": "2026-11-29T15:02:47.276Z",
+        "reason": "Agent: #FFF8F2 is the site's deliberate --bg design token defined in :root (style.css), applied sitewide to every page; confirmed by source-tracing across multiple page critiques"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/css/dashboard.css"
+        ],
+        "createdAt": "2026-11-29T15:57:28.195Z",
+        "reason": "Claude: .attention-card (L2574) and .site-card-insight (L3226) are static severity/status accent-border callouts on content cards, not interactive tab controls -- confident false positive for the side-tab heuristic, pre-existing and unrelated to this session's viability-score fix"
+      },
+      {
+        "rule": "icon-tile-stack",
+        "value": "*",
+        "files": [
+          "src/supply-chain.html"
+        ],
+        "createdAt": "2026-11-30T04:58:50.727Z",
+        "reason": "pre-existing modal-icon-above-h2 structure, unchanged by this session; identical pattern confirmed present in finance-head.html's own confirm-decision modal (the designated visual reference), so this is the established persona-modal convention, not a regression"
+      }
+    ]
+  },
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
+  }
+}

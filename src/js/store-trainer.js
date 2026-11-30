@@ -7,184 +7,174 @@ const toast = document.getElementById('toast');
 const pageContent = document.querySelector('.page-content');
 const overviewHTML = pageContent.innerHTML;
 
-// Tracks what the review modal is currently being used for, since it is
-// reused across "Assess", "Add Batch Note", "New Assessment", "Assign Coaching", and Sessions.
+// Tracks what the review modal is currently being used for, since it is reused
+// across "Assess", "Add Batch Note", "New Assessment", "Assign Coaching", "Certify", and Sessions.
 let modalMode = null;
+let trainingReady = false;
+let trainingErrors = {};
+const trainerPendingDownloads = new Set();
+let modalBusy = false;
+let modalDirty = false;
+let modalOpener = null;
+let settingsDirty = false;
 let modalContext = {};
+
+// Live Firestore-backed state. Replaced wholesale on every backend snapshot
+// (see the DOMContentLoaded handler at the bottom) -- nothing here is demo data.
 let latestTrainingBatches = [];
 let latestTrainingSessions = [];
 let latestTrainingAssessments = [];
+let latestTrainingCertifications = [];
+let latestTrainingCoaching = [];
+let latestTrainingActivities = [];
 
-// Trainee rosters per session, used to power "View Attendance" / "Open Session" / "View".
-// mode: 'completed' (already happened, has attendance), 'scheduled' (happening today, take attendance now),
-// 'upcoming' (hasn't happened yet, show expected list only). Mutated in place once attendance is taken.
-const sessionRosters = {
-  'Kitchen Operations': {
-    batch: 'Pulilan New Hire Batch A',
-    mode: 'completed',
-    trainees: ['Nicole Garcia', 'Joshua Lim', 'Paolo Cruz', 'Miguel Santos', 'Bea Fernandez', 'Ramon Torres', 'Ella Bautista', 'Kevin Aquino', 'Grace Villanueva', 'Mark Ramos', 'Jasmine Cruz', 'Louie Domingo'],
-    absentees: ['Paolo Cruz']
-  },
-  'Customer Service Simulation': {
-    batch: 'Pulilan New Hire Batch B',
-    mode: 'scheduled',
-    trainees: ['Andrea Reyes', 'Carlo Mendoza', 'Patricia Gomez', 'Julian Reyes', 'Samantha Lopez', 'Enzo Marquez', 'Faith Navarro', 'Rico Salazar', 'Dianne Castillo', 'Aldrin Pascual', 'Kristine Ocampo', 'Noel Rivera'],
-    absentees: []
-  },
-  'Food Safety and Cleanliness': {
-    batch: 'Pulilan New Hire Batch C',
-    mode: 'upcoming',
-    trainees: ['Trisha Manalo', 'Kyle Espino', 'Angela Ferrer', 'Vince Alonzo', 'Camille Sarmiento', 'Renz Buenaventura', 'Joy Delos Santos', 'Arnel Tolentino', 'Michelle Uy', 'Paul Beltran', 'Ivy Cabrera'],
-    absentees: []
-  }
-};
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
 
-const sectionTemplates = {
-  batches: `
-    <div class="welcome-row"><div><p class="eyebrow">TRAINING MANAGEMENT</p><h1>Training Batches</h1><p>View the employee batches assigned to Michael Dela Cruz.</p></div><button class="primary-btn compact add-batch-note-btn">+ Add Batch Note</button></div>
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-icon red"><i data-lucide="users"></i></div><div><span>Assigned Batches</span><strong>4</strong><small>For current store openings</small></div></article>
-      <article class="stat-card"><div class="stat-icon green"><i data-lucide="play-circle"></i></div><div><span>Active Batches</span><strong>2</strong><small>Currently undergoing training</small></div></article>
-      <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="calendar-clock"></i></div><div><span>Scheduled</span><strong>1</strong><small>Beginning next week</small></div></article>
-      <article class="stat-card"><div class="stat-icon orange"><i data-lucide="triangle-alert"></i></div><div><span>Needs Attention</span><strong>1</strong><small>Below expected progress</small></div></article>
-    </div>
-    <section class="panel"><div class="panel-heading"><div><h2>Assigned Training Batches</h2><p>Training schedule, trainee count, and completion progress</p></div></div><div class="table-wrap"><table><thead><tr><th>Training Batch</th><th>Branch</th><th>Trainees</th><th>Training Period</th><th>Progress</th><th>Status</th><th>Notes</th></tr></thead><tbody id="batchesTableBody">
-      <tr data-search="Pulilan New Hire Batch A Bulacan 12 trainees ongoing" data-batch-name="Pulilan New Hire Batch A"><td><strong>Pulilan New Hire Batch A</strong><span>TRN-2607-A</span></td><td>Pulilan, Bulacan</td><td>12</td><td>July 15–29</td><td>75%</td><td><span class="status good">Ongoing</span></td><td class="batch-notes" data-empty="true">—</td></tr>
-      <tr data-search="Pulilan New Hire Batch B Bulacan 12 trainees in progress" data-batch-name="Pulilan New Hire Batch B"><td><strong>Pulilan New Hire Batch B</strong><span>TRN-2607-B</span></td><td>Pulilan, Bulacan</td><td>12</td><td>July 18–August 1</td><td>60%</td><td><span class="status good">In Progress</span></td><td class="batch-notes" data-empty="true">—</td></tr>
-      <tr data-search="Pulilan New Hire Batch C Bulacan 11 trainees needs attention" data-batch-name="Pulilan New Hire Batch C"><td><strong>Pulilan New Hire Batch C</strong><span>TRN-2607-C</span></td><td>Pulilan, Bulacan</td><td>11</td><td>July 16–30</td><td>45%</td><td><span class="status attention">Needs Attention</span></td><td class="batch-notes" data-empty="true">—</td></tr>
-      <tr data-search="Pulilan Certified Batch Bulacan completed certified" data-batch-name="Pulilan Certified Batch"><td><strong>Pulilan Certified Batch</strong><span>TRN-2606-P</span></td><td>Pulilan, Bulacan</td><td>10</td><td>June 25–July 10</td><td>100%</td><td><span class="status strong">Completed</span></td><td class="batch-notes" data-empty="true">—</td></tr>
-    </tbody></table></div></section>`,
-
-  sessions: `
-    <div class="welcome-row"><div><p class="eyebrow">TRAINING SCHEDULE</p><h1>Training Sessions</h1><p>Manage scheduled sessions and record trainee attendance.</p></div><div class="date-control"><i data-lucide="calendar-days"></i><span>July 21, 2026</span></div></div>
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-icon red"><i data-lucide="calendar"></i></div><div><span>Sessions Today</span><strong>2</strong><small>Kitchen and service training</small></div></article>
-      <article class="stat-card"><div class="stat-icon green"><i data-lucide="circle-check-big"></i></div><div><span>Completed</span><strong>8</strong><small>This training cycle</small></div></article>
-      <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="clock-3"></i></div><div><span>Upcoming</span><strong>2</strong><small>Scheduled this week</small></div></article>
-      <article class="stat-card"><div class="stat-icon orange"><i data-lucide="user-x"></i></div><div><span>Absences</span><strong>2</strong><small>Require follow-up</small></div></article>
-    </div>
-    <section class="panel"><div class="panel-heading"><div><h2>Scheduled Training Sessions</h2><p>Open a session to record attendance and completion</p></div></div><div class="table-wrap"><table><thead><tr><th>Session</th><th>Batch</th><th>Schedule</th><th>Attendance</th><th>Status</th><th></th></tr></thead><tbody>
-      <tr data-search="Kitchen Operations Pulilan New Hire Batch A today"><td><strong>Kitchen Operations</strong><span>SES-2607-018</span></td><td>Pulilan New Hire Batch A</td><td>Today, 9:00 AM</td><td>11/12 Present</td><td><span class="table-status monitoring">Completed</span></td><td><button class="review-btn session-btn" data-session="Kitchen Operations">View Attendance</button></td></tr>
-      <tr data-search="Customer Service Pulilan New Hire Batch B today ongoing"><td><strong>Customer Service Simulation</strong><span>SES-2607-019</span></td><td>Pulilan New Hire Batch B</td><td>Today, 2:00 PM</td><td>12 Expected</td><td><span class="table-status investigating">Scheduled</span></td><td><button class="review-btn session-btn" data-session="Customer Service Simulation">Open Session</button></td></tr>
-      <tr data-search="Food Safety Pulilan New Hire Batch C tomorrow"><td><strong>Food Safety and Cleanliness</strong><span>SES-2607-020</span></td><td>Pulilan New Hire Batch C</td><td>July 22, 10:00 AM</td><td>11 Expected</td><td><span class="table-status action">Upcoming</span></td><td><button class="review-btn session-btn" data-session="Food Safety and Cleanliness">View</button></td></tr>
-    </tbody></table></div></section>`,
-
- assessments: `
-  <div class="welcome-row"><div><p class="eyebrow">COMPETENCY EVALUATION</p><h1>Assessments</h1><p>Evaluate trainee performance using standardized criteria.</p></div><button class="primary-btn compact new-assessment-btn">+ New Assessment</button></div>
-  <div class="alert-banner"><div class="alert-icon"><i data-lucide="clipboard-alert"></i></div><div><strong id="assessmentAlertCount">3 assessments remain incomplete</strong><span>Complete the evaluations before final certification.</span></div></div>
-
-  <section class="panel">
-    <div class="panel-heading">
-      <div>
-        <h2>Competency Assessment List</h2>
-        <p>Evaluate trainees based on their assigned training type.</p>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Trainee</th>
-            <th>Batch</th>
-            <th>Training Type</th>
-            <th>Training Score</th>
-            <th>Overall Result</th>
-            <th></th>
-          </tr>
-        </thead>
-
-        <tbody id="assessmentsTableBody">
-          <tr><td colspan="6">Loading saved assessments...</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>`,
-
-    certifications: `
-    <div class="welcome-row"><div><p class="eyebrow">DEPLOYMENT ELIGIBILITY</p><h1>Certifications</h1><p>Confirm whether employees are certified or require retraining.</p></div></div>
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-icon green"><i data-lucide="badge-check"></i></div><div><span>Certified</span><strong>21</strong><small>Eligible for deployment</small></div></article>
-      <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="clock-3"></i></div><div><span>For Certification</span><strong>3</strong><small>Awaiting final decision</small></div></article>
-      <article class="stat-card"><div class="stat-icon orange"><i data-lucide="rotate-ccw"></i></div><div><span>Requires Retraining</span><strong>2</strong><small>Additional coaching needed</small></div></article>
-      <article class="stat-card"><div class="stat-icon red"><i data-lucide="shield-alert"></i></div><div><span>Not Eligible</span><strong>5</strong><small>Certification incomplete</small></div></article>
-    </div>
-    <section class="panel"><div class="panel-heading"><div><h2>Employee Certification Status</h2><p>Only certified employees may be deployed to active stores</p></div></div><div class="table-wrap"><table><thead><tr><th>Employee</th><th>Batch</th><th>Assessment Score</th><th>Certification Status</th><th>Deployment</th><th></th></tr></thead><tbody>
-      <tr data-search="Joshua Lim Pulilan awaiting certification eligible">
-        <td><strong>Joshua Lim</strong><span>EMP-26127 • Kitchen Crew</span></td>
-        <td>Pulilan New Hire Batch A</td>
-        <td>86%</td>
-        <td><span class="table-status investigating cert-status">For Certification</span></td>
-        <td class="deployment-cell">Not Yet Eligible</td>
-        <td><button class="review-btn certify-btn" data-name="Joshua Lim" data-batch="Pulilan New Hire Batch A" data-score="86%" data-role="Kitchen Crew">Certify</button></td>
-      </tr>
-      <tr data-search="Carlo Mendoza certified deployment ready">
-        <td><strong>Carlo Mendoza</strong><span>EMP-26118 • Kitchen Crew</span></td>
-        <td>Pulilan New Hire Batch B</td>
-        <td>89%</td>
-        <td><span class="table-status monitoring cert-status">Certified</span></td>
-        <td class="deployment-cell">Ready for Deployment</td>
-        <td><button class="review-btn cert-download-btn" data-name="Carlo Mendoza" data-batch="Pulilan New Hire Batch B" data-score="89%" data-role="Kitchen Crew">Download Certificate</button></td>
-      </tr>
-      <tr data-search="Ella Santos Pulilan reassessment required not eligible">
-        <td><strong>Ella Santos</strong><span>EMP-26124 • Service Crew</span></td>
-        <td>Pulilan New Hire Batch B</td>
-        <td>79%</td>
-        <td><span class="table-status action cert-status">Reassessment Required</span></td>
-        <td class="deployment-cell">Not Eligible</td>
-        <td><button class="review-btn coach-btn" data-name="Ella Santos" data-batch="Pulilan New Hire Batch B">Assign Coaching</button></td>
-      </tr>
-    </tbody></table></div></section>`,
-
-  progress: `
-    <div class="welcome-row"><div><p class="eyebrow">TRAINING ANALYTICS</p><h1>Training Progress</h1><p>Monitor completion rates, certification results, and coaching needs.</p></div><div class="date-control"><i data-lucide="calendar-range"></i><span>July 2026</span></div></div>
-    <div class="stats-grid">
-      <article class="stat-card"><div class="stat-icon green"><i data-lucide="trending-up"></i></div><div><span>Overall Completion</span><strong>82%</strong><small><b>+6%</b> from last month</small></div></article>
-      <article class="stat-card"><div class="stat-icon red"><i data-lucide="badge-check"></i></div><div><span>Certification Rate</span><strong>88%</strong><small>21 certified trainees</small></div></article>
-      <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="users"></i></div><div><span>Coaching Needed</span><strong>4</strong><small>Across two batches</small></div></article>
-      <article class="stat-card"><div class="stat-icon orange"><i data-lucide="file-check-2"></i></div><div><span>Reports Submitted</span><strong>3/4</strong><small>One report still pending</small></div></article>
-    </div>
-    <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Batch Completion Ranking</h2><p>Current completion percentage by training batch</p></div></div><div class="branch-list">
-      <article class="branch-row"><div class="branch-rank">1</div><div class="branch-name"><strong>Pulilan Certified Batch</strong><span>Training and certification completed</span></div><div class="score"><strong>100%</strong><div><span style="width:100%"></span></div></div><span class="status strong">Completed</span></article>
-      <article class="branch-row"><div class="branch-rank">2</div><div class="branch-name"><strong>Pulilan New Hire Batch A</strong><span>Assessment stage in progress</span></div><div class="score"><strong>75%</strong><div><span style="width:75%"></span></div></div><span class="status good">Ongoing</span></article>
-      <article class="branch-row"><div class="branch-rank">3</div><div class="branch-name"><strong>Pulilan New Hire Batch B</strong><span>Service simulations ongoing</span></div><div class="score"><strong>60%</strong><div><span style="width:60%"></span></div></div><span class="status good">In Progress</span></article>
-      <article class="branch-row"><div class="branch-rank">4</div><div class="branch-name"><strong>Pulilan New Hire Batch C</strong><span>Attendance and coaching concerns</span></div><div class="score"><strong>45%</strong><div><span style="width:45%"></span></div></div><span class="status attention">Needs Attention</span></article>
-    </div></section><section class="panel"><div class="panel-heading"><div><h2>Trainer Focus</h2><p>Recommended training priorities</p></div></div><div class="timeline">
-      <div class="timeline-item"><span class="dot red"><i data-lucide="clipboard-alert"></i></span><div><strong>Complete pending assessments</strong><p>Three trainees still need competency evaluation.</p><small>High priority</small></div></div>
-      <div class="timeline-item"><span class="dot yellow"><i data-lucide="rotate-ccw"></i></span><div><strong>Coach trainees below standard</strong><p>Review kitchen simulation results and schedule coaching.</p><small>Due this week</small></div></div>
-      <div class="timeline-item"><span class="dot green"><i data-lucide="file-check-2"></i></span><div><strong>Submit completion report</strong><p>Finalize the Pulilan Certified Batch training report.</p><small>Ready for submission</small></div></div>
-    </div></section></div>`,
-
-  settings: `
-    <div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage Michael Dela Cruz's Store Trainer dashboard preferences.</p></div></div>
-    <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in training and certification reports</p></div></div><div class="settings-form"><label>Full Name</label><input value="Michael Dela Cruz"><label>Role</label><input value="Store Trainer" disabled><label>Email Address</label><input value="michael.delacruz@5joys.com"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the training updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Upcoming training session reminders</label><label><input type="checkbox" checked> Pending assessment alerts</label><label><input type="checkbox" checked> Certification deadline reminders</label><label><input type="checkbox"> Weekly training progress summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`
-};
+function formatLocalDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 function initIcons() {
   if (window.lucide) lucide.createIcons();
 }
 
+/* ---------- Training lifecycle (single source of truth for Overview + Certifications) ----------
+   Joins trainingAssessments with trainingCertifications/trainingCoaching so both sections
+   render the exact same derived state through the exact same action buttons. */
+function buildTrainingLifecycle() {
+  const certByEmployee = new Map(latestTrainingCertifications.filter(c=>c.certificationStatus==='Certified').map(c => [`${c.employeeId}|${c.batchName}`, c]));
+  const coachingByEmployee = new Map(latestTrainingCoaching.map(c => [c.employeeId || c.traineeName, c]));
+
+  return latestTrainingAssessments.map(a => {
+    const scored = a.score !== null && a.score !== undefined && a.score !== '' && Number.isFinite(Number(a.score)) && a.status === 'Completed';
+
+    if (!scored) {
+      return { ...a, lifecycle: 'pending' };
+    }
+
+    if (a.score >= 80) {
+      const certification = certByEmployee.get(`${a.employeeId}|${a.batchName}`);
+      const eligible = certificationEligibility(a);
+      if (!certification && !eligible) return {...a, lifecycle:'requirements-incomplete'};
+      return certification
+        ? { ...a, lifecycle: 'certified', certification }
+        : { ...a, lifecycle: 'for-certification' };
+    }
+
+    const coaching = coachingByEmployee.get(a.employeeId || a.traineeName);
+    return coaching
+      ? { ...a, lifecycle: 'coaching-in-progress', coaching }
+      : { ...a, lifecycle: 'needs-coaching' };
+  });
+}
+
+function certificationEligibility(item) {
+  if (!item.employeeId || !item.batchName) return false;
+  const assessments = latestTrainingAssessments.filter(a => a.employeeId === item.employeeId && a.batchName === item.batchName);
+  const sessions = latestTrainingSessions.filter(s => s.batchName === item.batchName);
+  return assessments.length > 0 && sessions.length > 0
+    && assessments.every(a => a.status === 'Completed' && a.score != null && a.score !== '' && Number.isFinite(Number(a.score)) && Number.isInteger(Number(a.score)) && Number(a.score) >= 80 && Number(a.score) <= 100)
+    && sessions.every(s => s.attendance?.filter(a => a.traineeName === item.traineeName).length === 1 && s.attendance.some(a => a.traineeName === item.traineeName && a.status === 'Present'))
+    && !latestTrainingCoaching.some(c => c.employeeId === item.employeeId && c.batchName === item.batchName && c.status !== 'Completed');
+}
+
+// Renders the one action-button shape each lifecycle state maps to, shared verbatim
+// between the Overview "Trainees Requiring Action" table and the Certifications tab.
+function lifecycleActionButton(item) {
+  const scoreLabel = item.score != null ? `${item.score}%` : '';
+
+  switch (item.lifecycle) {
+    case 'requirements-incomplete':
+      return '<button class="review-btn" data-open-section="sessions">Review Requirements</button>';
+    case 'pending':
+      return `<button class="review-btn" data-trainee="${escapeHtml(item.traineeName)}" data-assessment-id="${escapeHtml(item.id)}" data-employee-id="${escapeHtml(item.employeeId || '')}" data-batch-name="${escapeHtml(item.batchName || '')}" data-training-type="${escapeHtml(item.trainingType || '')}" data-crew-role="${escapeHtml(item.crewRole || '')}">Assess</button>`;
+
+    case 'needs-coaching':
+      return `<button class="review-btn coach-btn" data-name="${escapeHtml(item.traineeName)}" data-employee-id="${escapeHtml(item.employeeId || '')}" data-batch="${escapeHtml(item.batchName || '')}" data-assessment-id="${escapeHtml(item.id)}">Assign Coaching</button>`;
+
+    case 'for-certification':
+      return `<button class="review-btn certify-btn" data-name="${escapeHtml(item.traineeName)}" data-employee-id="${escapeHtml(item.employeeId || '')}" data-batch="${escapeHtml(item.batchName || '')}" data-score="${escapeHtml(scoreLabel)}" data-role="${escapeHtml(item.crewRole || '')}" data-assessment-id="${escapeHtml(item.id)}">Certify</button>`;
+
+    case 'certified': {
+      const certScore = item.certification?.assessmentScore != null ? `${item.certification.assessmentScore}%` : scoreLabel;
+      return `<button class="review-btn cert-download-btn" data-name="${escapeHtml(item.traineeName)}" data-batch="${escapeHtml(item.batchName || '')}" data-score="${escapeHtml(certScore)}" data-role="${escapeHtml(item.crewRole || '')}">Download Certificate</button>`;
+    }
+
+    case 'coaching-in-progress': {
+      const due = item.coaching?.dueDate ? ` · due ${formatLocalDate(item.coaching.dueDate)}` : '';
+      return `<span class="muted-note">Coaching in progress${escapeHtml(due)}</span><button class="review-btn" data-trainee="${escapeHtml(item.traineeName)}" data-assessment-id="${escapeHtml(item.id)}" data-employee-id="${escapeHtml(item.employeeId || '')}" data-batch-name="${escapeHtml(item.batchName || '')}">Reassess</button>`;
+    }
+
+    default:
+      return '';
+  }
+}
+
+function lifecycleStatusBadge(item) {
+  switch (item.lifecycle) {
+    case 'requirements-incomplete': return '<span class="table-status action">Incomplete Requirements</span>';
+    case 'for-certification': return '<span class="table-status investigating cert-status">For Certification</span>';
+    case 'certified': return '<span class="table-status monitoring cert-status">Certified</span>';
+    case 'needs-coaching': return '<span class="table-status action cert-status">Reassessment Required</span>';
+    case 'coaching-in-progress': return '<span class="table-status action cert-status">Coaching In Progress</span>';
+    default: return '<span class="table-status action cert-status">Pending</span>';
+  }
+}
+
+/* ---------- Stat cards: always recomputed from live data, never bumped by hand ---------- */
+function renderStatsGrid(container, cards) {
+  if (!container) return;
+  container.innerHTML = cards.map(card => `
+    <article class="stat-card">
+      <div class="stat-icon ${card.tone}"><i data-lucide="${card.icon}"></i></div>
+      <div><span>${escapeHtml(card.label)}</span><strong>${trainingReady ? escapeHtml(card.value) : '—'}</strong></div>
+    </article>`).join('');
+  initIcons();
+}
+
+/* ---------- Modal open/close ---------- */
+
+function showField(id, visible) {
+  const field = document.getElementById(id);
+  if (field) field.classList.toggle('visible', visible);
+}
+
 function openReview(title, description, saveLabel) {
+  modalOpener = document.activeElement;
+  modalDirty = false;
+  document.getElementById('trainerInlineError').textContent = '';
+  document.querySelector('.app-shell').inert = true;
   modalTitle.textContent = title;
   modal.classList.remove('session-modal-active');
   const modalEyebrow = document.getElementById('modalEyebrow');
   if (modalEyebrow) modalEyebrow.textContent = 'TRAINEE ASSESSMENT';
   if (modalDescription) {
-    modalDescription.textContent = description || 'Review the trainee\u2019s competency results and record any coaching or certification remarks.';
+    modalDescription.textContent = description || 'Review the trainee’s competency results and record any coaching or certification remarks.';
   }
   note.value = '';
   const saveBtn = document.getElementById('saveReview');
-  if (saveBtn) saveBtn.textContent = saveLabel || 'Save Assessment';
+  if (saveBtn) {
+    saveBtn.textContent = saveLabel || 'Save Assessment';
+    saveBtn.disabled = false;
+  }
 
-  // Reset optional fields; the specific opener function re-shows what it needs right after calling this.
-  const batchField = document.getElementById('modalBatchField');
-  const nameField = document.getElementById('modalNameField');
-  const listField = document.getElementById('modalListField');
-  const assessmentField = document.getElementById('modalAssessmentField');
-  if (batchField) batchField.style.display = 'none';
-  if (nameField) nameField.style.display = 'none';
-  if (listField) listField.style.display = 'none';
-  if (assessmentField) assessmentField.style.display = 'none';
+  showField('modalBatchField', false);
+  showField('modalNameField', false);
+  showField('modalIdentityField', false);
+  showField('modalSessionDateField', false);
+  showField('modalListField', false);
+  showField('modalAssessmentField', false);
+
+  const markAllBtn = document.getElementById('markAllPresentBtn');
+  if (markAllBtn) markAllBtn.style.display = 'none';
 
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
@@ -192,47 +182,71 @@ function openReview(title, description, saveLabel) {
 }
 
 function closeReview() {
+  if (modalBusy) return;
+  if (modalDirty && !window.confirm('Discard your unsaved training changes?')) return;
+  document.querySelector('.app-shell').inert = false;
+  if (modalOpener?.isConnected) modalOpener.focus();
+  else pageContent.querySelector('h1')?.focus();
   modal.classList.remove('open');
   modal.classList.remove('session-modal-active');
   modal.setAttribute('aria-hidden', 'true');
   modalMode = null;
   modalContext = {};
 
-  const batchField = document.getElementById('modalBatchField');
-  const nameField = document.getElementById('modalNameField');
-  const listField = document.getElementById('modalListField');
-  const assessmentField = document.getElementById('modalAssessmentField');
-  if (batchField) batchField.style.display = 'none';
-  if (nameField) nameField.style.display = 'none';
-  if (listField) listField.style.display = 'none';
-  if (assessmentField) assessmentField.style.display = 'none';
+  showField('modalBatchField', false);
+  showField('modalNameField', false);
+  showField('modalIdentityField', false);
+  showField('modalSessionDateField', false);
+  showField('modalListField', false);
+  showField('modalAssessmentField', false);
   note.placeholder = 'Enter assessment remarks or coaching instructions...';
 
   const saveBtn = document.getElementById('saveReview');
-  if (saveBtn) saveBtn.textContent = 'Save Assessment';
+  if (saveBtn) {
+    saveBtn.textContent = 'Save Assessment';
+    saveBtn.disabled = false;
+  }
 
   const attendanceSummary = document.getElementById('modalAttendanceSummary');
   if (attendanceSummary) attendanceSummary.textContent = '';
+
+  const markAllBtn = document.getElementById('markAllPresentBtn');
+  if (markAllBtn) markAllBtn.style.display = 'none';
 }
 
-// Names of every batch currently listed in the Assigned Training Batches table.
-function getBatchNames() {
-  return Array.from(pageContent.querySelectorAll('#batchesTableBody tr[data-batch-name]'))
-    .map(tr => tr.dataset.batchName);
-}
+// Minimal focus trap: keeps Tab/Shift+Tab cycling inside the modal while it's open.
+modal.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || !modal.classList.contains('open')) return;
+  const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, [tabindex]'))
+    .filter(el => !el.disabled && el.offsetParent !== null);
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+});
 
-// Renders a roster of trainees inside the modal's list area.
-// mode: 'record' (read-only present/absent), 'mark' (interactive checkboxes), 'expected' (read-only, hasn't happened yet)
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && modal.classList.contains('open')) closeReview();
+});
+
+/* ---------- Roster rendering (session attendance) ---------- */
+
 function traineeInitials(name) {
-  return name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  return String(name).split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 }
 
 function renderRosterList(names, mode, absentees = []) {
   if (mode === 'expected') {
     return names.map(n => `
       <div class="session-roster-row expected">
-        <span class="session-trainee-avatar">${traineeInitials(n)}</span>
-        <span class="session-trainee-name">${n}</span>
+        <span class="session-trainee-avatar">${escapeHtml(traineeInitials(n))}</span>
+        <span class="session-trainee-name">${escapeHtml(n)}</span>
         <span class="att-tag expected">Expected</span>
       </div>`).join('');
   }
@@ -242,10 +256,10 @@ function renderRosterList(names, mode, absentees = []) {
     const isAbsent = absentees.includes(n);
     return `
       <label class="session-roster-row${readOnly ? ' read-only' : ''}">
-        <input type="checkbox" class="attendance-check" data-name="${n}" ${isAbsent ? '' : 'checked'} ${readOnly ? 'disabled' : ''}>
-        <span class="session-trainee-copy"><span class="session-trainee-avatar">${traineeInitials(n)}</span><span class="session-trainee-name">${n}</span></span>
-        <span class="att-tag ${isAbsent ? 'absent' : 'present'}">${isAbsent ? 'Absent' : 'Present'}</span>
-      </label>`;
+        <input type="checkbox" class="attendance-check" data-name="${escapeHtml(n)}" ${mode === 'mark' || isAbsent ? '' : 'checked'} ${mode === 'mark' ? 'data-requires-review="true"' : ''} ${readOnly ? 'disabled' : ''}>
+        <span class="session-trainee-copy"><span class="session-trainee-avatar">${escapeHtml(traineeInitials(n))}</span><span class="session-trainee-name">${escapeHtml(n)}</span></span>
+        <span class="att-tag ${isAbsent ? 'absent' : 'present'}">${mode === 'mark' ? 'Not recorded' : isAbsent ? 'Absent' : 'Present'}</span>
+      </label>${mode === 'mark' ? `<button type="button" class="text-btn attendance-absent" data-name="${escapeHtml(n)}">Confirm absent: ${escapeHtml(n)}</button>` : ''}`;
   }).join('');
 }
 
@@ -260,34 +274,32 @@ function updateAttendanceSummary(mode, total) {
   summary.textContent = mode === 'record' ? `${present} of ${total} present` : `${present} of ${total} marked present`;
 }
 
+document.getElementById('markAllPresentBtn').addEventListener('click', () => {
+  document.querySelectorAll('#modalListContent .attendance-check:not(:disabled)').forEach(cb => {
+    cb.dataset.reviewed='true';
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+});
+
+/* ---------- Modal openers ---------- */
+
 function openBatchNoteModal() {
   const select = document.getElementById('modalBatchSelect');
 
-  const rows = Array.from(
-    pageContent.querySelectorAll('#batchesTableBody tr[data-batch-name]')
-  );
-
   if (select) {
-    select.innerHTML = rows.map(row => {
-      const batchName = row.dataset.batchName;
-      const batchId = row.querySelector('td:first-child span')?.textContent.trim();
-
-      return `<option value="${batchId}" data-name="${batchName}">${batchName}</option>`;
-    }).join('');
+    select.innerHTML = latestTrainingBatches.map(batch =>
+      `<option value="${escapeHtml(batch.id)}" data-name="${escapeHtml(batch.name)}">${escapeHtml(batch.name)}</option>`
+    ).join('');
   }
 
   note.placeholder = 'Enter the note to add to this batch...';
   modalMode = 'batchnote';
   modalContext = {};
 
-  openReview(
-    'Add Batch Note',
-    'Select a batch and add a note visible to trainers and store managers.',
-    'Save Note'
-  );
-
-  const batchField = document.getElementById('modalBatchField');
-  if (batchField) batchField.style.display = 'block';
+  openReview('Add Batch Note', 'Select a batch and add a note visible to trainers and store managers.', 'Save Note');
+  document.getElementById('modalEyebrow').textContent = 'BATCH NOTE';
+  showField('modalBatchField', true);
 }
 
 function openNewAssessmentModal() {
@@ -297,64 +309,78 @@ function openNewAssessmentModal() {
   note.placeholder = 'Add any notes for this new assessment (optional)...';
   modalMode = 'newassessment';
   modalContext = {};
-  openReview('New Assessment', 'Enter the trainee\u2019s name to create a new competency assessment.', 'Create Assessment');
+  openReview('New Assessment', 'Enter the trainee’s name to create a new competency assessment.', 'Create Assessment');
+  document.getElementById('modalEyebrow').textContent = 'NEW ASSESSMENT';
 
-  const nameField = document.getElementById('modalNameField');
-  if (nameField) nameField.style.display = 'block';
+  showField('modalNameField', true);
+  showField('modalIdentityField', true);
+  showField('modalBatchField', true);
+  document.getElementById('modalEmployeeInput').value='';
+  document.getElementById('modalTrainingInput').value='';
+  document.getElementById('modalBatchSelect').innerHTML='<option value="">Choose a batch</option>'+latestTrainingBatches.map(batch=>`<option value="${escapeHtml(batch.id)}" data-name="${escapeHtml(batch.name)}">${escapeHtml(batch.name)}</option>`).join('');
   if (nameInput) setTimeout(() => nameInput.focus(), 0);
 }
 
-
-function openSessionModal(sessionName, sessionRow) {
-  const roster = sessionRosters[sessionName];
-
-  const sessionId = sessionRow
-    ?.querySelector('td:first-child span')
-    ?.textContent.trim();
-
-  const savedSession = latestTrainingSessions.find(
-    item => item.id === sessionId
+function openCoachingModal(context) {
+  modalMode = 'coaching';
+  modalContext = context;
+  note.placeholder = 'Describe the coaching plan (what to review, timeline, follow-up)...';
+  openReview(
+    `Assign Coaching — ${context.name}`,
+    `Record a coaching plan for ${context.name} (${context.batch}) before their next certification review.`,
+    'Assign Coaching'
   );
+  document.getElementById('modalEyebrow').textContent = 'COACHING ASSIGNMENT';
+}
 
-  // Restore saved attendance when reopening a completed session.
-  if (savedSession?.attendance && roster) {
-    roster.mode = 'completed';
+function openCertifyModal(context) {
+  modalMode = 'certify';
+  modalContext = context;
+  note.placeholder = 'Add an optional certification remark...';
+  openReview(
+    `Certify ${context.name}`,
+    `Confirm ${context.name} (${context.batch}) is ready for deployment. This generates a Certificate of Completion.`,
+    'Certify & Download'
+  );
+  document.getElementById('modalEyebrow').textContent = 'CERTIFICATION';
+}
 
-    roster.absentees = savedSession.attendance
-      .filter(trainee => trainee.status === 'Absent')
-      .map(trainee => trainee.traineeName);
-  }
+function openSessionModal(sessionId) {
+  const session = latestTrainingSessions.find(item => item.id === sessionId);
 
-  if (!roster) {
-    showToast(`${sessionName} opened.`);
+  if (!session) {
+    showToast('That session could not be found. It may have just been updated — try again.');
     return;
   }
 
   const listField = document.getElementById('modalListField');
   const listLabel = document.getElementById('modalListLabel');
   const listContent = document.getElementById('modalListContent');
+  const markAllBtn = document.getElementById('markAllPresentBtn');
+
+  const hasAttendance = Array.isArray(session.attendance) && session.attendance.length > 0;
+  const trainees = [...new Set([...(session.roster || []),...(hasAttendance ? session.attendance.map(a=>a.traineeName) : [])])];
+  const absentees = hasAttendance ? session.attendance.filter(a => a.status === 'Absent').map(a => a.traineeName) : [];
 
   let title, desc, listLabelText, listMode, saveLabel;
 
-  if (roster.mode === 'completed') {
-    title = sessionName;
-    desc = `${roster.batch} • ${roster.trainees.length} trainees`;
+  if (hasAttendance) {
+    title = session.name;
+    desc = `${session.batchName} • ${trainees.length} trainees`;
     listLabelText = 'Edit Attendance';
-    listMode = 'edit';
+    listMode = trainees.some(name=>!session.attendance.some(a=>a.traineeName===name && ['Present','Absent'].includes(a.status))) ? 'mark' : 'edit';
     saveLabel = 'Update Attendance';
     note.placeholder = 'Add a follow-up remark about this session (optional)...';
-
-  } else if (roster.mode === 'scheduled') {
-    title = sessionName;
-    desc = `${roster.batch} • mark today's attendance`;
+  } else if (session.status === 'Scheduled') {
+    title = session.name;
+    desc = `${session.batchName} • mark today's attendance`;
     listLabelText = 'Mark Attendance';
     listMode = 'mark';
     saveLabel = 'Save Attendance';
     note.placeholder = 'Add session notes (optional)...';
-
   } else {
-    title = sessionName;
-    desc = `${roster.batch} • ${roster.trainees.length} trainees expected`;
+    title = session.name;
+    desc = `${session.batchName} • ${trainees.length} trainees expected`;
     listLabelText = 'Expected Trainees';
     listMode = 'expected';
     saveLabel = 'Save Prep Notes';
@@ -364,59 +390,48 @@ function openSessionModal(sessionName, sessionRow) {
   if (listLabel) listLabel.textContent = listLabelText;
 
   if (listContent) {
-    listContent.innerHTML = renderRosterList(
-      roster.trainees,
-      listMode,
-      roster.absentees
-    );
-
-    updateAttendanceSummary(listMode, roster.trainees.length);
+    listContent.innerHTML = renderRosterList(trainees, listMode, absentees);
+    updateAttendanceSummary(listMode, trainees.length);
 
     listContent.querySelectorAll('.attendance-check').forEach(cb => {
       cb.addEventListener('change', () => {
+        cb.dataset.reviewed='true';
         const tag = cb.closest('label').querySelector('.att-tag');
-        if (!tag) return;
-
-        tag.textContent = cb.checked ? 'Present' : 'Absent';
-        tag.classList.toggle('present', cb.checked);
-        tag.classList.toggle('absent', !cb.checked);
-
-        updateAttendanceSummary(listMode, roster.trainees.length);
+        if (tag) {
+          tag.textContent = cb.checked ? 'Present' : 'Absent';
+          tag.classList.toggle('present', cb.checked);
+          tag.classList.toggle('absent', !cb.checked);
+        }
+        updateAttendanceSummary(listMode, trainees.length);
       });
     });
   }
 
-  modalMode = 'session';
+  if (markAllBtn) markAllBtn.style.display = listMode === 'mark' ? '' : 'none';
 
-  modalContext = {
-    sessionName,
-    sessionType: roster.mode,
-    sessionRow,
-    sessionId
-  };
+  modalMode = 'session';
+  modalContext = { sessionId, sessionType: hasAttendance ? 'completed' : (session.status === 'Scheduled' ? 'scheduled' : 'upcoming'), sessionName: session.name, batchName: session.batchName };
 
   openReview(title, desc, saveLabel);
 
-  if (savedSession?.trainerNotes) {
-    note.value = savedSession.trainerNotes;
-  }
+  if (session.trainerNotes) note.value = session.trainerNotes;
 
   modal.classList.add('session-modal-active');
 
   const modalEyebrow = document.getElementById('modalEyebrow');
-
   if (modalEyebrow) {
-    modalEyebrow.textContent =
-      roster.mode === 'scheduled'
+    modalEyebrow.textContent = hasAttendance
+      ? 'SESSION ATTENDANCE'
+      : session.status === 'Scheduled'
         ? 'OPEN TRAINING SESSION'
-        : roster.mode === 'completed'
-          ? 'SESSION ATTENDANCE'
-          : 'UPCOMING TRAINING SESSION';
+        : 'UPCOMING TRAINING SESSION';
   }
 
-  if (listField) listField.style.display = 'block';
+  showField('modalSessionDateField', true);
+  document.getElementById('modalSessionDate').value=TrainerReports.day(session.sessionDate);
+  showField('modalListField', true);
+  if (markAllBtn) markAllBtn.style.display = listMode === 'mark' ? '' : 'none';
 }
-
 
 function showToast(message = 'Changes saved successfully.') {
   toast.querySelector('span').textContent = message;
@@ -428,26 +443,28 @@ async function getStoreTrainerBackend() {
   if (!window.storeTrainerBackendReady) {
     throw new Error('Store Trainer backend is not available.');
   }
-
   await window.storeTrainerBackendReady;
-
   if (!window.storeTrainerBackend) {
     throw new Error('Store Trainer backend failed to initialize.');
   }
-
   return window.storeTrainerBackend;
 }
 
 function showBackendError(error, action) {
   console.error(`Failed to ${action}:`, error);
-  showToast(error.message || `Could not ${action}. Please try again.`);
+  const message = error.message || `Could not ${action}.`;
+  showToast(message);
+  const inline = document.getElementById('trainerInlineError');
+  if (modal.classList.contains('open')) { inline.textContent = `${message} Your draft is retained. Retry Save when ready.`; inline.focus(); }
 }
 
+/* ---------- Assessments tab ---------- */
 
-function renderAssessments(assessments = latestTrainingAssessments) {
+function renderAssessments() {
   const tbody = pageContent.querySelector('#assessmentsTableBody');
   if (!tbody) return;
 
+  const assessments = latestTrainingAssessments;
   tbody.replaceChildren();
 
   if (!assessments.length) {
@@ -464,7 +481,7 @@ function renderAssessments(assessments = latestTrainingAssessments) {
     .sort((a, b) => (a.traineeName || '').localeCompare(b.traineeName || ''))
     .forEach(item => {
       const row = document.createElement('tr');
-      const score = Number.isFinite(Number(item.score)) ? Number(item.score) : null;
+      const score = item.score != null && item.score !== '' && Number.isFinite(Number(item.score)) ? Number(item.score) : null;
       const pending = item.status !== 'Completed' || score === null;
       const result = pending ? 'Not Assessed' : (item.result || (score >= 80 ? 'Passed' : 'Reassessment Required'));
       row.dataset.search = `${item.traineeName || ''} ${item.employeeId || ''} ${item.batchName || ''} ${item.trainingType || ''} ${result} ${score ?? ''}`.toLowerCase();
@@ -496,6 +513,7 @@ function renderAssessments(assessments = latestTrainingAssessments) {
       button.dataset.batchName = item.batchName || '';
       button.dataset.trainingType = item.trainingType || '';
       button.dataset.crewRole = item.crewRole || '';
+      if (score !== null) button.dataset.score = String(score);
       button.textContent = pending ? 'Assess' : 'Review';
       actionCell.appendChild(button);
 
@@ -509,180 +527,294 @@ function renderAssessments(assessments = latestTrainingAssessments) {
 
   const badge = document.querySelector('.nav-item[data-section="assessments"] em');
   if (badge) badge.textContent = String(pendingCount);
-}
 
-
-function renderBatchNotes(batches) {
-  // Always check the backend's current records first.
-  // This prevents missing data if the initial snapshot arrived
-  // before the frontend registered its data listener.
-  const backendBatches =
-    window.storeTrainerBackend?.getRecords?.().batches;
-
-  const batchesToRender = Array.isArray(batches)
-    ? batches
-    : Array.isArray(backendBatches) && backendBatches.length
-      ? backendBatches
-      : latestTrainingBatches;
-
-  const rows = pageContent.querySelectorAll(
-    '#batchesTableBody tr[data-batch-name]'
-  );
-
-  rows.forEach(row => {
-    const batchId = row
-      .querySelector('td:first-child span')
-      ?.textContent.trim();
-
-    const cell = row.querySelector('.batch-notes');
-
-    if (!batchId || !cell) return;
-
-    const batch = batchesToRender.find(
-      item => item.id === batchId
-    );
-
-    const notes = Array.isArray(batch?.notes)
-      ? batch.notes
-      : [];
-
-    cell.replaceChildren();
-    cell.dataset.empty = notes.length ? 'false' : 'true';
-
-    if (!notes.length) {
-      cell.textContent = '—';
-      return;
-    }
-
-    const list = document.createElement('ul');
-
-    list.style.cssText =
-      'margin:0;padding-left:16px;font-size:13px;line-height:1.5;';
-
-    notes.forEach(item => {
-      const li = document.createElement('li');
-      const dateLabel = document.createElement('b');
-
-      const date = item.createdAt
-        ? new Date(item.createdAt)
-        : null;
-
-      dateLabel.textContent =
-        date && !Number.isNaN(date.getTime())
-          ? `${date.toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric'
-            })}:`
-          : 'Note:';
-
-      li.append(dateLabel, ` ${item.text || ''}`);
-      list.appendChild(li);
-    });
-
-    cell.appendChild(list);
-  });
-}
-
-
-function renderSavedSessionRecords(sessions = latestTrainingSessions) {
-  const rows = pageContent.querySelectorAll(
-    '.session-btn'
-  );
-
-  rows.forEach(button => {
-    const row = button.closest('tr');
-    const sessionName = button.dataset.session;
-
-    const sessionId = row
-      ?.querySelector('td:first-child span')
-      ?.textContent.trim();
-
-    if (!sessionId) return;
-
-    const savedSession = sessions.find(
-      item => item.id === sessionId
-    );
-
-    if (!savedSession) return;
-
-    const attendanceCell = row.children[3];
-    const statusElement = row.querySelector('.table-status');
-
-    if (Array.isArray(savedSession.attendance)) {
-      const present = savedSession.attendance.filter(
-        trainee => trainee.status === 'Present'
-      ).length;
-
-      const total = savedSession.attendance.length;
-
-      if (attendanceCell) {
-        attendanceCell.textContent = `${present}/${total} Present`;
-      }
-
-      if (statusElement) {
-        statusElement.textContent = 'Completed';
-        statusElement.className = 'table-status monitoring';
-      }
-
-      button.textContent = 'Edit Attendance';
-
-      const roster = sessionRosters[sessionName];
-
-      if (roster) {
-        roster.mode = 'completed';
-        roster.absentees = savedSession.attendance
-          .filter(trainee => trainee.status === 'Absent')
-          .map(trainee => trainee.traineeName);
-      }
-    }
-  });
-}
-
-
-
-// Adjusts a stat card's number by `delta`, matched by its <span> label text.
-// Only touches simple numeric/percent cards (safe for the cards used here).
-function bumpStat(label, delta) {
-  const cards = pageContent.querySelectorAll('.stat-card');
-  cards.forEach(card => {
-    const span = card.querySelector('span');
-    const strong = card.querySelector('strong');
-    if (!span || !strong || span.textContent.trim() !== label) return;
-    const isPercent = strong.textContent.trim().endsWith('%');
-    const current = parseInt(strong.textContent, 10) || 0;
-    const next = Math.max(0, current + delta);
-    strong.textContent = next + (isPercent ? '%' : '');
-  });
-}
-
-function bumpAssessmentBadge(delta) {
-  const badge = document.querySelector('.nav-item[data-section="assessments"] em');
-  if (badge) {
-    const next = Math.max(0, (parseInt(badge.textContent, 10) || 0) + delta);
-    badge.textContent = next;
-  }
-  const alertCount = document.getElementById('assessmentAlertCount');
-  if (alertCount) {
-    const n = parseInt(alertCount.textContent, 10) || 0;
-    const next = Math.max(0, n + delta);
-    alertCount.textContent = `${next} assessment${next === 1 ? '' : 's'} remain incomplete`;
-  }
-}
-
-function updateAssessmentPreview() {
-  const scoreInput = document.getElementById('modalScoreInput');
-  const preview = document.getElementById('modalScorePreview');
-  if (!scoreInput || !preview) return;
-  const score = Math.max(0, Math.min(100, Number(scoreInput.value) || 0));
-  const passed = score >= 80;
-  preview.classList.toggle('passed', passed);
-  preview.innerHTML = `<i data-lucide="${passed ? 'circle-check' : 'rotate-ccw'}"></i><span><strong>${score}% — ${passed ? 'Passed' : 'Reassessment Required'}</strong><small>${passed ? 'Eligible to proceed to certification review.' : 'Scores below 80% cannot proceed to certification.'}</small></span>`;
   initIcons();
 }
 
-// ---- Certificate generation (jsPDF) ----
+/* ---------- Batches tab ---------- */
 
-// Loads images/b2b%20logo.png once and caches it as a data URL so it can be embedded in the PDF.
+function batchStatusClass(status) {
+  if (status === 'Completed') return 'strong';
+  if (status === 'Needs Attention') return 'attention';
+  return 'good';
+}
+
+function renderBatches() {
+  const assignedBatches = latestTrainingBatches.length;
+  const activeBatches = latestTrainingBatches.filter(b => b.status === 'Ongoing' || b.status === 'In Progress').length;
+  const needsAttention = latestTrainingBatches.filter(b => b.status === 'Needs Attention').length;
+
+  pageContent.innerHTML = `
+    <div class="welcome-row"><div><h1 tabindex="-1">Training Batches</h1><p>View the employee batches assigned to Michael Dela Cruz.</p></div><button class="primary-btn compact add-batch-note-btn">+ Add Batch Note</button></div>
+    <div class="stats-grid" id="batchesStats"></div>
+    <section class="panel"><div class="panel-heading"><div><h2>Assigned Training Batches</h2><p>Training schedule, trainee count, and completion progress</p></div></div><div class="table-wrap"><table><thead><tr><th>Training Batch</th><th>Branch</th><th>Trainees</th><th>Training Period</th><th>Progress</th><th>Status</th><th>Notes</th></tr></thead><tbody id="batchesTableBody">
+      ${latestTrainingBatches.map(batch => {
+        const notes = Array.isArray(batch.notes) ? batch.notes : [];
+        const notesHtml = notes.length
+          ? `<ul style="margin:0;padding-left:16px;font-size:13px;line-height:1.5;">${notes.map(n => `<li><b>${escapeHtml(formatLocalDate(n.createdAt) || 'Note')}:</b> ${escapeHtml(n.text || '')}</li>`).join('')}</ul>`
+          : '—';
+        return `<tr data-search="${escapeHtml(`${batch.name} ${batch.location} ${batch.traineeCount} trainees ${batch.status}`.toLowerCase())}" data-batch-id="${escapeHtml(batch.id)}"><td><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)}</span></td><td>${escapeHtml(batch.location || '—')}</td><td>${escapeHtml(batch.traineeCount ?? '—')}</td><td>${escapeHtml(batch.periodLabel || '—')}</td><td>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</td><td><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></td><td class="batch-notes" data-empty="${notes.length ? 'false' : 'true'}">${notesHtml}</td></tr>`;
+      }).join('') || '<tr><td colspan="7">No training batches yet.</td></tr>'}
+    </tbody></table></div></section>`;
+
+  renderStatsGrid(document.getElementById('batchesStats'), [
+    { label: 'Assigned Batches', value: assignedBatches, icon: 'users', tone: 'red', captionHtml: 'Across current store openings' },
+    { label: 'Active Batches', value: activeBatches, icon: 'play-circle', tone: 'green', captionHtml: '<b class="positive">Currently</b> undergoing training' },
+    { label: 'Needs Attention', value: needsAttention, icon: 'triangle-alert', tone: 'orange', captionHtml: needsAttention ? '<b class="negative">Below expected progress</b>' : 'None right now' }
+  ]);
+
+  initIcons();
+}
+
+/* ---------- Sessions tab ---------- */
+
+function sessionAttendanceLabel(session) {
+  if (Array.isArray(session.attendance) && session.attendance.length) {
+    const present = session.attendance.filter(a => a.status === 'Present').length;
+    return `${present}/${session.attendance.length} Present`;
+  }
+  return `${session.totalTrainees ?? (session.roster || []).length} Expected`;
+}
+
+function sessionStatusClass(status) {
+  if (status === 'Completed') return 'monitoring';
+  if (status === 'Scheduled') return 'investigating';
+  return 'action';
+}
+
+function sessionButtonLabel(session) {
+  if (Array.isArray(session.attendance) && session.attendance.length) return 'Edit Attendance';
+  if (session.status === 'Scheduled') return 'Open Session';
+  return 'View';
+}
+
+function renderSessions() {
+  const sessionsToday = latestTrainingSessions.filter(s => TrainerReports.day(s.sessionDate) === TrainerReports.day(new Date())).length;
+  const completed = latestTrainingSessions.filter(s => Array.isArray(s.attendance) && s.attendance.length).length;
+  const upcoming = latestTrainingSessions.filter(s => s.status === 'Upcoming').length;
+  const absences = latestTrainingSessions.reduce((sum, s) => sum + (Array.isArray(s.attendance) ? s.attendance.filter(a => a.status === 'Absent').length : 0), 0);
+
+  pageContent.innerHTML = `
+    <div class="welcome-row"><div><h1 tabindex="-1">Training Sessions</h1><p>Manage scheduled sessions and record trainee attendance.</p></div><div class="date-control"><i data-lucide="calendar-days"></i><span>July 21, 2026</span></div></div>
+    <div class="stats-grid" id="sessionsStats"></div>
+    <section class="panel"><div class="panel-heading"><div><h2>Scheduled Training Sessions</h2><p>Open a session to record attendance and completion</p></div></div><div class="table-wrap"><table><thead><tr><th>Session</th><th>Batch</th><th>Schedule</th><th>Attendance</th><th>Status</th><th></th></tr></thead><tbody>
+      ${latestTrainingSessions.map(session => `<tr data-search="${escapeHtml(`${session.name} ${session.batchName} ${session.scheduleLabel}`.toLowerCase())}"><td><strong>${escapeHtml(session.name)}</strong><span>${escapeHtml(session.id)}</span></td><td>${escapeHtml(session.batchName || '—')}</td><td>${escapeHtml(session.scheduleLabel || '—')}</td><td>${escapeHtml(sessionAttendanceLabel(session))}</td><td><span class="table-status ${sessionStatusClass(session.status)}">${escapeHtml((Array.isArray(session.attendance) && session.attendance.length) ? 'Completed' : session.status)}</span></td><td><button class="review-btn session-btn" data-session-id="${escapeHtml(session.id)}">${sessionButtonLabel(session)}</button></td></tr>`).join('') || '<tr><td colspan="6">No training sessions yet.</td></tr>'}
+    </tbody></table></div></section>`;
+
+  renderStatsGrid(document.getElementById('sessionsStats'), [
+    { label: 'Sessions Today', value: sessionsToday, icon: 'calendar', tone: 'red', captionHtml: 'Scheduled for today' },
+    { label: 'Completed', value: completed, icon: 'circle-check-big', tone: 'green', captionHtml: '<b class="positive">This training cycle</b>' },
+    { label: 'Upcoming', value: upcoming, icon: 'clock-3', tone: 'yellow', captionHtml: 'Scheduled ahead' },
+    { label: 'Absences', value: absences, icon: 'user-x', tone: 'orange', captionHtml: absences ? '<b class="negative">Require follow-up</b>' : 'None recorded' }
+  ]);
+
+  initIcons();
+}
+
+/* ---------- Certifications tab ---------- */
+
+function renderCertifications() {
+  const lifecycle = buildTrainingLifecycle().filter(item => item.lifecycle !== 'pending');
+  const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
+  const forCertification = lifecycle.filter(i => i.lifecycle === 'for-certification').length;
+  const needsCoaching = lifecycle.filter(i => i.lifecycle === 'needs-coaching').length;
+  const coachingInProgress = lifecycle.filter(i => i.lifecycle === 'coaching-in-progress').length;
+
+  pageContent.innerHTML = `
+    <div class="welcome-row"><div><h1 tabindex="-1">Certifications</h1><p>Confirm whether employees are certified or require retraining.</p></div></div>
+    <div class="stats-grid" id="certificationsStats"></div>
+    <section class="panel"><div class="panel-heading"><div><h2>Employee Certification Status</h2><p>Only certified employees may be deployed to active stores</p></div></div><div class="table-wrap"><table><thead><tr><th>Employee</th><th>Batch</th><th>Assessment Score</th><th>Certification Status</th><th>Deployment</th><th></th></tr></thead><tbody>
+      ${lifecycle.map(item => {
+        const deployment = item.lifecycle === 'certified' ? 'Ready for Deployment' : item.lifecycle === 'for-certification' ? 'Not Yet Eligible' : 'Not Eligible';
+        return `<tr data-search="${escapeHtml(`${item.traineeName} ${item.batchName} ${item.lifecycle}`.toLowerCase())}"><td><strong>${escapeHtml(item.traineeName)}</strong><span>${escapeHtml(item.employeeId || '')} • ${escapeHtml(item.crewRole || '')}</span></td><td>${escapeHtml(item.batchName || '—')}</td><td>${item.score != null ? escapeHtml(`${item.score}%`) : '—'}</td><td>${lifecycleStatusBadge(item)}</td><td class="deployment-cell">${escapeHtml(deployment)}</td><td>${lifecycleActionButton(item)}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">No assessed trainees yet — scores appear here once assessments are submitted.</td></tr>'}
+    </tbody></table></div></section>`;
+
+  renderStatsGrid(document.getElementById('certificationsStats'), [
+    { label: 'Coaching In Progress', value: coachingInProgress, icon: 'shield-alert', tone: 'red', captionHtml: 'Retraining underway' },
+    { label: 'For Certification', value: forCertification, icon: 'clock-3', tone: 'yellow', captionHtml: 'Awaiting final decision' },
+    { label: 'Requires Retraining', value: needsCoaching, icon: 'rotate-ccw', tone: 'orange', captionHtml: needsCoaching ? '<b class="negative">Additional coaching needed</b>' : 'None right now' },
+    { label: 'Certified', value: certified, icon: 'badge-check', tone: 'green', captionHtml: '<b class="positive">Eligible</b> for deployment' }
+  ]);
+
+  const plans=document.createElement('section'); plans.className='panel';
+  plans.innerHTML=`<div class="panel-heading"><div><h2>Retraining register</h2><p>Record a passing reassessment after assignment, then review completion evidence.</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Retraining register"><table><thead><tr><th>Trainee</th><th>Batch</th><th>Plan</th><th>Status</th><th>Action</th></tr></thead><tbody>${latestTrainingCoaching.map(c=>`<tr><td>${escapeHtml(c.traineeName)}</td><td>${escapeHtml(c.batchName || '—')}</td><td>${escapeHtml(c.plan || 'Not available')}</td><td>${escapeHtml(c.status || 'Not available')}</td><td>${c.status==='Completed' ? 'Completed' : `<button class="review-btn" data-complete-coaching="${escapeHtml(c.id)}">Review Completion</button>`}</td></tr>`).join('') || '<tr><td colspan="5">No retraining assignments recorded.</td></tr>'}</tbody></table></div>`;
+  pageContent.append(plans);
+  initIcons();
+}
+
+/* ---------- Progress tab ---------- */
+
+function renderProgress() {
+  const lifecycle = buildTrainingLifecycle();
+  const needsCoaching = lifecycle.filter(i => i.lifecycle === 'needs-coaching').length;
+  const coachingInProgress = lifecycle.filter(i => i.lifecycle === 'coaching-in-progress').length;
+  const forCertification = lifecycle.filter(i => i.lifecycle === 'for-certification').length;
+  const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
+  const certifiableTotal = new Set(lifecycle.filter(i=>i.lifecycle!=='pending').map(i=>i.employeeId || i.traineeName)).size;
+  const certRate = certifiableTotal ? Math.round((certified / certifiableTotal) * 100) : 0;
+  const overallCompletion = latestTrainingBatches.length
+    ? Math.round(latestTrainingBatches.reduce((sum, b) => sum + (Number(b.progress) || 0), 0) / latestTrainingBatches.length)
+    : 0;
+
+  const ranked = latestTrainingBatches.slice().sort((a, b) => (b.progress || 0) - (a.progress || 0));
+
+  const focusItems = [];
+  const pendingCount = lifecycle.filter(i => i.lifecycle === 'pending').length;
+  if (pendingCount) focusItems.push({ dot: 'red', icon: 'clipboard-alert', title: 'Complete pending assessments', desc: `${pendingCount} trainee${pendingCount === 1 ? '' : 's'} still need${pendingCount === 1 ? 's' : ''} competency evaluation.`, small: 'High priority' });
+  if (needsCoaching) focusItems.push({ dot: 'yellow', icon: 'rotate-ccw', title: 'Coach trainees below standard', desc: `${needsCoaching} trainee${needsCoaching === 1 ? '' : 's'} scored below the 80% passing requirement.`, small: 'Reassessment required' });
+  if (forCertification) focusItems.push({ dot: 'green', icon: 'badge-check', title: 'Review certification-ready trainees', desc: `${forCertification} trainee${forCertification === 1 ? '' : 's'} passed assessment and ${forCertification === 1 ? 'is' : 'are'} awaiting certification.`, small: 'Ready for review' });
+
+  pageContent.innerHTML = `
+    <div class="welcome-row"><div><h1 tabindex="-1">Training Progress</h1><p>Monitor completion rates, certification results, and coaching needs.</p></div><div class="date-control"><i data-lucide="calendar-range"></i><span>July 2026</span></div></div>
+    <div class="stats-grid" id="progressStats"></div>
+    <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Batch Completion Ranking</h2><p>Current completion percentage by training batch</p></div></div><div class="branch-list">
+      ${ranked.map((batch, index) => `<article class="branch-row"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)} • ${escapeHtml(batch.traineeCount ?? '—')} trainees</span></div><div class="score"><strong>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</strong><div><span style="width:${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%"></span></div></div><span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span></article>`).join('') || '<p>No batches yet.</p>'}
+    </div></section><section class="panel"><div class="panel-heading"><div><h2>Trainer Focus</h2><p>Recommended training priorities</p></div></div><div class="timeline">
+      ${focusItems.map(item => `<div class="timeline-item"><span class="dot ${item.dot}"><i data-lucide="${item.icon}"></i></span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.desc)}</p><small>${escapeHtml(item.small)}</small></div></div>`).join('') || '<p>No outstanding training priorities right now.</p>'}
+    </div></section></div>`;
+
+  renderStatsGrid(document.getElementById('progressStats'), [
+    { label: 'Overall Completion', value: latestTrainingBatches.length && latestTrainingBatches.every(b=>b.progress != null && Number.isFinite(Number(b.progress)) && Number(b.progress)>=0 && Number(b.progress)<=100) ? `${overallCompletion}%` : '—', icon: 'trending-up', tone: 'red', captionHtml: 'Average across assigned batches' },
+    { label: 'Certification Rate', value: certifiableTotal ? `${certRate}%` : '—', icon: 'badge-check', tone: 'green', captionHtml: `<b class="positive">${certified} certified</b> trainees` },
+    { label: 'Coaching Needed', value: needsCoaching + coachingInProgress, icon: 'users', tone: 'orange', captionHtml: 'Across all batches' }
+  ]);
+
+  initIcons();
+}
+
+/* ---------- Settings tab ---------- */
+
+function renderSettingsSection() {
+  pageContent.innerHTML = `
+    <div class="welcome-row"><div><h1 tabindex="-1">Settings</h1><p>Manage Michael Dela Cruz's Store Trainer dashboard preferences.</p></div></div>
+    <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in training and certification reports</p></div></div><div class="settings-form"><label>Full Name</label><input value="Michael Dela Cruz"><label>Role</label><input value="Store Trainer" disabled><label>Email Address</label><input value="michael.delacruz@5joys.com"><button class="primary-btn compact save-settings">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the training updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> Upcoming training session reminders</label><label><input type="checkbox" checked> Pending assessment alerts</label><label><input type="checkbox" checked> Certification deadline reminders</label><label><input type="checkbox"> Weekly training progress summary</label><button class="primary-btn compact save-settings">Update Preferences</button></div></section></div>`;
+
+  initIcons();
+
+  getStoreTrainerBackend()
+    .then(backend => backend.loadTrainerSettings(pageContent))
+    .catch(error => showBackendError(error, 'load saved settings'));
+}
+
+/* ---------- Overview ---------- */
+
+function renderOverviewBatchList() {
+  const container = document.getElementById('batchList');
+  if (!container) return;
+  const ranked = latestTrainingBatches.slice().sort((a, b) => (b.progress || 0) - (a.progress || 0));
+  container.innerHTML = ranked.map((batch, index) => `
+    <article class="branch-row" data-search="${escapeHtml(`${batch.name} ${batch.status} ${batch.progress}`.toLowerCase())}">
+      <div class="branch-rank">${index + 1}</div>
+      <div class="branch-name"><strong>${escapeHtml(batch.name)}</strong><span>${escapeHtml(batch.id)} • ${escapeHtml(batch.traineeCount ?? '—')} trainees</span></div>
+      <div class="score"><strong>${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%</strong><div><span style="width:${Number.isFinite(Number(batch.progress)) && batch.progress != null ? Math.max(0,Math.min(100,Number(batch.progress))) : '—'}%"></span></div></div>
+      <span class="status ${batchStatusClass(batch.status)}">${escapeHtml(batch.status || '—')}</span>
+    </article>`).join('') || '<p>No training batches yet.</p>';
+}
+
+const ACTIVITY_ICONS = {
+  'Batch note added': { dot: 'gray', icon: 'message-square' },
+  'Session attendance recorded': { dot: 'green', icon: 'check' },
+  'Session notes updated': { dot: 'gray', icon: 'calendar-check' },
+  'Assessment created': { dot: 'yellow', icon: 'clipboard-list' },
+  'Employee certified': { dot: 'green', icon: 'badge-check' },
+  'Coaching assigned': { dot: 'red', icon: 'rotate-ccw' },
+  'Trainer settings updated': { dot: 'gray', icon: 'settings' }
+};
+
+function renderOverviewActivity() {
+  const container = document.getElementById('overviewActivity');
+  if (!container) return;
+
+  const items = latestTrainingActivities.slice(0, 4).map(item => {
+    let { dot, icon } = ACTIVITY_ICONS[item.action] || { dot: 'gray', icon: 'activity' };
+    if (item.action === 'Assessment submitted') {
+      const failed = /Required/i.test(item.details || '');
+      dot = failed ? 'yellow' : 'green';
+      icon = failed ? 'rotate-ccw' : 'clipboard-check';
+    }
+    const when = item.createdAt ? formatWhenLocal(item.createdAt) : '';
+    return `<div class="timeline-item"><span class="dot ${dot}"><i data-lucide="${icon}"></i></span><div><strong>${escapeHtml(item.action || 'Activity')}</strong><p>${escapeHtml(item.details || '')}</p><small>${escapeHtml(when)}</small></div></div>`;
+  }).join('');
+
+  container.innerHTML = items || '<p>No activity yet.</p>';
+}
+
+// trainingActivities records carry a real Firestore serverTimestamp() once written;
+// seeded rows have none, so this renders no (rather than a misleading "Just now") timestamp for them.
+function formatWhenLocal(value) {
+  if (!value || typeof value.toDate !== 'function') return '';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(value.toDate());
+}
+
+function renderOverviewActionTable() {
+  const tbody = document.getElementById('traineeTable');
+  const alertTitle = document.getElementById('overviewAlertTitle');
+  const alertBody = document.getElementById('overviewAlertBody');
+  if (!tbody) return;
+
+  const order = { pending: 0, 'needs-coaching': 1, 'for-certification': 2, 'requirements-incomplete':3 };
+  const actionable = buildTrainingLifecycle()
+    .filter(item => item.lifecycle in order)
+    .sort((a, b) => order[a.lifecycle] - order[b.lifecycle])
+    ;
+
+  const requirementLabel = {
+    pending: 'Competency Assessment',
+    'needs-coaching': 'Coaching Required',
+    'for-certification': 'Final Certification', 'requirements-incomplete':'Attendance or assessment requirements incomplete'
+  };
+
+  tbody.innerHTML = actionable.map(item => `
+    <tr data-search="${escapeHtml(`${item.traineeName} ${item.batchName} ${item.lifecycle}`.toLowerCase())}">
+      <td><strong>${escapeHtml(item.traineeName)}</strong><span>${escapeHtml(item.employeeId || '')} • ${escapeHtml(item.crewRole || '')}</span></td>
+      <td>${escapeHtml(item.batchName || '—')}</td>
+      <td>${requirementLabel[item.lifecycle]}</td>
+      <td>${escapeHtml(formatLocalDate(item.createdAt) || '—')}</td>
+      <td>${lifecycleStatusBadge(item)}</td>
+      <td>${lifecycleActionButton(item)}</td>
+    </tr>`).join('') || '<tr><td colspan="6">No trainees currently require action.</td></tr>';
+
+  if (alertTitle && alertBody) {
+    if (actionable.length) {
+      alertTitle.textContent = `${actionable.length} trainee${actionable.length === 1 ? '' : 's'} require action`;
+      alertBody.textContent = 'Complete their competency evaluations, coaching, or certification before deployment.';
+    } else {
+      alertTitle.textContent = 'All trainees are on track';
+      alertBody.textContent = 'No pending assessments, coaching, or certifications right now.';
+    }
+  }
+
+  initIcons();
+}
+
+function renderOverview() {
+  pageContent.innerHTML = overviewHTML;
+
+  const lifecycle = buildTrainingLifecycle();
+  const assignedTrainees = latestTrainingBatches.reduce((sum, b) => sum + (Number(b.traineeCount) || 0), 0);
+  const activeBatches = latestTrainingBatches.filter(b => b.status === 'Ongoing' || b.status === 'In Progress').length;
+  const sessionsCompleted = latestTrainingSessions.filter(s => Array.isArray(s.attendance) && s.attendance.length).length;
+  const sessionsUpcoming = latestTrainingSessions.filter(s => s.status === 'Upcoming' || s.status === 'Scheduled').length;
+  const pendingCount = lifecycle.filter(i => i.lifecycle === 'pending').length;
+  const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
+  const certifiableTotal = new Set(lifecycle.filter(i=>i.lifecycle!=='pending').map(i=>i.employeeId || i.traineeName)).size;
+  const certRate = certifiableTotal ? Math.round((certified / certifiableTotal) * 100) : 0;
+
+  renderStatsGrid(document.getElementById('overviewStats'), [
+    { label: 'Assigned Trainees', value: latestTrainingBatches.every(b=>b.traineeCount != null && Number.isInteger(Number(b.traineeCount)) && Number(b.traineeCount)>=0) ? assignedTrainees : '—', icon: 'users', tone: 'red', captionHtml: `<b class="positive">${activeBatches} active batch${activeBatches === 1 ? '' : 'es'}</b> this month` },
+    { label: 'Sessions Completed', value: `${sessionsCompleted}/${latestTrainingSessions.length}`, icon: 'calendar-check', tone: 'yellow', captionHtml: `${sessionsUpcoming} session${sessionsUpcoming === 1 ? '' : 's'} upcoming` },
+    { label: 'Pending Assessments', value: pendingCount, icon: 'clipboard-list', tone: 'orange', captionHtml: pendingCount ? '<b class="negative">Due before deployment</b>' : 'All caught up' },
+    { label: 'Certification Rate', value: certifiableTotal ? `${certRate}%` : '—', icon: 'badge-check', tone: 'green', captionHtml: `<b class="positive">${certified} certified</b> employees` }
+  ]);
+
+  renderOverviewBatchList();
+  renderOverviewActivity();
+  renderOverviewActionTable();
+}
+
+/* ---------- Certificate generation (jsPDF) ---------- */
+
 let cachedLogoDataUrl;
 function loadLogoDataUrl() {
   if (cachedLogoDataUrl !== undefined) return Promise.resolve(cachedLogoDataUrl);
@@ -704,7 +836,7 @@ function loadLogoDataUrl() {
       cachedLogoDataUrl = null;
       resolve(null);
     };
-    img.src = 'images/b2b%20logo.png';
+    img.src = 'images/b2b-logo.webp';
   });
 }
 
@@ -721,11 +853,9 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     const w = doc.internal.pageSize.getWidth();
     const h = doc.internal.pageSize.getHeight();
 
-    // Background
     doc.setFillColor(255, 250, 240);
     doc.rect(0, 0, w, h, 'F');
 
-    // Border
     doc.setDrawColor(196, 155, 33);
     doc.setLineWidth(4);
     doc.rect(24, 24, w - 48, h - 48);
@@ -735,7 +865,6 @@ async function generateCertificatePDF({ name, batch, score, role }) {
 
     let cursorY = 68;
 
-    // Logo (falls back gracefully to text-only header if it couldn't be loaded)
     if (logo && logo.url) {
       const logoW = 62;
       const logoH = logoW * logo.ratio;
@@ -743,7 +872,6 @@ async function generateCertificatePDF({ name, batch, score, role }) {
       cursorY += 16;
     }
 
-    // Header
     doc.setFont('times', 'bold');
     doc.setFontSize(13);
     doc.setTextColor(178, 34, 34);
@@ -777,15 +905,14 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     doc.setFontSize(13);
     doc.setTextColor(40, 40, 40);
     doc.text(`has successfully completed the ${batch || 'assigned'} training program`, w / 2, cursorY + 184, { align: 'center' });
-    doc.text(`with an assessment score of ${score || 'Passing'}, meeting all competency`, w / 2, cursorY + 202, { align: 'center' });
+    doc.text(`with an assessment score of ${score || 'Not available'}, meeting all competency`, w / 2, cursorY + 202, { align: 'center' });
     doc.text(`requirements for deployment as ${role || 'Crew'}.`, w / 2, cursorY + 220, { align: 'center' });
 
-    const dateStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    const dateStr = new Date().toLocaleDateString('en-US', { timeZone:'Asia/Manila', year: 'numeric', month: 'long', day: 'numeric' });
     doc.setFontSize(10.5);
     doc.setTextColor(90, 90, 90);
     doc.text(`Issued on ${dateStr}`, w / 2, cursorY + 244, { align: 'center' });
 
-    // Signatures
     doc.setDrawColor(60, 60, 60);
     doc.setLineWidth(0.6);
 
@@ -794,7 +921,7 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     doc.setFont('times', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(30, 30, 30);
-    doc.text('Michael Dela Cruz', leftX, h - 74, { align: 'center' });
+    doc.text(window.storeTrainerBackend?.getUser()?.name || 'Store Trainer', leftX, h - 74, { align: 'center' });
     doc.setFont('times', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(90, 90, 90);
@@ -815,102 +942,81 @@ async function generateCertificatePDF({ name, batch, score, role }) {
     return true;
   } catch (err) {
     console.error('Certificate generation failed:', err);
-    showToast('Could not generate the certificate — see console for details.');
+    showToast('The certificate file could not be created. The certification itself was still saved — try "Download Certificate" again from the Certifications tab.');
     return false;
   }
 }
 
-async function certifyEmployee(row, btn) {
-  const name = btn.dataset.name;
-  const batch = btn.dataset.batch;
-  const score = btn.dataset.score;
-  const role = btn.dataset.role;
+/* ---------- Section router ---------- */
 
-  const ok = await generateCertificatePDF({ name, batch, score, role });
-  if (!ok) return;
+const SECTION_RENDERERS = {
+  overview: renderOverview,
+  batches: renderBatches,
+  sessions: renderSessions,
+  assessments: null, // assessments tab's static shell lives in HTML markup rendered below
+  certifications: renderCertifications,
+  progress: renderProgress,
+  reports: renderTrainerReports,
+  settings: renderSettingsSection
+};
 
-  // Flip the row to a certified state
-  const statusEl = row.querySelector('.cert-status');
-  if (statusEl) {
-    statusEl.textContent = 'Certified';
-    statusEl.classList.remove('investigating');
-    statusEl.classList.add('monitoring');
+const ASSESSMENTS_SHELL = `
+  <div class="welcome-row"><div><h1 tabindex="-1">Assessments</h1><p>Evaluate trainee performance using standardized criteria.</p></div><button class="primary-btn compact new-assessment-btn">+ New Assessment</button></div>
+  <div class="alert-banner"><div class="alert-icon"><i data-lucide="clipboard-alert"></i></div><div><strong id="assessmentAlertCount">Loading…</strong><span>Complete the evaluations before final certification.</span></div></div>
+  <section class="panel">
+    <div class="panel-heading"><div><h2>Competency Assessment List</h2><p>Evaluate trainees based on their assigned training type.</p></div></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Trainee</th><th>Batch</th><th>Training Type</th><th>Training Score</th><th>Overall Result</th><th></th></tr></thead>
+        <tbody id="assessmentsTableBody"><tr><td colspan="6">Loading saved assessments...</td></tr></tbody>
+      </table>
+    </div>
+  </section>`;
+
+function renderSection(section, { preserveScroll = false } = {}) {
+  const target = section || 'overview';
+  if (settingsDirty && pageContent.dataset.currentSection === 'settings' && target !== 'settings') {
+    if (!confirm('Discard your unsaved settings?')) { syncTrainerNav('settings'); return; }
+    settingsDirty = false; pageContent.dataset.settingsDirty='false';
   }
-  const deploymentCell = row.querySelector('.deployment-cell');
-  if (deploymentCell) deploymentCell.textContent = 'Ready for Deployment';
+  if (preserveScroll && target === 'settings') return;
+  if (preserveScroll && target === 'reports') {updateTrainerReport(); enhanceTrainerSection(target); return;}
 
-  btn.textContent = 'Download Certificate';
-  btn.classList.remove('certify-btn');
-  btn.classList.add('cert-download-btn');
-
-  bumpStat('Certified', 1);
-  bumpStat('For Certification', -1);
-
-  showToast(`${name} certified — certificate downloaded.`);
-}
-
-function renderSection(section) {
-  pageContent.innerHTML =
-    section === 'overview'
-      ? overviewHTML
-      : sectionTemplates[section];
-
-  pageContent.dataset.currentSection = section;
-
-  if (section === 'batches') {
-    renderBatchNotes();
-  }
-
-  if (section === 'sessions') {
-    renderSavedSessionRecords();
-  }
-
-  if (section === 'assessments') {
+  if (target === 'assessments') {
+    pageContent.innerHTML = ASSESSMENTS_SHELL;
     renderAssessments();
+  } else {
+    (SECTION_RENDERERS[target] || renderOverview)();
   }
 
-  initIcons()
+  pageContent.dataset.currentSection = target;
+  enhanceTrainerSection(target);
+  initIcons();
 
-  window.scrollTo({
-    top: 0,
-    behavior: 'smooth'
-  });
+  if (!preserveScroll) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const heading = pageContent.querySelector('h1[tabindex="-1"]');
+    if (heading) heading.focus({ preventScroll: true });
+  }
 }
 
-document
-  .getElementById('menuBtn')
-  .addEventListener('click', () => sidebar.classList.toggle('open'));
+/* ---------- Shell wiring ---------- */
 
-document
-  .querySelectorAll('.nav-item[data-section]')
-  .forEach(item =>
-    item.addEventListener('click', () => {
-      document
-        .querySelectorAll('.nav-item[data-section]')
-        .forEach(nav => nav.classList.remove('active'));
-
-      item.classList.add('active');
-      sidebar.classList.remove('open');
-
-      renderSection(item.dataset.section);
-    })
-  );
+B2B.initShell({ onNavigate: renderSection });
 
 document.addEventListener('click', e => {
   const opener = e.target.closest('[data-open-section]');
   if (opener) {
-    const target = document.querySelector(
-      `.nav-item[data-section="${opener.dataset.openSection}"]`
-    );
+    const target = document.querySelector(`.nav-item[data-section="${opener.dataset.openSection}"]`);
     if (target) target.click();
     return;
   }
 
-  // --- Certifications: certify (generates + downloads a certificate) ---
+  // --- Certifications: certify (opens the confirmation modal; see saveReview's 'certify' case) ---
   const certifyBtn = e.target.closest('.certify-btn');
   if (certifyBtn) {
-    const row = certifyBtn.closest('tr');
-    certifyEmployee(row, certifyBtn);
+    const { name, employeeId, batch, score, role, assessmentId } = certifyBtn.dataset;
+    openCertifyModal({ name, employeeId, batch, score: Number(String(score).replace('%', '')), role, assessmentId });
     return;
   }
 
@@ -918,25 +1024,24 @@ document.addEventListener('click', e => {
   const downloadBtn = e.target.closest('.cert-download-btn');
   if (downloadBtn) {
     const { name, batch, score, role } = downloadBtn.dataset;
+    if (downloadBtn.disabled || trainerPendingDownloads.has(name+'|'+batch)) return;
+    trainerPendingDownloads.add(name+'|'+batch);
+    downloadBtn.disabled = true;
     generateCertificatePDF({ name, batch, score, role }).then(ok => {
       if (ok) showToast(`Certificate for ${name} downloaded.`);
-    });
+    }).finally(()=>{trainerPendingDownloads.delete(name+'|'+batch);downloadBtn.disabled = false;});
     return;
   }
 
   // --- Certifications: assign coaching to an employee who needs retraining ---
   const coachBtn = e.target.closest('.coach-btn');
   if (coachBtn) {
-    modalMode = 'coaching';
-    modalContext = { name: coachBtn.dataset.name, batch: coachBtn.dataset.batch };
-    openReview(
-      `Assign Coaching — ${coachBtn.dataset.name}`,
-      `Record a coaching plan for ${coachBtn.dataset.name} (${coachBtn.dataset.batch}) before their next certification review.`
-    );
+    const { name, employeeId, batch, assessmentId } = coachBtn.dataset;
+    openCoachingModal({ name, employeeId, batch, assessmentId });
     return;
   }
 
-  // --- Batches: add a note to a specific batch (appears in the Assigned Training Batches list) ---
+  // --- Batches: add a note to a specific batch ---
   const addNoteBtn = e.target.closest('.add-batch-note-btn');
   if (addNoteBtn) {
     openBatchNoteModal();
@@ -950,21 +1055,18 @@ document.addEventListener('click', e => {
     return;
   }
 
-  // --- Assessments/incident table: assess or review a specific trainee ---
+  // --- Assessments/Overview/Certifications: assess a pending trainee (shared across all three) ---
   const trainee = e.target.closest('[data-trainee]');
   if (trainee) {
-    const row = trainee.closest('tr');
-    const currentScore = row ? parseInt(row.children[3]?.textContent, 10) : NaN;
+    const currentScore = trainee.dataset.score === undefined || trainee.dataset.score === '' ? NaN : Number(trainee.dataset.score);
     modalMode = 'assessment';
     modalContext = {
       name: trainee.dataset.trainee,
-      row,
       assessmentId: trainee.dataset.assessmentId || '',
       employeeId: trainee.dataset.employeeId || '',
       batchName: trainee.dataset.batchName || '',
       trainingType: trainee.dataset.trainingType || '',
-      crewRole: trainee.dataset.crewRole || '',
-      wasPending: Boolean(row && /Pending|Not Assessed/i.test(row.textContent))
+      crewRole: trainee.dataset.crewRole || ''
     };
     openReview(
       `${trainee.dataset.trainee} Assessment`,
@@ -972,9 +1074,11 @@ document.addEventListener('click', e => {
       'Save Assessment'
     );
     const scoreInput = document.getElementById('modalScoreInput');
+    const saveBtn = document.getElementById('saveReview');
     const assessmentField = document.getElementById('modalAssessmentField');
-    if (scoreInput) scoreInput.value = Number.isFinite(currentScore) ? currentScore : 79;
-    if (assessmentField) assessmentField.style.display = 'block';
+    if (scoreInput) scoreInput.value = Number.isFinite(currentScore) ? currentScore : '';
+    if (saveBtn) saveBtn.disabled = !scoreInput || scoreInput.value === '';
+    if (assessmentField) assessmentField.classList.add('visible');
     const savedAssessment = latestTrainingAssessments.find(item => item.id === modalContext.assessmentId);
     if (savedAssessment?.remarks) note.value = savedAssessment.remarks;
     updateAssessmentPreview();
@@ -984,19 +1088,30 @@ document.addEventListener('click', e => {
   // --- Sessions: view attendance / open session / view upcoming session ---
   const sessionBtn = e.target.closest('.session-btn');
   if (sessionBtn) {
-    openSessionModal(sessionBtn.dataset.session, sessionBtn.closest('tr'));
+    openSessionModal(sessionBtn.dataset.sessionId);
     return;
   }
 
   // --- Settings: save profile/notification changes ---
   if (e.target.closest('.save-settings')) {
-    showToast('Settings updated successfully.');
+    const button=e.target.closest('.save-settings');
+    if(button.disabled) return;
+    const settingsButtons=[...pageContent.querySelectorAll('.save-settings')];
+    settingsButtons.forEach(b=>b.disabled=true);
+    getStoreTrainerBackend()
+      .then(backend => backend.saveTrainerSettings(pageContent))
+      .then(() => {settingsDirty=false; pageContent.dataset.settingsDirty='false'; showToast('Settings updated successfully.');})
+      .catch(error => {
+        let inline=pageContent.querySelector('#trainerSettingsError');
+        if(!inline){inline=document.createElement('p');inline.id='trainerSettingsError';inline.setAttribute('role','alert');button.after(inline);}
+        inline.textContent=error.message+' Your settings draft is retained. Retry Save.';
+      }).finally(()=>settingsButtons.forEach(b=>b.disabled=false));
     return;
   }
 
-  // --- Topbar: notification bell ---
+  // --- Topbar: notification bell (notifications.js owns the real dropdown; this is the pre-swap fallback) ---
   if (e.target.closest('.notification-btn')) {
-    showToast('You have 3 items requiring your attention.');
+    showToast(trainingReady ? 'Review current training requirements in Overview.' : 'Training records are not available yet.');
     return;
   }
 
@@ -1007,266 +1122,248 @@ document.addEventListener('click', e => {
   }
 });
 
-document
-  .getElementById('closeModal')
-  .addEventListener('click', closeReview);
+document.getElementById('closeModal').addEventListener('click', closeReview);
+document.getElementById('cancelModal').addEventListener('click', closeReview);
 
-document
-  .getElementById('cancelModal')
-  .addEventListener('click', closeReview);
+function updateAssessmentPreview() {
+  const scoreInput = document.getElementById('modalScoreInput');
+  const preview = document.getElementById('modalScorePreview');
+  const saveBtn = document.getElementById('saveReview');
+  if (!scoreInput || !preview) return;
 
-document
-  .getElementById('modalScoreInput')
-  .addEventListener('input', updateAssessmentPreview);
+  if (scoreInput.value === '') {
+    preview.classList.remove('passed');
+    preview.innerHTML = '<i data-lucide="clipboard-list"></i><span><strong>No score entered yet</strong><small>Enter a score from 0–100 to preview the result.</small></span>';
+    if (saveBtn && modalMode === 'assessment') saveBtn.disabled = true;
+    initIcons();
+    return;
+  }
+
+  const score = Number(scoreInput.value);
+  if (!Number.isInteger(score) || score < 0 || score > 100) {
+    preview.textContent='Enter a whole-number score from 0 to 100.';
+    if(saveBtn)saveBtn.disabled=modalBusy;
+    return;
+  }
+  const passed = score >= 80;
+  preview.classList.toggle('passed', passed);
+  preview.innerHTML = `<i data-lucide="${passed ? 'circle-check' : 'rotate-ccw'}"></i><span><strong>${score}% — ${passed ? 'Passed' : 'Reassessment Required'}</strong><small>${passed ? 'Passing score; attendance and all other recorded requirements must also be verified.' : 'Scores below 80% cannot proceed to certification.'}</small></span>`;
+  if (saveBtn && modalMode === 'assessment') saveBtn.disabled = false;
+  initIcons();
+}
+
+document.getElementById('modalScoreInput').addEventListener('input', updateAssessmentPreview);
 
 modal.addEventListener('click', event => {
   if (event.target === modal) closeReview();
 });
 
-document
-  .getElementById('saveReview')
-  .addEventListener('click', async () => {
-    const mode = modalMode;
-    const context = modalContext;
+document.getElementById('saveReview').addEventListener('click', async () => {
+  if (modalBusy) return;
+  modalBusy = true;
+  const submit = document.getElementById('saveReview');
+  submit.disabled = true;
+  const draftControls=[...modal.querySelectorAll('input,textarea,select,button:not(#saveReview)')].map(control=>[control,control.disabled]);
+  draftControls.forEach(([control])=>control.disabled=true);
+  document.getElementById('trainerInlineError').textContent = '';
+  try {
+  const mode = modalMode;
+  const context = modalContext;
 
-    switch (mode) {
-      case 'batchnote': {
-        const select = document.getElementById('modalBatchSelect');
-        const batchId = select?.value;
-        const selectedOption = select?.selectedOptions[0];
-        const batchName = selectedOption?.dataset.name;
-        const noteText = note.value.trim();
-
-        if (!batchId || !batchName || !noteText) {
-          showToast('Select a batch and enter a note before saving.');
-          return;
-        }
-
-        try {
-          const backend = await getStoreTrainerBackend();
-
-          // Save the note to Firestore first.
-          await backend.addBatchNote(batchId, batchName, noteText);
-
-          // Update the visible table only after the save succeeds.
-          const row = Array.from(
-            pageContent.querySelectorAll('#batchesTableBody tr[data-batch-name]')
-          ).find(item => item.dataset.batchName === batchName);
-
-          const cell = row?.querySelector('.batch-notes');
-
-          if (cell) {
-            if (cell.dataset.empty === 'true') {
-              cell.dataset.empty = 'false';
-              cell.innerHTML = '<ul style="margin:0;padding-left:16px;font-size:13px;line-height:1.5;"></ul>';
-            }
-
-            const list = cell.querySelector('ul');
-            const li = document.createElement('li');
-
-            const dateStr = new Date().toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric'
-            });
-
-            const dateLabel = document.createElement('b');
-            dateLabel.textContent = `${dateStr}:`;
-
-            li.append(dateLabel, ` ${noteText}`);
-            list.appendChild(li);
-          }
-
-          closeReview();
-          showToast(`Note added to ${batchName}.`);
-
-        } catch (error) {
-          showBackendError(error, 'save the batch note');
-        }
-
-        break;
-      }
-
-      case 'session': {
-        const { sessionName, sessionType, sessionRow, sessionId } = context;
-        const roster = sessionRosters[sessionName];
-
-        try {
-          const backend = await getStoreTrainerBackend();
-          const sessionNotes = note.value.trim();
-
-          // Use the same save path for first-time attendance and later edits.
-          const checks = document.querySelectorAll(
-            '#modalListContent .attendance-check'
-          );
-
-          const absentees = Array.from(checks)
-            .filter(cb => !cb.checked)
-            .map(cb => cb.dataset.name);
-
-          if (sessionType === 'scheduled' || sessionType === 'completed') {
-            const result = await backend.saveAttendance({
-              sessionId,
-              sessionName,
-              batchName: roster.batch,
-              trainees: roster.trainees,
-              absentees,
-              notes: sessionNotes
-            });
-
-            // Update the UI only after Firestore confirms the save.
-            roster.mode = 'completed';
-            roster.absentees = absentees;
-
-            if (sessionRow) {
-              const statusEl = sessionRow.querySelector('.table-status');
-
-              if (statusEl) {
-                statusEl.textContent = 'Completed';
-                statusEl.className = 'table-status monitoring';
-              }
-
-              const attendanceCell = sessionRow.children[3];
-
-              if (attendanceCell) {
-                attendanceCell.textContent =
-                  `${result.presentCount}/${result.total} Present`;
-              }
-
-              const btn = sessionRow.querySelector('.session-btn');
-
-              if (btn) btn.textContent = 'Edit Attendance';
-            }
-
-            closeReview();
-
-            showToast(
-              sessionType === 'completed'
-                ? `Attendance updated: ${result.presentCount}/${result.total} present for ${sessionName}.`
-                : `Attendance saved: ${result.presentCount}/${result.total} present for ${sessionName}.`
-            );
-
-          } else {
-            await backend.saveSessionNotes(
-              sessionId,
-              sessionName,
-              sessionNotes
-            );
-
-            closeReview();
-            showToast(`Preparation notes saved for ${sessionName}.`);
-          }
-
-        } catch (error) {
-          showBackendError(error, 'save the training session');
-        }
-
-        break;
-      }
-
-      case 'coaching':
-        closeReview();
-        showToast(`Coaching plan assigned to ${context.name}.`);
-        break;
-
-      case 'newassessment': {
-        const nameInput = document.getElementById('modalNameInput');
-        const traineeName = nameInput ? nameInput.value.trim() : '';
-
-        if (!traineeName) {
-          showToast('Enter a trainee name before creating the assessment.');
-          if (nameInput) nameInput.focus();
-          return;
-        }
-
-        try {
-          const backend = await getStoreTrainerBackend();
-          await backend.createAssessment({
-            traineeName,
-            notes: note.value.trim()
-          });
-          closeReview();
-          showToast(`Assessment created for ${traineeName}.`);
-        } catch (error) {
-          showBackendError(error, 'create the assessment');
-        }
-        break;
-      }
-
-      case 'assessment': {
-        const scoreInput = document.getElementById('modalScoreInput');
-        const rawScore = scoreInput?.value;
-        if (rawScore === '' || rawScore === null || rawScore === undefined || !Number.isFinite(Number(rawScore)) || Number(rawScore) < 0 || Number(rawScore) > 100) {
-          showToast('Enter a valid score from 0 to 100.');
-          scoreInput?.focus();
-          return;
-        }
-
-        const score = Number(rawScore);
-        try {
-          const backend = await getStoreTrainerBackend();
-          if (!context.assessmentId) {
-            // Other dashboard areas also use the shared review modal; only assessment-list
-            // records are connected to the assessment collection here.
-            closeReview();
-            showToast('This item is not linked to a saved assessment record.');
-            break;
-          }
-
-          const saved = await backend.saveAssessment({
-            assessmentId: context.assessmentId,
-            traineeName: context.name,
-            employeeId: context.employeeId,
-            batchName: context.batchName,
-            trainingType: context.trainingType,
-            score,
-            remarks: note.value.trim()
-          });
-
-          closeReview();
-          showToast(`${context.name} recorded at ${saved.score}% — ${saved.result}.`);
-        } catch (error) {
-          showBackendError(error, 'save the assessment');
-        }
-        break;
-      }
-
-      default:
-        closeReview();
-        showToast('Changes saved successfully.');
-        break;
+  switch (mode) {
+    case 'completecoaching': {
+      try {
+        const backend=await getStoreTrainerBackend();
+        await backend.completeCoaching(context.id,note.value.trim());
+        modalDirty=false; modalBusy=false; closeReview();showToast('Retraining completion saved.');
+      } catch(error) {showBackendError(error,'complete retraining');}
+      break;
     }
-  });
+    case 'batchnote': {
+      const select = document.getElementById('modalBatchSelect');
+      const batchId = select?.value;
+      const selectedOption = select?.selectedOptions[0];
+      const batchName = selectedOption?.dataset.name;
+      const noteText = note.value.trim();
 
-document
-  .getElementById('globalSearch')
-  .addEventListener('input', event => {
-    const query = event.target.value
-      .trim()
-      .toLowerCase();
+      if (!batchId || !batchName || !noteText) {
+        showBackendError(new Error('Select a batch and enter a note before saving.'), 'validate batch note');
+        return;
+      }
 
-    document
-      .querySelectorAll('[data-search]')
-      .forEach(item =>
-        item.classList.toggle(
-          'hidden-by-search',
-          query &&
-            !item.dataset.search
-              .toLowerCase()
-              .includes(query)
-        )
-      );
-  });
+      try {
+        const backend = await getStoreTrainerBackend();
+        await backend.addBatchNote(batchId, batchName, noteText);
+        modalDirty = false; modalBusy = false; closeReview();
+        showToast(`Note added to ${batchName}.`);
+      } catch (error) {
+        showBackendError(error, 'save the batch note');
+      }
+      break;
+    }
 
-document
-  .getElementById('logoutBtn')
-  .addEventListener('click', () => {
-    localStorage.removeItem('b2bUserRole');
-    localStorage.removeItem('b2bUserName');
-    window.location.href = 'index.html';
-  });
+    case 'session': {
+      const { sessionId, sessionType, sessionName, batchName } = context;
+      const session = latestTrainingSessions.find(item => item.id === sessionId);
+
+      try {
+        const backend = await getStoreTrainerBackend();
+        const sessionNotes = note.value.trim();
+        const checks = document.querySelectorAll('#modalListContent .attendance-check');
+        if (Array.from(checks).some(cb=>cb.dataset.requiresReview === 'true' && cb.dataset.reviewed !== 'true')) throw new Error('Review every attendance checkbox, or use Mark all present, before saving. Use Confirm absent for each absence.');
+        const absentees = Array.from(checks).filter(cb => !cb.checked).map(cb => cb.dataset.name);
+        const trainees = [...new Set([...(session?.roster || []),...(session?.attendance || []).map(a=>a.traineeName)])];
+
+        if (sessionType === 'scheduled' || sessionType === 'completed') {
+          const result = await backend.saveAttendance({
+            sessionId,
+            sessionName,
+            batchName,
+            trainees,
+            absentees,
+            sessionDate:document.getElementById('modalSessionDate').value,
+            notes: sessionNotes
+          });
+
+          modalDirty = false; modalBusy = false; closeReview();
+          showToast(
+            sessionType === 'completed'
+              ? `Attendance updated: ${result.presentCount}/${result.total} present for ${sessionName}.`
+              : `Attendance saved: ${result.presentCount}/${result.total} present for ${sessionName}.`
+          );
+        } else {
+          await backend.saveSessionNotes(sessionId, sessionName, sessionNotes);
+          modalDirty = false; modalBusy = false; closeReview();
+          showToast(`Preparation notes saved for ${sessionName}.`);
+        }
+      } catch (error) {
+        showBackendError(error, 'save the training session');
+      }
+      break;
+    }
+
+    case 'coaching': {
+      const plan = note.value.trim();
+      if (!plan) {
+        showBackendError(new Error('Describe the coaching plan before saving.'), 'validate coaching');
+        note.focus();
+        return;
+      }
+      try {
+        const backend = await getStoreTrainerBackend();
+        await backend.assignCoaching({
+          employeeId: context.employeeId,
+          traineeName: context.name,
+          batchName: context.batch,
+          plan
+        });
+        modalDirty = false; modalBusy = false; closeReview();
+        showToast(`Coaching plan assigned to ${context.name}. They'll stay off the certification list until it's completed.`);
+      } catch (error) {
+        showBackendError(error, 'assign this coaching plan');
+      }
+      break;
+    }
+
+    case 'certify': {
+      try {
+        const backend = await getStoreTrainerBackend();
+        const data = await backend.certifyEmployee({
+          employeeId: context.employeeId,
+          traineeName: context.name,
+          batchName: context.batch,
+          score: context.score,
+          crewRole: context.role
+        });
+
+        const ok = await generateCertificatePDF({ name: context.name, batch: context.batch, score: `${data.assessmentScore}%`, role: context.role });
+        modalDirty = false; modalBusy = false; closeReview();
+        showToast(ok
+          ? `${context.name} certified. Their certificate downloaded — deployment is now unblocked.`
+          : `${context.name} is certified, but the certificate file didn't download. Try "Download Certificate" from the Certifications tab.`);
+      } catch (error) {
+        showBackendError(error, 'certify this employee');
+      }
+      break;
+    }
+
+    case 'newassessment': {
+      const nameInput = document.getElementById('modalNameInput');
+      const traineeName = nameInput ? nameInput.value.trim() : '';
+
+      if (!traineeName) {
+        showBackendError(new Error('Enter a trainee name before creating the assessment.'), 'validate trainee');
+        if (nameInput) nameInput.focus();
+        return;
+      }
+
+      try {
+        const backend = await getStoreTrainerBackend();
+        await backend.createAssessment({ traineeName,
+          employeeId:document.getElementById('modalEmployeeInput').value,
+          trainingType:document.getElementById('modalTrainingInput').value,
+          batchName:document.getElementById('modalBatchSelect').selectedOptions[0]?.dataset.name || '',
+          notes: note.value.trim() });
+        modalDirty = false; modalBusy = false; closeReview();
+        showToast(`Assessment created for ${traineeName}.`);
+      } catch (error) {
+        showBackendError(error, 'create the assessment');
+      }
+      break;
+    }
+
+    case 'assessment': {
+      const scoreInput = document.getElementById('modalScoreInput');
+      const rawScore = scoreInput?.value;
+      if (rawScore === '' || rawScore === null || rawScore === undefined || !Number.isInteger(Number(rawScore)) || Number(rawScore) < 0 || Number(rawScore) > 100) {
+        showBackendError(new Error('Enter a whole-number score from 0 to 100.'), 'validate score');
+        scoreInput?.focus();
+        return;
+      }
+
+      const score = Number(rawScore);
+      try {
+        const backend = await getStoreTrainerBackend();
+        if (!context.assessmentId) {
+          modalDirty = false; modalBusy = false; closeReview();
+          showToast('This record could not be found. Refresh the page and try again.');
+          break;
+        }
+
+        const saved = await backend.saveAssessment({
+          assessmentId: context.assessmentId,
+          traineeName: context.name,
+          employeeId: context.employeeId,
+          batchName: context.batchName,
+          trainingType: context.trainingType,
+          score,
+          remarks: note.value.trim()
+        });
+
+        modalDirty = false; modalBusy = false; closeReview();
+        showToast(`${context.name} recorded at ${saved.score}% — ${saved.result}.`);
+      } catch (error) {
+        showBackendError(error, 'save the assessment');
+      }
+      break;
+    }
+
+    default:
+      modalDirty = false; modalBusy = false; closeReview();
+      showToast('Changes saved successfully.');
+      break;
+  }
+  } finally { modalBusy = false; draftControls.forEach(([control,disabled])=>control.disabled=disabled);submit.disabled = false; }
+});
+
+document.getElementById('globalSearch').addEventListener('input', event => {
+  const query = event.target.value.trim().toLowerCase();
+  document.querySelectorAll('[data-search]').forEach(item =>
+    item.classList.toggle('hidden-by-search', query && !item.dataset.search.toLowerCase().includes(query))
+  );
+});
 
 initIcons();
-
 
 document.addEventListener('DOMContentLoaded', () => {
   getStoreTrainerBackend()
@@ -1275,21 +1372,174 @@ document.addEventListener('DOMContentLoaded', () => {
         latestTrainingBatches = data.batches || [];
         latestTrainingSessions = data.sessions || [];
         latestTrainingAssessments = data.assessments || [];
+        latestTrainingCertifications = data.certifications || [];
+        latestTrainingCoaching = data.coaching || [];
+        latestTrainingActivities = data.activities || [];
 
-        if (pageContent.dataset.currentSection === 'assessments') {
-          renderAssessments();
-        }
-
-        if (pageContent.dataset.currentSection === 'batches') {
-          renderBatchNotes();
-        }
-
-        if (pageContent.dataset.currentSection === 'sessions') {
-          renderSavedSessionRecords();
-        }
+        trainingReady = data.ready === true;
+        trainingErrors = data.errors || {};
+        renderSection(pageContent.dataset.currentSection || 'overview', { preserveScroll: true });
       });
     })
     .catch(error => {
+      trainingErrors = {initialization:error.message};
+      enhanceTrainerSection(pageContent.dataset.currentSection || 'overview');
       showBackendError(error, 'load saved training records');
     });
 });
+
+/* Persona-scoped resilience, navigation and reporting. */
+const trainerReportSelection = {type:'attendance',from:'',to:''};
+function trainerData() {
+  return {sessions:latestTrainingSessions,assessments:latestTrainingAssessments,certifications:latestTrainingCertifications,coaching:latestTrainingCoaching};
+}
+function syncTrainerNav(section) {
+  document.querySelectorAll('.nav-item[data-section]').forEach(button => {
+    button.classList.toggle('active',button.dataset.section === section);
+    if (button.dataset.section === section) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+}
+function enhanceTrainerSection(section) {
+  syncTrainerNav(section);
+  pageContent.querySelectorAll('.table-wrap').forEach((table,index)=>{
+    table.tabIndex=0; table.setAttribute('role','region');
+    table.setAttribute('aria-label',`${section} table ${index+1}, scroll to see all columns`);
+  });
+  pageContent.querySelectorAll('.date-control span').forEach(span=>span.textContent=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',dateStyle:'long'}).format(new Date()));
+  pageContent.querySelectorAll('.trainer-load-error').forEach(el=>el.remove());
+  if (!trainingReady && section !== 'settings') {
+    const state = document.createElement('div'); state.className='trainer-load-error'; state.setAttribute('role','status');
+    state.innerHTML = Object.keys(trainingErrors).length
+      ? `<strong>Training records could not be fully loaded.</strong><p>${escapeHtml(Object.values(trainingErrors).join(' '))}</p><button class="secondary-btn" id="trainerRetry">Retry loading</button>`
+      : '<strong>Loading training records…</strong><p>Metrics and actions are available after all six sources load.</p>';
+    pageContent.prepend(state);
+    pageContent.querySelectorAll('.stat-card strong').forEach(el=>el.textContent='—');
+    pageContent.querySelectorAll('tbody').forEach(body=>body.innerHTML='<tr><td colspan="8">Training records are not available yet.</td></tr>');
+    pageContent.querySelectorAll('.branch-list,.timeline').forEach(el=>el.textContent='Training records are not available yet.');
+    pageContent.querySelectorAll('button:not(#trainerRetry):not([data-open-section])').forEach(el=>el.disabled=true);
+    const title = pageContent.querySelector('#overviewAlertTitle');
+    const body = pageContent.querySelector('#overviewAlertBody');
+    if (title) title.textContent='Training requirements are not available yet';
+    if (body) body.textContent='Wait for the records to load or retry after a connection failure.';
+  }
+  pageContent.querySelectorAll('.attention-grid').forEach(el=>el.remove());
+  if (section==='overview' && trainingReady) renderTrainerAttention();
+  if (trainingReady) {
+    const user=window.storeTrainerBackend?.getUser();
+    const profile=document.querySelector('.user-profile strong'); if(profile)profile.textContent=user?.name || 'Store Trainer';
+    const avatar=document.querySelector('.user-profile .avatar');if(avatar)avatar.textContent=traineeInitials(user?.name || 'Store Trainer');
+    if(section==='overview'){const h=pageContent.querySelector('h1');if(h)h.textContent='Training Overview';}
+  }
+  const search = document.getElementById('globalSearch');
+  if (search.value) search.dispatchEvent(new Event('input'));
+}
+function renderTrainerAttention() {
+  const lifecycle=buildTrainingLifecycle();
+  const missingSessions=latestTrainingSessions.filter(s=>!Array.isArray(s.attendance) || !s.attendance.length || (s.roster || []).some(name=>!s.attendance.some(a=>a.traineeName===name && ['Present','Absent'].includes(a.status))));
+  const items = [
+    {icon:'clipboard-list',title:'Pending assessments',count:lifecycle.filter(a=>a.lifecycle==='pending').length,section:'assessments',text:'Record demonstrated competency. Missing scores remain unassessed.'},
+    {icon:'calendar-check',title:'Missing attendance',count:missingSessions.length,section:'sessions',text:'Verify each session roster and explicitly record attendance before certification.'},
+    {icon:'rotate-ccw',title:'Retraining requirements',count:lifecycle.filter(a=>['needs-coaching','coaching-in-progress'].includes(a.lifecycle)).length,section:'certifications',text:'Review below-standard assessments and outstanding coaching plans.'},
+    {icon:'badge-check',title:'Certification requirements',count:lifecycle.filter(a=>['requirements-incomplete','for-certification'].includes(a.lifecycle)).length,section:'certifications',text:'Check all recorded assessments, present attendance, and completed retraining. Passing a score alone does not establish eligibility.'}
+  ].filter(item=>item.count);
+  const grid=document.createElement('section'); grid.className='attention-grid'; grid.setAttribute('aria-label','Training items requiring attention');
+  grid.innerHTML=items.map(item=>`<article class="attention-card"><div class="attention-top"><i data-lucide="${item.icon}"></i><span class="trainer-badge">${item.count} to review</span></div><h3>${item.title}</h3><p>${item.text}</p><button class="review-btn" data-open-section="${item.section}" aria-label="Review Item: ${item.title}">Review Item <i data-lucide="arrow-right"></i></button></article>`).join('') || '<p>No outstanding requirements in the loaded records.</p>';
+  pageContent.querySelector('.stats-grid')?.after(grid);
+  const title=pageContent.querySelector('#overviewAlertTitle');
+  if(title) title.textContent=items.length ? `${items.length} training areas require review` : 'No outstanding requirements in the loaded records';
+  initIcons();
+}
+function renderTrainerReports() {
+  pageContent.innerHTML=`<div class="welcome-row"><div><h1 tabindex="-1">Training Reports</h1><p>Review training delivery, certification, and retraining records.</p></div></div><section class="panel"><div class="panel-heading"><div><h2>Report register</h2><p>CSV and printable PDF use the same report and inclusive period.</p></div></div><div class="trainer-report-controls"><label>Report type<select id="trainerReportType"><option value="attendance">Training Attendance &amp; Assessment</option><option value="certification">Certification &amp; Retraining</option></select></label><label>Period from<input type="date" id="trainerReportFrom"></label><label>Period to<input type="date" id="trainerReportTo"></label></div><div class="trainer-report-actions"><button class="primary-btn" id="trainerCSV">Download CSV</button><button class="secondary-btn" id="trainerPDF">Download PDF / Print</button></div><p class="trainer-report-note" id="trainerReportError" role="alert"></p><p class="trainer-report-note" id="trainerReportSummary" role="status"></p><div class="table-wrap" tabindex="0" role="region" aria-label="Report preview"><table id="trainerReportPreview"></table></div></section>`;
+  ['Type','From','To'].forEach(key=>{
+    const input=document.getElementById(`trainerReport${key}`); input.value=trainerReportSelection[key.toLowerCase()];
+    input.addEventListener('change',()=>{trainerReportSelection[key.toLowerCase()]=input.value; updateTrainerReport();});
+  });
+  updateTrainerReport();
+}
+function updateTrainerReport() {
+  const error=document.getElementById('trainerReportError'); if(!error) return;
+  error.textContent='';
+  try {
+    const report=TrainerReports.model(trainerData(),trainerReportSelection);
+    document.getElementById('trainerReportSummary').textContent=trainingReady ? `${report.summary}. ${report.rows.length} register rows.` : 'Training sources are not available yet.';
+    document.getElementById('trainerReportPreview').innerHTML=`<thead><tr>${report.headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${trainingReady ? report.rows.map(row=>`<tr>${row.map(cell=>`<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="8">No records match this report and period.</td></tr>' : '<tr><td colspan="8">Training records are not available yet.</td></tr>'}</tbody>`;
+    ['trainerCSV','trainerPDF'].forEach(id=>document.getElementById(id).disabled=!trainingReady);
+  } catch(err) {error.textContent=err.message; ['trainerCSV','trainerPDF'].forEach(id=>document.getElementById(id).disabled=true);}
+}
+function trainerReportMetadata(report) {
+  const user=window.storeTrainerBackend?.getUser();
+  return [
+    ['Bee-to-Bee Operations',report.title],['Report identifier',`TRN-${trainerReportSelection.type.toUpperCase()}-${Date.now()}`],
+    ['Reporting period',report.period],['Period date fields',report.basis],
+    ['Generated (Asia/Manila)',new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'long',timeStyle:'long'}).format(new Date())],
+    ['Responsible user',user?.name || 'Not available'],['Department / role','Training / Store Trainer'],['Scope',report.scope],
+    ['Summary',report.summary],['Undated source records',report.undated],['Requirements catalogue','Not available; eligibility checks use all recorded batch sessions and employee assessments.']
+  ];
+}
+async function exportTrainerReport(format) {
+  const error=document.getElementById('trainerReportError'); error.textContent='';
+  const buttons=['trainerCSV','trainerPDF'].map(id=>document.getElementById(id));
+  if(!trainingReady || buttons.some(button=>button.dataset.busy)) return;
+  buttons.forEach(button=>{button.disabled=true;button.dataset.busy='true';});
+  try {
+    const report=TrainerReports.model(trainerData(),trainerReportSelection), metadata=trainerReportMetadata(report);
+    if(format==='csv') {
+      const csv=[...metadata,[],report.headers,...report.rows,[],['Reviewed by: ____________________    Date: __________'],['Confidential — Bee-to-Bee Operations. Authorized internal use only.']].map(row=>row.map(TrainerReports.csvCell).join(',')).join('\r\n');
+      const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+      const link=document.createElement('a'); link.href=url;link.download=`Store-Trainer-${trainerReportSelection.type}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    } else {
+      if(!window.jspdf?.jsPDF) throw new Error('PDF library is unavailable. Check your connection and retry.');
+      const logo=await loadLogoDataUrl();
+      if(!logo) throw new Error('The Bee-to-Bee logo could not load. Retry the branded export.');
+      const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'a4'});
+      const w=pdf.internal.pageSize.getWidth(),h=pdf.internal.pageSize.getHeight(); let y=42;
+      function paper(){pdf.setFillColor(255,255,255);pdf.rect(0,0,w,h,'F');}
+      paper();
+      pdf.addImage(logo.url,'PNG',36,24,48,48*logo.ratio);
+      pdf.setTextColor(120,31,43); pdf.setFont('helvetica','bold');pdf.setFontSize(18);pdf.text('Bee-to-Bee Operations',100,y);y+=24;pdf.setFontSize(15);pdf.text(report.title,100,y);y+=32;
+      pdf.setTextColor(45,45,45);pdf.setFont('helvetica','normal');pdf.setFontSize(9);
+      function line(text) {
+        for(const part of pdf.splitTextToSize(String(text),w-72)) {
+          if(y>h-64) {pdf.addPage();paper();y=36;}
+          pdf.text(part,36,y);y+=14;
+        }
+      }
+      metadata.slice(1).filter(([key])=>!['Period date fields','Scope','Undated source records','Requirements catalogue'].includes(key)).forEach(([key,value])=>line(`${key}: ${value}`));y+=12;
+      const widths=[88,72,108,105,130,82,82,100]; const usable=w-72; const scale=usable/widths.reduce((a,b)=>a+b,0);
+      function row(cells,header=false) {
+        pdf.setFont('helvetica',header?'bold':'normal');pdf.setFontSize(8);
+        const wrapped=cells.map((cell,i)=>pdf.splitTextToSize(String(cell),widths[i]*scale-10));
+        const height=Math.max(...wrapped.map(lines=>lines.length))*11+12;
+        if(y+height>h-55) {pdf.addPage();paper();y=36;if(!header)row(report.headers,true);}
+        let x=36; if(header){pdf.setFillColor(245,239,240);pdf.rect(36,y,usable,height,'F');}
+        wrapped.forEach((lines,i)=>{pdf.text(lines,x+5,y+12);x+=widths[i]*scale;});y+=height;
+        pdf.setDrawColor(215,215,215);pdf.line(36,y,w-36,y);
+      }
+      row(report.headers,true);report.rows.forEach(cells=>row(cells));
+      if(!report.rows.length)line('No records match this report and period.');y+=24;
+      line('Reviewed by: ______________________________    Date: ______________');
+      const pages=pdf.internal.getNumberOfPages();
+      for(let page=1;page<=pages;page++){pdf.setPage(page);pdf.setFontSize(8);pdf.text('Confidential - Bee-to-Bee Operations. Authorized internal use only.',36,h-22);pdf.text(`Page ${page} of ${pages}`,w-100,h-22);}
+      pdf.save(`Store-Trainer-${trainerReportSelection.type}.pdf`);
+    }
+  } catch(err) {error.textContent=err.message;}
+  finally {buttons.forEach(button=>{delete button.dataset.busy;button.disabled=!trainingReady;});}
+}
+modal.addEventListener('input',()=>{modalDirty=true;});
+modal.addEventListener('change',()=>{modalDirty=true;});
+pageContent.addEventListener('input',()=>{if(pageContent.dataset.currentSection==='settings'){settingsDirty=true;pageContent.dataset.settingsDirty='true';}});
+window.addEventListener('beforeunload',event=>{if(modalDirty || settingsDirty){event.preventDefault();event.returnValue='';}});
+document.addEventListener('click',event=>{
+  const absent=event.target.closest('.attendance-absent');
+  if(absent){const cb=[...document.querySelectorAll('.attendance-check')].find(cb=>cb.dataset.name===absent.dataset.name);if(cb){cb.checked=false;cb.dispatchEvent(new Event('change',{bubbles:true}));modalDirty=true;}}
+  const complete=event.target.closest('[data-complete-coaching]');
+  if(complete){modalMode='completecoaching';modalContext={id:complete.dataset.completeCoaching};openReview('Review Retraining Completion','Record the actual completion evidence. Passing reassessments must be dated after assignment.','Save Completion');}
+  if(event.target.closest('#trainerRetry')) location.reload();
+  if(event.target.closest('#trainerCSV')) exportTrainerReport('csv');
+  if(event.target.closest('#trainerPDF')) exportTrainerReport('pdf');
+});
+renderSection('overview',{preserveScroll:true});
+
+document.addEventListener('keydown',event=>{if(event.key==='Escape' && modal.classList.contains('open')){event.stopImmediatePropagation();event.preventDefault();closeReview();}},true);

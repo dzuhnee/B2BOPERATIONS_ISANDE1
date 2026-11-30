@@ -16,11 +16,6 @@
 
 document.addEventListener("DOMContentLoaded", () => {
 
-    console.log(
-        "Business Development Dashboard Loaded",
-        window.businessDevelopmentData
-    );
-
     initializeDashboard();
 
 });
@@ -45,34 +40,38 @@ async function initializeDashboard(){
     }
 
 
-    // Load site data from Firestore (js/business-development-backend.js).
-    // Falls back to the bundled demo data if the backend is unreachable.
     const content = document.getElementById("pageContent");
-    if(window.bdBackend){
-        if(content) content.innerHTML = `<p class="subtitle">Loading site data…</p>`;
-        try{
-            await window.bdBackend.ready;
-        }catch(error){
-            console.error("Could not load Business Development data from Firebase:", error);
-            setTimeout(()=>B2B.toast("Could not reach the server. Showing offline data."),0);
-        }
-    }else{
-        console.warn("Firebase backend not loaded. Showing offline data.");
+    if(content) content.innerHTML = `<p role="status">Loading site applications…</p>`;
+    try {
+        if(!window.bdBackend) throw new Error("Site service is unavailable.");
+        await window.bdBackend.ready;
+    } catch(error) {
+        window.bdLoadState = 'error';
+        if(content) content.innerHTML = `<section class="dashboard-section"><h1>Site applications unavailable</h1><p role="alert">${escapeProposalHtml(error.message)} No offline records are being shown.</p><button id="bdRetry" class="primary-btn">Retry loading</button></section>`;
+        document.getElementById('bdRetry')?.addEventListener('click',async()=>{
+            if(!window.bdBackend){location.reload();return;}
+            window.bdBackend.ready=window.bdBackend.reload();
+            await initializeDashboard();
+        });
+        return;
     }
 
 
     loadUserProfile();
+    document.getElementById("applicationCount").textContent=businessDevelopmentData.applications.length;
+    const archiveCount=document.getElementById("bdArchiveCount");if(archiveCount)archiveCount.textContent=businessDevelopmentData.archives.length;
 
 
-    B2B.initShell({
+    if(!window.bdShellInitialized) B2B.initShell({
 
         onNavigate: handleNavigation
 
     });
 
 
+    window.bdShellInitialized=true;
     renderOverview();
-
+    window.bdSyncNavigation?.("overview");
 
     B2B.icon();
 
@@ -143,7 +142,7 @@ function loadUserProfile(){
 
 
 function siteScore(value){
-    return value === null || value === undefined ? "Pending" : `${value}%`;
+    return value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : `${Number(value)}%`;
 }
 
 
@@ -194,7 +193,7 @@ function siteImageMarkup(site){
 function siteCardTemplate(site,options={}){
     const context = options.context || "application";
     const status = options.status || site.status || "Pending Review";
-    const insight = options.insight || site.recommendation || "Site information is ready for review.";
+    const insight = options.insight || site.recommendation || "No assessment recommendation is recorded.";
     const dateLabel = context === "archive" ? "Archived" : "Submitted";
     const dateValue = context === "archive" ? (site.archivedDate || "Not recorded") : (site.submittedDate || "Not recorded");
     const establishments = site.businessProfile?.nearbyEstablishments || [];
@@ -206,9 +205,9 @@ function siteCardTemplate(site,options={}){
             ${siteImageMarkup(site)}
             <div class="card-top">
                 <span class="site-id">${escapeProposalHtml(site.id)}</span>
-                ${B2B.badge(status)}
+                ${B2B.badge(escapeProposalHtml(status))}
             </div>
-            <h3>${escapeProposalHtml(site.location)}</h3>
+            <h3>${escapeProposalHtml(site.siteName || site.location)}</h3>
             <p>${escapeProposalHtml(site.municipality || "Location details not recorded")}</p>
             <div class="site-card-facts">
                 <div><span>Site Type</span><strong>${escapeProposalHtml(site.category || "Expansion Proposal")}</strong></div>
@@ -222,7 +221,7 @@ function siteCardTemplate(site,options={}){
             </div>
             <div class="score">
                 <strong>${siteScore(site.aiAnalysis?.score ?? site.score)}</strong>
-                <span>AI Viability Score</span>
+                <span>Site Viability Score</span>
             </div>
             <div class="card-click-hint"><span>View complete site profile</span><i data-lucide="arrow-up-right"></i></div>
         </article>`;
@@ -246,13 +245,13 @@ function openSiteDetails(siteId){
     const mainRecommendation = site.recommendationReason || site.archiveReason || site.recommendation || "No recommendation has been recorded.";
 
     document.getElementById("siteId").textContent = site.id;
-    document.getElementById("siteTitle").textContent = site.location;
-    document.getElementById("siteHeaderMeta").innerHTML = `${B2B.badge(status)} <span class="site-modal-location">${escapeProposalHtml(site.municipality || "Location not recorded")} • ${escapeProposalHtml(site.category || "Expansion Proposal")}</span>`;
+    document.getElementById("siteTitle").textContent = site.siteName || site.location;
+    document.getElementById("siteHeaderMeta").innerHTML = `${B2B.badge(escapeProposalHtml(status))} <span class="site-modal-location">${escapeProposalHtml(site.municipality || "Location not recorded")} • ${escapeProposalHtml(site.category || "Expansion Proposal")}</span>`;
     document.getElementById("siteDetail").innerHTML = `
         <div class="site-detail-hero">
             ${siteImageMarkup(site)}
             <div class="site-detail-score">
-                <span>AI Viability Score</span>
+                <span>Site Viability Score</span>
                 <strong>${siteScore(analysis.score ?? site.score)}</strong>
                 <p>${analysis.evaluated === false ? "Evaluation is still pending." : "Calculated from market, access, competition, and lease indicators."}</p>
             </div>
@@ -273,7 +272,7 @@ function openSiteDetails(siteId){
                     </div>
                 </section>
                 <section class="detail-section">
-                    <h3>AI Viability Breakdown</h3>
+                    <h3>Site Viability Breakdown</h3>
                     <div class="detail-section-body site-score-grid">
                         ${scoreMetric("Demographics",analysis.demographics)}
                         ${scoreMetric("Customer Traffic",analysis.traffic)}
@@ -305,12 +304,14 @@ function openSiteDetails(siteId){
                 <section class="detail-section">
                     <h3>Department Workflow</h3>
                     <div class="detail-section-body progress-list">
-                        ${Object.entries({"Business Development Review":workflow.departmentReview,"Legal Review":workflow.legal,"Engineering Review":workflow.engineering,"Finance Review":workflow.finance}).map(([label,value])=>`<div class="progress-row"><span class="progress-icon"><i data-lucide="circle"></i></span><div><strong>${label}</strong><small>${escapeProposalHtml(value || "Not Started")}</small></div>${B2B.badge(value || "Not Started")}</div>`).join("")}
+                        ${Object.entries({"Business Development Review":workflow.departmentReview,"Legal Review":workflow.legal,"Engineering Review":workflow.engineering,"Finance Review":workflow.finance,"Operations Review":workflow.operations}).map(([label,value])=>`<div class="progress-row"><span class="progress-icon"><i data-lucide="circle"></i></span><div><strong>${label}</strong><small>${escapeProposalHtml(value || "Not available")}</small></div>${B2B.badge(escapeProposalHtml(value || "Not available"))}</div>`).join("")}
                     </div>
                 </section>
             </div>
         </div>`;
 
+    document.getElementById('siteDetail').insertAdjacentHTML('beforeend',`<section class="detail-section"><h3>Location and supporting evidence</h3><div class="detail-section-body"><p>Site name: ${escapeProposalHtml(site.siteName || 'Not available')}</p><p>Selected address: ${escapeProposalHtml(site.formattedAddress || site.location)}</p><p>Province / Region: ${escapeProposalHtml(site.province || 'Not available')} · Coordinates: ${escapeProposalHtml(site.latitude ?? 'Not available')}, ${escapeProposalHtml(site.longitude ?? 'Not available')}</p><div id="bdDocuments" role="status">Loading attached evidence…</div></div></section>`);
+    window.bdLoadDocuments?.(site.id);
     B2B.openModal("siteModal");
     B2B.icon();
 }
@@ -349,8 +350,10 @@ const content =
 document.getElementById("pageContent");
 
 
-const stats =
-businessDevelopmentData.stats;
+const records = businessDevelopmentData.applications;
+const stats = {totalApplications:records.length, approvedSites:records.filter(r=>r.status==='Approved').length,
+    pendingAnalysis:records.every(r=>typeof r.aiAnalysis?.evaluated==='boolean') ? records.filter(r=>r.aiAnalysis.evaluated===false).length : '—'};
+const attention = BDUI.attention(records);
 
 
 const applications =
@@ -405,9 +408,9 @@ ${
 
 [
 ["map","Total Applications",stats.totalApplications],
-["building-2","Active Sites",stats.activeSites],
-["cpu","Average AI Score",stats.averageScore+"%"],
-["clock","Pending Analysis",stats.pendingAnalysis]
+["badge-check","Approved Applications",stats.approvedSites],
+["file-clock","Needs Attention",attention.length],
+["clock","Awaiting Assessment",stats.pendingAnalysis]
 
 ]
 
@@ -455,8 +458,9 @@ ${item[2]}
 
 
 
+<div class="alert-banner"><div class="alert-icon"><i data-lucide="clipboard-list"></i></div><div><strong>${attention.length ? attention.length + (attention.length===1 ? ' application needs attention' : ' applications need attention') : 'No recorded attention items'}</strong><span>Based on recorded incomplete requirements, revisions, and pending applications without an update for 30 days.</span></div></div>
+<section class="bd-attention-grid" aria-label="Applications needing attention">${attention.map(({record,reasons,status})=>`<article class="bd-attention-card"><i data-lucide="file-warning"></i><span class="bd-status">${escapeProposalHtml(status)}</span><h2>${escapeProposalHtml(record.siteName || record.location)}</h2><p>${reasons.map(escapeProposalHtml).join(' ')}</p><button class="review-btn" data-bd-review="${escapeProposalHtml(record.id)}">Review Item</button></article>`).join('')}</section>
 <div class="dashboard-section">
-
 
 <div class="section-header">
 
@@ -475,7 +479,7 @@ Recent Site Applications
 
 ${
 
-applications.slice(0,4).map(site=>siteCardTemplate(site,{context:"overview"})).join("")
+applications.length ? applications.slice(0,4).map(site=>siteCardTemplate(site,{context:"overview"})).join("") : `<p class="bd-empty">No site applications have been recorded. Start a new proposal to submit a site.</p>`
 
 
 }
@@ -504,13 +508,11 @@ B2B.icon();
 function handleNavigation(section){
 
 
-    console.log(
-    "Navigating to:",
-    section
-    );
+
     
     
     
+    window.bdSyncNavigation?.(section);
     switch(section){
     
     
@@ -553,6 +555,10 @@ function handleNavigation(section){
     break;
 
 
+    case "reports":
+    window.renderBDReports();
+    break;
+
     case "settings":
 
     renderBusinessSettings();
@@ -570,6 +576,7 @@ function handleNavigation(section){
     
     
     
+    bindNewSiteProposalButton();
     B2B.icon();
     
     
@@ -612,8 +619,7 @@ function handleNavigation(section){
     
     
     <p class="subtitle">
-    Review locations with area visualization
-    and viability results.
+    Review locations, supporting evidence, and recorded viability results.
     </p>
     
     
@@ -625,12 +631,13 @@ function handleNavigation(section){
     
     
     
+    <div class="bd-application-actions"><button class="primary-btn" id="newSiteProposalBtn" type="button"><i data-lucide="plus"></i>New Site Proposal</button></div>
     <div class="application-grid">
     
     
     ${
     
-    businessDevelopmentData.applications.map(site=>siteCardTemplate(site,{context:"application"})).join("")
+    businessDevelopmentData.applications.length ? businessDevelopmentData.applications.map(site=>siteCardTemplate(site,{context:"application"})).join("") : `<p class="bd-empty">No site applications have been recorded.</p>`
     
     
     }
@@ -643,6 +650,7 @@ function handleNavigation(section){
     
     
     
+    bindNewSiteProposalButton();
     B2B.icon();
     
     
@@ -680,16 +688,11 @@ function handleNavigation(section){
     
     
     <h1>
-    AI Site Evaluation
+    Site Viability Evaluation
     </h1>
     
     
-    <p class="subtitle">
-    
-    Analyze traffic, nearby establishments,
-    schools, accessibility, and competition.
-    
-    </p>
+    <p class="subtitle">Estimate location indicators from OpenStreetMap features. Traffic and accessibility scores are proxies, not measured footfall or site verification.</p>
     
     
     </div>
@@ -1298,69 +1301,31 @@ async function searchAnalysisLocation(query){
     
     }
 
-function calculateViability(lat,lng){
+async function calculateViability(lat,lng){
 
+    const scoreElement = document.getElementById("analysisScore");
+    const summary = document.getElementById("analysisSummary");
+    if(scoreElement) scoreElement.textContent = "--";
+    if(summary) summary.textContent = "Analyzing live location data…";
 
-    /*
-        CURRENT VERSION:
-        Simulated intelligence scoring
-    
-        Replace these values with:
-        - Google Places API
-        - OpenStreetMap Overpass API
-        - Traffic API
-        - Demographic API
-    
-    */
-    
-    
-    const factors = {
-    
-    
-        footTraffic: randomBetween(75,95),
-    
-        schools: randomBetween(70,95),
-    
-        commercialActivity: randomBetween(75,95),
-    
-        accessibility: randomBetween(75,95),
-    
-        competition: randomBetween(65,90)
-    
-    
-    };
-    
-    
-    
-    
-    
-    const finalScore = Math.round(
-    
-    
-        factors.footTraffic * 0.30 +
-    
-        factors.schools * 0.15 +
-    
-        factors.commercialActivity * 0.20 +
-    
-        factors.accessibility * 0.20 +
-    
-        factors.competition * 0.15
-    
-    
-    );
-    
-    
-    
-    
-    
-    updateAnalysisUI(
-        finalScore,
-        factors
-    );
-    
-    
-    
+    try{
+        const data = await fetchViability({ lat, lng });
+
+        updateAnalysisUI(
+            data.score,
+            {
+                footTraffic: data.footTraffic,
+                schools: data.schools,
+                accessibility: data.accessibility,
+                competition: data.competition
+            }
+        );
+    }catch(error){
+        console.error("Viability analysis failed:", error);
+        if(summary) summary.textContent = "Could not load live location data. Try again.";
+        B2B.toast?.("Could not load live location data.");
+    }
+
     }
     
     
@@ -1496,22 +1461,21 @@ function calculateViability(lat,lng){
     
     
     /* ==========================================================
-       RANDOM DEMO DATA
-       Replace with API RESULTS
+       VIABILITY BACKEND
     ========================================================== */
-    
-    
-    function randomBetween(min,max){
-    
-    
-    return Math.floor(
-    
-    Math.random() *
-    (max-min+1)
-    
-    )+min;
-    
-    
+
+
+    async function fetchViability(params){
+        const query = new URLSearchParams(
+            Object.entries(params).filter(([,value])=>value!==undefined && value!==null && value!=="" && Number.isFinite(value))
+        ).toString();
+
+        const response = await fetch(`/api/viability?${query}`);
+        if(!response.ok){
+            const body = await response.json().catch(()=>({}));
+            throw new Error(body.error || "Viability request failed.");
+        }
+        return response.json();
     }
     
     
@@ -1551,9 +1515,9 @@ function calculateViability(lat,lng){
                 <p class="subtitle">Open a recommendation card to review the full site profile, viability breakdown, market drivers, and workflow.</p>
             </div>
         </div>
-        <div class="recommendation-sections">
+        ${Object.values(businessDevelopmentData.recommendations || {}).some(items=>items.length) ? '' : '<p class="bd-empty">No recommendations are recorded for these applications. Review application assessments and department statuses in Site Applications.</p>'}<div class="recommendation-sections">
             ${groups.map(group=>{
-                const items = businessDevelopmentData.recommendations[group.key] || [];
+                const items = (businessDevelopmentData.recommendations[group.key] || []).filter(item=>getSiteRecord(item.id));
                 return `<section class="dashboard-section recommendation-section">
                     <div class="section-header recommendation-heading">
                         <div class="recommendation-heading-icon"><i data-lucide="${group.icon}"></i></div>
@@ -1598,7 +1562,7 @@ function calculateViability(lat,lng){
     
     
     
-    const archivedSites = businessDevelopmentData.archives.map(archive=>getSiteRecord(archive.id));
+    const archivedSites = businessDevelopmentData.archives.map(archive=>getSiteRecord(archive.id)).filter(Boolean);
 
     content.innerHTML = `
         <div class="page-header">
@@ -1642,35 +1606,7 @@ function calculateViability(lat,lng){
 
     const user = signedInUser || businessDevelopmentData.user;
 
-    content.innerHTML = `
-        <div class="page-header">
-            <div>
-                <p class="eyebrow">ACCOUNT PREFERENCES</p>
-                <h1>Settings</h1>
-                <p class="subtitle">Manage your Business Development profile and operational alerts.</p>
-            </div>
-        </div>
-        <div class="settings-grid">
-            <section class="panel settings-card">
-                <div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in site proposals, assessments, and export reports</p></div></div>
-                <div class="settings-form">
-                    <label>Full Name<input value="${escapeProposalHtml(user.name || businessDevelopmentData.user.name)}"></label>
-                    <label>Role<input value="Business Development" disabled></label>
-                    <label>Email Address<input type="email" value="${escapeProposalHtml(user.email || "business.development@5joys.com")}"></label>
-                    <button class="primary-btn compact save-settings" type="button">Save Changes</button>
-                </div>
-            </section>
-            <section class="panel settings-card">
-                <div class="panel-heading"><div><h2>Notifications</h2><p>Select the site and approval updates you want to receive</p></div></div>
-                <div class="settings-form toggles">
-                    <label><input type="checkbox" checked> Site viability analysis results</label>
-                    <label><input type="checkbox" checked> Department approval decisions</label>
-                    <label><input type="checkbox" checked> Proposal revision requests</label>
-                    <label><input type="checkbox"> Weekly expansion pipeline summary</label>
-                    <button class="primary-btn compact save-settings" type="button">Update Preferences</button>
-                </div>
-            </section>
-        </div>`;
+    content.innerHTML = `<div class="page-header"><div><h1>Account Profile</h1><p class="subtitle">Business Development account information.</p></div></div><section class="dashboard-section"><div class="bd-report-controls"><dl><dt>Name</dt><dd>${escapeProposalHtml(user.name || 'Not available')}</dd><dt>Role</dt><dd>Business Development</dd><dt>Email</dt><dd>${escapeProposalHtml(user.email || 'Not available')}</dd></dl><p>Profile editing and notification preferences are not connected to a persistence service in this dashboard. Contact your account administrator for changes.</p></div></section>`;
 
     B2B.icon();
     }
@@ -1726,12 +1662,6 @@ document.addEventListener("DOMContentLoaded", ()=>{
     
     
     async function searchLocation(query){
-        const stagedLocation=findStagedProposalLocation(query);
-        if(stagedLocation){
-            applyProposalLocation(stagedLocation);
-            return;
-        }
-
         setProposalLocationMessage("Searching map data…","loading");
 
         try{
@@ -1746,22 +1676,20 @@ document.addEventListener("DOMContentLoaded", ()=>{
                 return;
             }
 
-            const location=data[0];
-            const address=location.address||{};
-            const specificPlace=address.city||address.municipality||address.town||address.village||address.suburb||address.road;
-            if(!specificPlace){
-                setProposalLocationMessage("That matched a country/region, not a specific site. Try a municipality, landmark, or complete address.","error");
-                return;
-            }
-            applyProposalLocation({
-                latitude:Number(location.lat),
-                longitude:Number(location.lon),
-                formattedAddress:location.display_name,
-                municipality:address.city||address.municipality||address.town||address.village||query,
-                province:address.state||address.region||address.province||"",
-                label:location.display_name,
-                staged:false
+            if (document.getElementById('locationSearch').value.trim() !== query.trim()) return;
+            const results=document.getElementById('locationResults');
+            results.replaceChildren();
+            const note=document.createElement('p');note.textContent='Choose the intended address. Map matches are not verified sites.';results.append(note);
+            data.forEach(location=>{
+                const address=location.address||{};
+                const municipality=address.city||address.municipality||address.town||address.village||'';
+                if(!municipality)return;
+                const button=Object.assign(document.createElement('button'),{type:'button',className:'bd-location-choice',textContent:location.display_name});
+                button.addEventListener('click',()=>applyProposalLocation({latitude:Number(location.lat),longitude:Number(location.lon),formattedAddress:location.display_name,municipality,province:address.state||address.region||address.province||'',label:location.display_name}));
+                results.append(button);
             });
+            if(results.children.length===1) setProposalLocationMessage('No municipality-level match was returned. Try a more specific address.','error');
+
         }catch(error){
             console.error("Location search failed:",error);
             setProposalLocationMessage("Map search is temporarily unavailable. You can place the pin manually.","error");
@@ -1827,36 +1755,12 @@ let proposalMarker = null;
 let proposalRadiusCircle = null;
 let currentProposalAssessment = null;
 
-const STAGED_PROPOSAL_LOCATIONS=[
-    {
-        aliases:[
-            "Pulilan Junction, Longos, Pulilan, Bulacan",
-            "Pulilan Junction Longos Pulilan Bulacan",
-            "Pulilan Junction"
-        ],
-        label:"Pulilan Junction, Longos, Pulilan, Bulacan",
-        formattedAddress:"Pulilan Junction, Longos, Pulilan, Bulacan",
-        latitude:14.9012,
-        longitude:120.8496,
-        municipality:"Pulilan",
-        province:"Bulacan / Central Luzon",
-        staged:true
-    }
-];
-
 function normalizeProposalLocation(value){
     return String(value||"")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g," ")
         .trim()
         .replace(/\s+/g," ");
-}
-
-function findStagedProposalLocation(query){
-    const normalized=normalizeProposalLocation(query);
-    return STAGED_PROPOSAL_LOCATIONS.find(location=>
-        location.aliases.some(alias=>normalizeProposalLocation(alias)===normalized)
-    )||null;
 }
 
 function setProposalLocationMessage(message,tone="info"){
@@ -1876,7 +1780,7 @@ function applyProposalLocation(location){
     if(proposalMap) placeProposalMarker(lat,lng,false);
     else updateProposalCoordinates(lat,lng);
 
-    const precision=location.staged?4:6;
+    const precision=6;
     const latInput=document.getElementById("latitude");
     const lngInput=document.getElementById("longitude");
     const formatted=document.getElementById("formattedAddress");
@@ -1891,7 +1795,7 @@ function applyProposalLocation(location){
 
     const results=document.getElementById("locationResults");
     if(results){
-        results.innerHTML=location.staged?"":`
+        results.innerHTML=`
             <div class="proposal-location-result">
                 <span class="proposal-location-result-icon"><i data-lucide="map-pin-check"></i></span>
                 <div>
@@ -1902,8 +1806,10 @@ function applyProposalLocation(location){
             </div>`;
     }
 
+    window.bdConfirmLocation?.();
+    window.bdPersistDraft?.();
     B2B.icon();
-    B2B.toast(location.staged?"Pulilan location loaded and map pin updated.":"Location found and map pin updated.");
+    B2B.toast("Selected map address applied. Review it before assessment.");
 }
 
 function bindNewSiteProposalButton(){
@@ -2033,20 +1939,27 @@ function updateProposalRadius(lat,lng){
 }
 
 async function reverseProposalLocation(lat,lng){
+    window.bdInvalidateLocation?.();
+    const requestKey = `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
+    setProposalLocationMessage('Resolving the selected pin. Review the resulting address before assessment.','loading');
     try{
         const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
+        if(!response.ok) throw new Error('Address lookup failed');
         const data=await response.json();
+        if (`${document.getElementById('latitude').value},${document.getElementById('longitude').value}` !== requestKey) return;
+        if(!data.display_name) throw new Error('No address found');
         const address=data.address||{};
-        const formatted=document.getElementById("formattedAddress");
-        const municipality=document.getElementById("municipality");
-        const province=document.getElementById("province");
-        if(formatted) formatted.value=data.display_name||`${lat}, ${lng}`;
-        if(municipality) municipality.value=address.city||address.municipality||address.town||address.village||"";
-        if(province) province.value=address.state||address.region||address.province||"";
+        const results=document.getElementById('locationResults');results.replaceChildren();
+        const note=document.createElement('p');note.textContent='The pin suggests this address. Confirm it to replace the draft address: '+data.display_name;results.append(note);
+        const button=Object.assign(document.createElement('button'),{type:'button',className:'secondary-btn',textContent:'Use this pin address'});
+        button.addEventListener('click',()=>{
+            if (`${document.getElementById('latitude').value},${document.getElementById('longitude').value}` !== requestKey) return;
+            document.getElementById('locationSearch').value=data.display_name;
+            applyProposalLocation({latitude:lat,longitude:lng,formattedAddress:data.display_name,municipality:address.city||address.municipality||address.town||address.village||'',province:address.state||address.region||address.province||'',label:data.display_name});
+        });results.append(button);
+
     }catch(error){
-        console.error("Reverse geocoding failed:",error);
-        const formatted=document.getElementById("formattedAddress");
-        if(formatted) formatted.value=`${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`;
+        setProposalLocationMessage('Could not resolve this pin. The previous address is retained as a draft but conflicts with the pin. Retry address lookup or search again.','error');
     }
 }
 
@@ -2101,15 +2014,16 @@ async function handleSitePhotoSelection(event){
 
     if(!["image/jpeg","image/png","image/webp"].includes(file.type)){
         input.value="";
-        B2B.toast("Choose a JPG, PNG, or WEBP image for the site photo.");
+        window.bdProposalError?.("Choose a JPG, PNG, or WEBP image for the site photo.");
         return;
     }
     if(file.size>SITE_PHOTO_MAX_SOURCE_BYTES){
         input.value="";
-        B2B.toast("The site photo must be 15 MB or smaller.");
+        window.bdProposalError?.("The site photo must be 15 MB or smaller.");
         return;
     }
 
+    window.bdPhotoBusy=true;
     const submit=document.getElementById("submitProposalBtn");
     const wasDisabled=submit?.disabled;
     if(submit) submit.disabled=true;
@@ -2124,8 +2038,9 @@ async function handleSitePhotoSelection(event){
     }catch(error){
         console.error("Site photo processing failed:",error);
         clearSitePhoto();
-        B2B.toast(error.message||"Could not process the site photo.");
+        window.bdProposalError?.(error.message||"Could not process the site photo. Retry with another image.");
     }finally{
+        window.bdPhotoBusy=false;
         if(submit) submit.disabled=wasDisabled;
     }
 }
@@ -2147,6 +2062,7 @@ function formatProposalBytes(bytes){
 }
 
 function validateProposalFields(){
+    if(!window.bdValidateLocation?.()) return false;
     const required=["locationSearch","latitude","longitude","formattedAddress","municipality","monthlyRent","leaseTerm","lotArea","floorArea","frontage","propertyType"];
     for(const id of required){
         const field=document.getElementById(id);
@@ -2159,22 +2075,39 @@ function validateProposalFields(){
     return true;
 }
 
-function runProposalViabilityAssessment(){
+async function runProposalViabilityAssessment(){
+    if(window.bdAssessing) return;
+    if(!validateProposalFields()) return;
+    const inputKey=window.bdAssessmentKey?.();
+    window.bdAssessing=true;
     B2B.closeModal("analysisModal");
 
     const rent=Number(document.getElementById("monthlyRent")?.value||0);
     const floor=Number(document.getElementById("floorArea")?.value||1);
     const frontage=Number(document.getElementById("frontage")?.value||0);
     const parking=Number(document.getElementById("parkingSlots")?.value||0);
+    const lat=Number(document.getElementById("latitude")?.value);
+    const lng=Number(document.getElementById("longitude")?.value);
 
-    const isPulilan=normalizeProposalLocation(document.getElementById("locationSearch")?.value).includes("pulilan junction");
-    const footTraffic=isPulilan?90:randomBetween(72,94);
-    const accessibility=isPulilan?91:randomBetween(74,96);
-    const competitors=isPulilan?80:randomBetween(63,88);
-    const lease=isPulilan?84:Math.max(45,Math.min(96,Math.round(94-(rent/floor)*.055)));
-    const property=isPulilan?91:Math.max(55,Math.min(98,Math.round(62+Math.min(floor/12,18)+Math.min(frontage,12)+Math.min(parking,8))));
-    const score=isPulilan?88:Math.round(footTraffic*.25+accessibility*.25+competitors*.15+lease*.18+property*.17);
+    const stateEl=document.getElementById("analysisState");
+    if(stateEl) stateEl.textContent="Analyzing live location data…";
 
+    let data;
+    try{
+        data=await fetchViability({lat,lng,monthlyRent:rent,floorArea:floor,frontage,parkingSlots:parking});
+        if(!['score','footTraffic','accessibility','competition'].every(key=>typeof data[key]==='number' && Number.isFinite(data[key]) && data[key]>=0 && data[key]<=100) || !['lease','property'].every(key=>data[key]==null || (typeof data[key]==='number' && Number.isFinite(data[key]) && data[key]>=0 && data[key]<=100)) || !data.counts) throw new Error('Assessment returned incomplete data.');
+    }catch(error){
+        console.error("Site viability assessment failed:",error);
+        window.bdAssessing=false;
+        if(stateEl) stateEl.textContent="Assessment failed";
+        window.bdProposalError?.('Site assessment failed. Check your connection and retry assessment.');
+        B2B.toast("Could not load live location data for this site. Try again.");
+        return;
+    }
+
+    window.bdAssessing=false;
+    if(inputKey!==window.bdAssessmentKey?.()) {window.bdProposalError?.('Site details changed during assessment. Assess the current details again.');return;}
+    const {score,footTraffic,accessibility,competition:competitors,lease=null,property=null,counts}=data;
     currentProposalAssessment={score,footTraffic,accessibility,competitors,lease,property};
     const status=score>=85?"Highly Viable":score>=70?"Moderate Potential":"Needs Further Review";
 
@@ -2184,8 +2117,8 @@ function runProposalViabilityAssessment(){
         viabilityExplanation:score>=85?"Strong location and property indicators support expansion.":score>=70?"The site is viable, but selected factors need review.":"Additional validation is recommended before endorsement.",
         footTrafficScore:`${footTraffic}/100`,accessibilityScore:`${accessibility}/100`,
         footTrafficBreakdown:`${footTraffic}/100`,accessibilityBreakdown:`${accessibility}/100`,
-        competitorBreakdown:`${competitors}/100`,leaseBreakdown:`${lease}/100`,propertyBreakdown:`${property}/100`,
-        competitorCount:randomBetween(2,8),mallCount:randomBetween(1,5),schoolCount:randomBetween(3,12),transportCount:randomBetween(4,15),analysisState:"Assessment complete"
+        competitorBreakdown:`${competitors}/100`,leaseBreakdown:Number.isFinite(lease)?`${lease}/100`:"—",propertyBreakdown:Number.isFinite(property)?`${property}/100`:"—",
+        competitorCount:counts.competitorCount ?? "—",mallCount:counts.mallCount ?? "—",schoolCount:counts.schoolCount ?? "—",transportCount:counts.transportCount ?? "—",analysisState:lease===null || property===null ? "Location indicators only; lease / property score unavailable" : "Assessment complete"
     };
     Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
 
@@ -2197,15 +2130,19 @@ function runProposalViabilityAssessment(){
 async function submitNewSiteProposal(event){
     event.preventDefault();
     const form=event.currentTarget;
+    if(window.bdSubmitting) return;
+    if(!window.bdValidateLocation?.()) return;
+    if(!window.bdBackend || window.bdLoadState!=='ready'){window.bdProposalError?.('Site service is unavailable. Retry loading before submitting.');return;}
     if(!form.checkValidity()){form.reportValidity();return;}
-    if(!currentProposalAssessment){B2B.toast("Assess the site before submitting.");return;}
+    if(!currentProposalAssessment){window.bdProposalError?.("Assess the site before submitting.");return;}
+    if(window.bdPhotoBusy){window.bdProposalError?.("Wait for the selected photo to finish processing.");return;}
 
-    // Sourced from the verified geocode result, not the free-text search box: the
+    // Sourced from the explicitly selected map address, not the free-text search box: the
     // box's text can be edited after a successful search without re-triggering one,
     // letting the stored location drift from what was actually geocoded.
     const location=document.getElementById("formattedAddress")?.value?.trim()||document.getElementById("locationSearch").value.trim();
-    const isPulilan=normalizeProposalLocation(location).includes("pulilan junction");
-    const generatedId=isPulilan?"PROP-2026-014":`SP-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
+    const generatedId=window.bdDraftId || (window.bdDraftId=`SP-${crypto.randomUUID()}`);
+    window.bdPersistDraft?.();
     const municipality=document.getElementById("municipality").value.trim();
     const status=currentProposalAssessment.score>=85?"Recommended":"Pending Review";
     const value=id=>document.getElementById(id)?.value?.trim()||"";
@@ -2214,22 +2151,33 @@ async function submitNewSiteProposal(event){
 
     const application={
         id:generatedId,
+        submissionToken:generatedId,
+        siteName:document.getElementById('siteName').value.trim(),
+        submittedAt:window.bdDraftSubmittedAt || (window.bdDraftSubmittedAt=new Date().toISOString()),
+        workflowStatus:{legal:'Pending Review',engineering:'Pending Review',finance:'Pending Review',operations:'Pending Review'},
         location,
         municipality,
         province:value("province"),
         formattedAddress:value("formattedAddress"),
-        latitude:Number(value("latitude"))||null,
-        longitude:Number(value("longitude"))||null,
+        latitude:Number(value("latitude")),
+        longitude:Number(value("longitude")),
         monthlyRent:Number(value("monthlyRent"))||0,
         leaseTerm:value("leaseTerm"),
         lotArea:Number(value("lotArea"))||0,
         floorArea:Number(value("floorArea"))||0,
         frontage:Number(value("frontage"))||0,
-        parkingSlots:Number(value("parkingSlots"))||0,
+        parkingSlots:value("parkingSlots")!==""?Number(value("parkingSlots")):null,
         propertyType:value("propertyType"),
+        roadAccess:value('roadAccess'),propertyNotes:value('propertyNotes'),
+        annualEscalation:value('annualEscalation')!==''?Number(value('annualEscalation')):null,
+        advanceDeposit:value('advanceDeposit')!==''?Number(value('advanceDeposit')):null,
+        securityDeposit:value('securityDeposit')!==''?Number(value('securityDeposit')):null,
+        leaseAvailability:value('leaseAvailability'),
+        analysisRadius:Number(value('analysisRadius')),
+        assessmentMethod:'Location and property indicators; not a verified-site certification',
         image:sitePhotoDataUrl,
         status,
-        submittedDate:new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}),
+        submittedDate:BDUI.day(window.bdDraftSubmittedAt),
         submittedBy:signedInUser?.name||businessDevelopmentData.user?.name||"",
         aiAnalysis:{evaluated:true,score:currentProposalAssessment.score,traffic:currentProposalAssessment.footTraffic,accessibility:currentProposalAssessment.accessibility,competitors:currentProposalAssessment.competitors,lease:currentProposalAssessment.lease,property:currentProposalAssessment.property},
         schools:document.getElementById("schoolCount")?.textContent||"Analyzing",
@@ -2242,38 +2190,50 @@ async function submitNewSiteProposal(event){
     if(window.bdBackend){
         const landTitles=Array.from(document.getElementById("landTitleFiles")?.files||[]);
         if(!window.siteDocuments){
-            B2B.toast("Document upload is still loading. Try again in a moment.");
+            window.bdProposalError?.("Document upload is still loading. Try again in a moment.");
             return;
         }
         try{
             window.siteDocuments.validateFiles(landTitles);
         }catch(error){
-            B2B.toast(error.message);
+            window.bdProposalError?.(error.message);
             return;
         }
 
         const submitLabel=submitButton?.textContent;
         if(submitButton) submitButton.disabled=true;
+        window.bdSubmitting=true;
+        form.inert=true;
+        window.bdProposalError?.('');
         try{
             // Documents first, so a saved proposal always has its land titles.
+            const uploadKey=landTitles.map(f=>`${f.name}:${f.size}:${f.lastModified}`).join('|');
+            if(!window.bdUploadedDraft || window.bdUploadedDraft.id!==generatedId || window.bdUploadedDraft.key!==uploadKey) {
             await window.siteDocuments.uploadSiteDocuments(generatedId,landTitles,{
                 uploaderName:application.submittedBy,
                 onProgress:(done,total)=>{
                     if(submitButton) submitButton.textContent=`Uploading documents ${Math.round(done/total*100)}%`;
                 }
             });
+            window.bdUploadedDraft={id:generatedId,key:uploadKey};
+            }
             application.documentCount=landTitles.length;
             if(submitButton) submitButton.textContent="Saving proposal…";
-            ({isNew}=await window.bdBackend.saveSiteProposal(application));
+            const saved=await window.bdBackend.saveSiteProposal(application);
+            isNew=saved.isNew;
+            if(saved.application)Object.assign(application,saved.application);
         }catch(error){
             console.error("Failed to save site proposal:",error);
             // Firestore errors carry a `code`; upload validation errors are already readable.
-            B2B.toast(error.code||!error.message
-                ? "Could not save the proposal and its documents. Please try again."
+            window.bdProposalError?.(error.code||!error.message
+                ? "Could not save the proposal. Your draft and selected files are retained. Retry submission."
                 : error.message);
             if(submitButton) submitButton.disabled=false;
             return;
         }finally{
+            window.bdSubmitting=false;
+            form.inert=false;
+            if(document.getElementById('proposalError').textContent) document.getElementById('proposalError').focus();
             if(submitButton&&submitLabel) submitButton.textContent=submitLabel;
         }
     }
@@ -2281,18 +2241,22 @@ async function submitNewSiteProposal(event){
     businessDevelopmentData.applications=businessDevelopmentData.applications.filter(site=>site.id!==generatedId);
     businessDevelopmentData.applications.unshift(application);
 
-    if(isNew){
-        businessDevelopmentData.stats.totalApplications=Number(businessDevelopmentData.stats.totalApplications||0)+1;
-        businessDevelopmentData.stats.pendingAnalysis=Number(businessDevelopmentData.stats.pendingAnalysis||0)+1;
-    }
     const count=document.getElementById("applicationCount");
     if(count) count.textContent=businessDevelopmentData.applications.length;
     document.getElementById("generatedSiteId").textContent=generatedId;
     document.getElementById("submittedViabilityStatus").textContent=status;
 
     B2B.openModal("proposalSuccessModal");
+    window.bdDraftId=null;
+    window.bdDraftSubmittedAt=null;
+    window.bdUploadedDraft=null;
+    window.bdDraftDirty=false;
+    sessionStorage.removeItem('bdProposalDraft');
     form.reset();
     currentProposalAssessment=null;
+    window.bdClearAssessment?.();
+    proposalMarker?.remove();proposalMarker=null;
+    proposalRadiusCircle?.remove();proposalRadiusCircle=null;
     const submit=document.getElementById("submitProposalBtn");
     if(submit) submit.disabled=true;
     const uploads=document.getElementById("uploadedFiles");

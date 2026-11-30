@@ -98,8 +98,8 @@
     font-size:11px
 }
 .nav-item em.danger {
-    background:var(--yellow);
-    color:#603d00
+    background:#fff;
+    color:var(--red)
 }
 .sidebar-footer {
     margin-top:auto;
@@ -487,6 +487,10 @@
     background:#e6f7f0;
     color:var(--green)
 }
+.stat-icon.hot {
+    background:var(--red);
+    color:#fff
+}
 .stat-card>div:last-child {
     display:flex;
     flex-direction:column
@@ -504,12 +508,18 @@
 }
 .stat-card small {
     font-size:10.5px;
-    color:#999
+    color:var(--muted)
 }
 .stat-card small b {
     color:var(--green)
 }
 .stat-card:nth-child(3) small b {
+    color:var(--red)
+}
+.stat-card small b.positive {
+    color:var(--green)
+}
+.stat-card small b.negative {
     color:var(--red)
 }
 .dashboard-grid {
@@ -725,6 +735,18 @@ td:first-child span {
     background:#fff2d5;
     color:#aa7200
 }
+.table-status.strong {
+    background:#e7f7f0;
+    color:#188258
+}
+.table-status.good {
+    background:#fff5d9;
+    color:#a36a00
+}
+.table-status.attention {
+    background:#ffe9e9;
+    color:#c12b3f
+}
 .table-status.investigating {
     background:#e8f1ff;
     color:#2a67aa
@@ -794,6 +816,13 @@ td:first-child span {
     background:#f5f1ee;
     color:#555;
     padding:0
+}
+#workflowModal .modal-card.severity-high {
+    border:2px solid var(--red)
+}
+#workflowModal .modal-card.severity-high .modal-icon {
+    background:var(--red);
+    color:#fff
 }
 .modal-icon {
     width:48px;
@@ -2219,6 +2248,13 @@ td:first-child span {
 .modal-card textarea {
     margin-top:6px
 }
+.modal-field {
+    display:none;
+    margin-bottom:16px
+}
+.modal-field.visible {
+    display:block
+}
 /* Shared workflow dashboards */.panel {
     min-width:0;
     max-width:100%;
@@ -2291,6 +2327,13 @@ td:first-child span {
 .empty-state.visible {
     display:block
 }
+.list-empty {
+    display:block;
+    text-align:center;
+    padding:30px 20px;
+    color:var(--muted);
+    font-size:11px
+}
 .empty-state strong {
     display:block;
     font-size:13px;
@@ -2303,9 +2346,9 @@ td:first-child span {
 .status-badge {
     display:inline-flex;
     align-items:center;
-    padding:5px 8px;
+    padding:5px 9px;
     border-radius:20px;
-    font-size:9px;
+    font-size:10.5px;
     font-weight:600;
     white-space:nowrap
 }
@@ -2467,7 +2510,16 @@ td:first-child span {
     width:155px;
     margin:0;
     padding:7px;
-    font-size:10px
+    font-size:11.5px
+}
+.check-row.needs-attention {
+    background:var(--soft-red);
+    border-radius:var(--radius-sm);
+    padding:10px 8px;
+    margin:0 -8px
+}
+.check-row.needs-attention select {
+    border-color:var(--red)
 }
 .history-row {
     align-items:flex-start
@@ -2530,19 +2582,29 @@ td:first-child span {
     width:auto;
     padding:10px 13px;
     border-radius:var(--radius-sm);
-    font-size:10px
+    font-size:11px
 }
 .approve-btn {
-    background:var(--green);
+    background:#188258;
     color:#fff
 }
 .revision-btn {
-    background:#d88918;
+    background:#9c6800;
     color:#fff
 }
 .reject-btn {
-    background:var(--red);
-    color:#fff
+    background:transparent;
+    color:var(--red);
+    border:1.5px solid var(--red)
+}
+.reject-btn:hover {
+    background:var(--soft-red)
+}
+.decision-actions.terminal {
+    margin-top:11px;
+    padding-top:11px;
+    border-top:1px solid var(--border);
+    justify-content:flex-end
 }
 button:disabled {
     opacity:.45;
@@ -3590,7 +3652,7 @@ table td:nth-child(4)>span {
     flex-direction:column;
 }
 .notification-header .notification-summary {
-    color:#999;
+    color:var(--muted);
     font-size:11px;
 }
 .notification-mark-all {
@@ -3649,7 +3711,7 @@ table td:nth-child(4)>span {
     line-height:1.4;
 }
 .notification-copy small {
-    color:#999;
+    color:var(--muted);
 }
 .notification-item.unread {
     background:#fff8f5;
@@ -3882,3 +3944,72 @@ table td:nth-child(4)>span {
     flex-shrink: 0;
     background: #f0eeea;
 }
+
+/* Finance review: readable evidence and controls at desktop and phone sizes. */
+.finance-dashboard .finance-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin-block: 12px;
+    font-size: 14px;
+}
+.finance-dashboard .finance-field input,
+.finance-dashboard .finance-field textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px;
+    border: 1px solid #b8ada5;
+    border-radius: 6px;
+    background: #fff;
+    color: #30251e;
+    font: inherit;
+    font-size: 16px;
+    box-sizing: border-box;
+}
+.finance-dashboard .finance-field small,
+.finance-dashboard .detail-section-body p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #5b4c43;
+}
+.finance-dashboard .check-row strong,
+.finance-dashboard .check-row select,
+.finance-dashboard .info-item strong,
+.finance-dashboard .info-item span {
+    font-size: 14px;
+}
+.finance-dashboard .check-row select { min-height: 44px; }
+.finance-dashboard .check-row.needs-attention {
+    background: #fff5df;
+    outline: 1px solid #c69527;
+    padding-inline: 8px;
+}
+.finance-dashboard .decision-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.finance-dashboard #decisionError { font-size: 14px !important; }
+.finance-dashboard input:focus-visible,
+.finance-dashboard textarea:focus-visible,
+.finance-dashboard select:focus-visible,
+.finance-dashboard button:focus-visible,
+.finance-dashboard summary:focus-visible { outline: 3px solid #a82a21; outline-offset: 3px; }
+.finance-dashboard .info-item strong,
+.finance-dashboard #financeResult { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.finance-dashboard details > summary { cursor: pointer; padding: 14px; font-size: 16px; font-weight: 600; }
+@media (max-width: 600px) {
+    .finance-dashboard .check-row { align-items: stretch; flex-direction: column; }
+    .finance-dashboard .check-row select { width: 100%; font-size: 16px; }
+    .finance-dashboard .finance-assessment .info-grid { grid-template-columns: 1fr; }
+}
+.finance-dashboard .finance-field small { font-weight: 400; }
+.finance-dashboard .detail-section > h3 { font-size: 16px; }
+.finance-dashboard .info-item span { color: #65564c; }
+.finance-dashboard #exportFinanceReport {
+    min-height: 44px;
+    margin-top: 12px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+.finance-dashboard #exportFinanceReport:hover { background: #e5dcd5; }

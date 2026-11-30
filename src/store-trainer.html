@@ -9,11 +9,13 @@
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/dashboard.css?v=20261112-1">
+    <link rel="stylesheet" href="css/store-trainer.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@1.84.0/dist/umd/lucide.min.js"></script>
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
-<body class="dashboard-body">
+<body class="dashboard-body trainer-dashboard">
+<a class="trainer-skip" href="#trainerMain">Skip to main content</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="brand">
@@ -21,13 +23,14 @@
             <div><strong>Bee-to-Bee</strong><span>Operations</span></div>
         </div>
 
-        <nav class="nav-menu">
+        <nav class="nav-menu" aria-label="Store Trainer">
             <button class="nav-item active" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
             <button class="nav-item" data-section="batches"><i data-lucide="users"></i><span>Training Batches</span></button>
             <button class="nav-item" data-section="sessions"><i data-lucide="calendar-check"></i><span>Training Sessions</span></button>
-            <button class="nav-item" data-section="assessments"><i data-lucide="clipboard-list"></i><span>Assessments</span><em>3</em></button>
+            <button class="nav-item" data-section="assessments"><i data-lucide="clipboard-list"></i><span>Assessments</span></button>
             <button class="nav-item" data-section="certifications"><i data-lucide="badge-check"></i><span>Certifications</span></button>
             <button class="nav-item" data-section="progress"><i data-lucide="chart-no-axes-combined"></i><span>Training Progress</span></button>
+            <button class="nav-item" data-section="reports"><i data-lucide="file-chart-column"></i><span>Reports</span></button>
         </nav>
 
         <div class="sidebar-footer">
@@ -36,12 +39,12 @@
         </div>
     </aside>
 
-    <main class="main-content">
+    <main class="main-content" id="trainerMain" tabindex="-1">
         <header class="topbar">
-            <button class="icon-btn mobile-menu" id="menuBtn"><i data-lucide="menu"></i></button>
-            <div class="search-box"><i data-lucide="search"></i><input id="globalSearch" type="search" placeholder="Search trainees, batches, or assessments..."></div>
+            <button class="icon-btn mobile-menu" id="menuBtn" aria-label="Open navigation"><i data-lucide="menu"></i></button>
+            <div class="search-box"><i data-lucide="search"></i><input id="globalSearch" aria-label="Search training records" type="search" placeholder="Search trainees, batches, or assessments..."></div>
             <div class="topbar-actions">
-                <button class="icon-btn notification-btn" id="notifBtn"><i data-lucide="bell"></i><span></span></button>
+                <button class="icon-btn notification-btn" id="notifBtn" aria-label="Notifications"><i data-lucide="bell"></i><span></span></button>
                 <div class="user-profile">
                     <div class="avatar">MD</div>
                     <div><strong>Michael Dela Cruz</strong><span>Store Trainer</span></div>
@@ -53,8 +56,7 @@
         <section class="page-content">
             <div class="welcome-row">
                 <div>
-                    <p class="eyebrow">EMPLOYEE TRAINING</p>
-                    <h1>Good morning, Michael!</h1>
+                    <h1 tabindex="-1">Good morning, Michael!</h1>
                     <p>Here is today’s training overview for your assigned employee batches.</p>
                 </div>
                 <div class="date-control"><i data-lucide="calendar-days"></i><span>July 21, 2026</span></div>
@@ -62,36 +64,21 @@
 
             <div class="alert-banner">
                 <div class="alert-icon"><i data-lucide="clipboard-x"></i></div>
-                <div><strong>3 trainees require assessment</strong><span>Complete their competency evaluations before the scheduled deployment.</span></div>
+                <div><strong id="overviewAlertTitle">Loading…</strong><span id="overviewAlertBody">Checking for trainees who need action.</span></div>
                 <button data-open-section="assessments">Review now <i data-lucide="arrow-right"></i></button>
             </div>
 
-            <div class="stats-grid">
-                <article class="stat-card"><div class="stat-icon red"><i data-lucide="users"></i></div><div><span>Assigned Trainees</span><strong>24</strong><small><b>2 active batches</b> this month</small></div></article>
-                <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="calendar-check"></i></div><div><span>Sessions Completed</span><strong>8<span>/10</span></strong><small>2 sessions scheduled this week</small></div></article>
-                <article class="stat-card"><div class="stat-icon orange"><i data-lucide="clipboard-list"></i></div><div><span>Pending Assessments</span><strong>3</strong><small><b>Due before deployment</b></small></div></article>
-                <article class="stat-card"><div class="stat-icon green"><i data-lucide="badge-check"></i></div><div><span>Certification Rate</span><strong>88%</strong><small><b>21 certified</b> employees</small></div></article>
-            </div>
+            <div class="stats-grid" id="overviewStats"></div>
 
             <div class="dashboard-grid">
                 <section class="panel branch-panel">
                     <div class="panel-heading"><div><h2>Training Batch Progress</h2><p>Current standing of assigned employee batches</p></div><button class="text-btn" data-open-section="batches">View all <i data-lucide="arrow-up-right"></i></button></div>
-                    <div class="branch-list" id="batchList">
-                        <article class="branch-row" data-search="Pulilan New Hire Batch A ongoing 75"><div class="branch-rank">1</div><div class="branch-name"><strong>Pulilan New Hire Batch A</strong><span>TRN-2607-A • 12 trainees</span></div><div class="score"><strong>75%</strong><div><span style="width:75%"></span></div></div><span class="status good">Ongoing</span></article>
-                        <article class="branch-row" data-search="Pulilan Crew Batch B in progress 60"><div class="branch-rank">2</div><div class="branch-name"><strong>Pulilan Crew Batch B</strong><span>TRN-2607-B • 12 trainees</span></div><div class="score"><strong>60%</strong><div><span style="width:60%"></span></div></div><span class="status good">In Progress</span></article>
-                        <article class="branch-row" data-search="Pulilan Certified Batch completed 100"><div class="branch-rank">3</div><div class="branch-name"><strong>Pulilan Certified Batch</strong><span>TRN-2606-P • 10 trainees</span></div><div class="score"><strong>100%</strong><div><span style="width:100%"></span></div></div><span class="status strong">Completed</span></article>
-                        <article class="branch-row" data-search="Pulilan New Hire Batch C needs attention 45"><div class="branch-rank">4</div><div class="branch-name"><strong>Pulilan New Hire Batch C</strong><span>TRN-2607-C • 11 trainees</span></div><div class="score"><strong>45%</strong><div><span style="width:45%"></span></div></div><span class="status attention">Needs Attention</span></article>
-                    </div>
+                    <div class="branch-list" id="batchList"></div>
                 </section>
 
                 <section class="panel activity-panel">
                     <div class="panel-heading"><div><h2>Recent Activity</h2><p>Latest training and certification updates</p></div><button class="icon-btn activity-more-btn"><i data-lucide="more-horizontal"></i></button></div>
-                    <div class="timeline">
-                        <div class="timeline-item"><span class="dot green"><i data-lucide="check"></i></span><div><strong>Attendance recorded</strong><p>Attendance for Pulilan New Hire Batch A was completed.</p><small>15 minutes ago</small></div></div>
-                        <div class="timeline-item"><span class="dot yellow"><i data-lucide="clipboard-check"></i></span><div><strong>Assessment submitted</strong><p>Andrea Reyes completed her service competency assessment.</p><small>42 minutes ago</small></div></div>
-                        <div class="timeline-item"><span class="dot green"><i data-lucide="badge-check"></i></span><div><strong>Employee certified</strong><p>Carlo Mendoza was marked ready for deployment.</p><small>1 hour ago</small></div></div>
-                        <div class="timeline-item"><span class="dot red"><i data-lucide="rotate-ccw"></i></span><div><strong>Reassessment required</strong><p>Ella Santos received 79% against the 80% passing requirement.</p><small>2 hours ago</small></div></div>
-                    </div>
+                    <div class="timeline" id="overviewActivity"></div>
                 </section>
             </div>
 
@@ -99,11 +86,9 @@
                 <div class="panel-heading"><div><h2>Trainees Requiring Action</h2><p>Pending assessments, certifications, and coaching requirements</p></div><button class="text-btn" data-open-section="assessments">View assessments <i data-lucide="arrow-right"></i></button></div>
                 <div class="table-wrap">
                     <table>
-                        <thead><tr><th>Trainee</th><th>Batch</th><th>Requirement</th><th>Deadline</th><th>Status</th><th></th></tr></thead>
+                        <thead><tr><th>Trainee</th><th>Batch</th><th>Requirement</th><th>Logged</th><th>Status</th><th></th></tr></thead>
                         <tbody id="traineeTable">
-                            <tr data-search="Ella Santos Pulilan New Hire Batch B assessment pending"><td><strong>Ella Santos</strong><span>EMP-26124 • Service Crew</span></td><td>Pulilan New Hire Batch B</td><td>Competency Assessment</td><td>July 23, 2026</td><td><span class="table-status action">Pending</span></td><td><button class="review-btn" data-trainee="Ella Santos">Assess</button></td></tr>
-                            <tr data-search="Paolo Cruz Pulilan New Hire Batch A missed training coaching"><td><strong>Paolo Cruz</strong><span>EMP-26125 • Kitchen Crew</span></td><td>Pulilan New Hire Batch A</td><td>Missed Training Session</td><td>July 22, 2026</td><td><span class="table-status investigating">For Coaching</span></td><td><button class="review-btn" data-trainee="Paolo Cruz">Review</button></td></tr>
-                            <tr data-search="Joshua Lim Pulilan New Hire Batch A certification"><td><strong>Joshua Lim</strong><span>EMP-26127 • Kitchen Crew</span></td><td>Pulilan New Hire Batch A</td><td>Final Certification</td><td>July 24, 2026</td><td><span class="table-status monitoring">For Certification</span></td><td><button class="review-btn" data-trainee="Joshua Lim">Review</button></td></tr>
+                            <tr><td colspan="6">Loading…</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -120,34 +105,40 @@
         <h2 id="modalTitle">Trainee assessment</h2>
         <p id="modalDescription">Review the trainee’s competency results and record any coaching or certification remarks.</p>
 
-        <div class="modal-field" id="modalBatchField" style="display:none; margin-bottom:16px;">
+        <div class="modal-field" id="modalBatchField">
             <label for="modalBatchSelect">Select Batch</label>
-            <select id="modalBatchSelect" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid #d8dde3; font-family:inherit; font-size:14px;"></select>
+            <select id="modalBatchSelect"></select>
         </div>
 
-        <div class="modal-field" id="modalNameField" style="display:none; margin-bottom:16px;">
+        <div class="modal-field" id="modalNameField">
             <label for="modalNameInput">Trainee Full Name</label>
-            <input type="text" id="modalNameInput" placeholder="e.g. Juan Dela Cruz" style="width:100%; padding:10px 12px; border-radius:8px; border:1px solid #d8dde3; font-family:inherit; font-size:14px; box-sizing:border-box;">
+            <input type="text" id="modalNameInput" placeholder="e.g. Juan Dela Cruz">
         </div>
 
-        <div class="modal-field assessment-score-field" id="modalAssessmentField" style="display:none;">
+        <div class="modal-field" id="modalIdentityField">
+            <label for="modalEmployeeInput">Employee ID</label><input id="modalEmployeeInput" maxlength="40">
+            <label for="modalTrainingInput">Training type</label><input id="modalTrainingInput" maxlength="100">
+        </div>
+        <div class="modal-field assessment-score-field" id="modalAssessmentField">
             <div class="form-grid">
                 <label for="modalScoreInput">Training Score
-                    <input type="number" id="modalScoreInput" min="0" max="100" value="79">
+                    <input type="number" id="modalScoreInput" min="0" max="100" placeholder="Not yet scored" title="Passing requirement is 80%. Scores below 80% require reassessment before certification.">
                 </label>
                 <label>Passing Requirement
                     <input type="text" value="80%" disabled>
                 </label>
             </div>
             <div class="assessment-score-preview" id="modalScorePreview">
-                <i data-lucide="rotate-ccw"></i>
-                <span><strong>79% — Reassessment Required</strong><small>Scores below 80% cannot proceed to certification.</small></span>
+                <i data-lucide="clipboard-list"></i>
+                <span><strong>No score entered yet</strong><small>Enter a score from 0–100 to preview the result.</small></span>
             </div>
         </div>
 
-        <div class="modal-field" id="modalListField" style="display:none;">
+        <div class="modal-field" id="modalSessionDateField"><label for="modalSessionDate">Actual session date (Manila)</label><input id="modalSessionDate" type="date"></div>
+        <div class="modal-field" id="modalListField">
             <div class="session-list-heading">
                 <label id="modalListLabel">Attendance</label>
+                <button type="button" id="markAllPresentBtn" class="text-btn" style="display:none;">Mark all present</button>
                 <span id="modalAttendanceSummary"></span>
             </div>
             <div id="modalListContent"></div>
@@ -157,6 +148,7 @@
             <label for="trainerNote">Store Trainer Remarks</label>
             <textarea id="trainerNote" placeholder="Enter assessment remarks or coaching instructions..."></textarea>
         </div>
+        <p id="trainerInlineError" role="alert" tabindex="-1"></p>
         <div class="modal-actions"><button class="secondary-btn" id="cancelModal" type="button">Cancel</button><button class="primary-btn" id="saveReview" type="button">Save Assessment</button></div>
     </div>
 </div>
@@ -166,9 +158,10 @@
 <!-- jsPDF: used to generate downloadable Certificate of Completion PDFs -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
+<script src="js/dashboard-utils.js"></script>
+<script src="js/store-trainer-reports.js"></script>
 <script src="js/store-trainer.js"></script>
 <script type="module" src="js/store-trainer-backend.js"></script>
-<script src="js/report-export.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 <script type="module" src="js/auth-guard.js"></script>

@@ -1,0 +1,126 @@
+/* Supply Chain Officer workspace: section rhythm, compact metrics, and a readable delivery/receiving register.
+   Scoped to .supply-dashboard — shared dashboard.css, dashboard-utils.js and other persona styles are untouched. */
+.supply-skip-link {
+    position: fixed;
+    inset-block-start: 8px;
+    inset-inline-start: 16px;
+    z-index: 2000;
+    padding: 12px 16px;
+    background: white;
+    color: var(--red);
+    transform: translateY(-200%);
+}
+.supply-skip-link:focus { transform: none; }
+
+.supply-dashboard {
+    --supply-section-gap: 24px;
+    --supply-group-gap: 16px;
+    --supply-label-size: .875rem;
+    --supply-meta-size: .75rem;
+    background: #f6f6f5;
+}
+.supply-dashboard #pageContent,
+.supply-dashboard .page-content { scroll-margin-top: 90px; }
+.supply-dashboard .page-content { display: flex; flex-direction: column; gap: var(--supply-section-gap); }
+.supply-dashboard :is(.welcome-row, .alert-banner, .stats-grid) { margin: 0; }
+
+/* Typography: clear hierarchy, one family, tighter scale steps. */
+.supply-dashboard .welcome-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
+.supply-dashboard .welcome-row > div:first-child { flex: 1; min-width: 0; }
+.supply-dashboard .welcome-row h1 { font-size: 1.875rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; text-wrap: balance; }
+.supply-dashboard .welcome-row p { font-size: 1rem; line-height: 1.65; max-width: 72ch; text-wrap: pretty; }
+.supply-dashboard .date-control { flex: none; white-space: nowrap; font-size: var(--supply-label-size); }
+.supply-dashboard :is(h2, h3) { text-wrap: balance; overflow-wrap: anywhere; }
+.supply-dashboard :is(.panel-heading h2, .attention-card h3) { font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
+.supply-dashboard :is(.panel-heading p, .attention-card p) { font-size: var(--supply-label-size); line-height: 1.6; color: #555; text-wrap: pretty; }
+.supply-dashboard .panel-heading { gap: var(--supply-group-gap); flex-wrap: wrap; }
+
+/* Compact metric cards: icon left, single-line label, count only. */
+.supply-dashboard .stats-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.supply-dashboard .stats-grid .stat-card {
+    flex: 1 0 190px;
+    min-inline-size: max-content;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    box-shadow: none;
+}
+.supply-dashboard .stat-card > div:last-child { min-width: 0; flex: 1 0 auto; }
+.supply-dashboard .stat-card span { font-size: var(--supply-label-size); line-height: 1.45; white-space: nowrap; }
+.supply-dashboard .stat-card strong { font-size: 1.875rem; line-height: 1.3; font-weight: 600; letter-spacing: -.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.supply-dashboard .stat-icon { width: 36px; height: 36px; }
+
+/* Attention banner: white surface, maroon icon, gray copy. */
+.supply-dashboard .alert-banner { background: white; border-color: #dedede; gap: 12px; flex-wrap: wrap; }
+.supply-dashboard .alert-icon { flex: none; background: transparent; color: var(--red); margin: 0; }
+.supply-dashboard .alert-banner > div:nth-child(2) { flex: 1; min-width: 150px; }
+.supply-dashboard .alert-banner :is(strong, span, button) { color: #555; }
+.supply-dashboard .alert-banner button { min-height: 44px; white-space: nowrap; }
+
+/* Tables: readable scrolling, dates/names/actions stay on one line. */
+.supply-dashboard .table-wrap { overflow: auto; }
+.supply-dashboard .table-wrap:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
+.supply-dashboard th { white-space: nowrap; color: #555; font-size: var(--supply-meta-size); font-weight: 600; letter-spacing: .025em; line-height: 1.5; }
+.supply-dashboard td { font-size: var(--supply-label-size); line-height: 1.55; font-variant-numeric: tabular-nums; }
+.supply-dashboard td:first-child strong { font-size: var(--supply-label-size); }
+.supply-dashboard td:first-child span { font-size: var(--supply-meta-size); color: #555; }
+.supply-dashboard td:first-child { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
+.supply-dashboard td:not(:first-child) { white-space: nowrap; }
+.supply-dashboard td:last-child { width: 1%; }
+.supply-dashboard :is(.review-btn, .panel-heading button) { white-space: nowrap; min-height: 44px; width: auto; font-size: var(--supply-label-size); }
+.supply-dashboard .table-wrap .review-btn { width: max-content; }
+
+/* Attention cards: neutral borders, maroon icons, status badges, aligned Review Item buttons. */
+.supply-dashboard .focus-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 24px; }
+.supply-dashboard .focus-panel { box-shadow: none; border-color: #dedede; }
+.supply-dashboard .attention-card { display: flex; flex-direction: column; align-items: flex-start; border: 1px solid #dedede; border-radius: 14px; padding: 20px; min-width: 0; }
+.supply-dashboard .focus-card-top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 16px; }
+.supply-dashboard .focus-card-top > svg,
+.supply-dashboard .focus-card-top i { color: var(--red); width: 24px; height: 24px; flex: none; }
+.supply-dashboard .attention-card h3 { margin-bottom: 8px; }
+.supply-dashboard .attention-card p { margin-bottom: 20px; overflow-wrap: anywhere; }
+.supply-dashboard .attention-card .review-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding: 8px 16px; border-color: #ccc; color: #555; }
+.supply-dashboard .attention-card .review-btn svg { width: 18px; height: 18px; }
+.supply-dashboard .supply-status { display: inline-flex; gap: 8px; align-items: center; border-radius: 999px; padding: 6px 10px; background: #f1f1f1; color: #555; font-size: var(--supply-meta-size); font-weight: 600; }
+.supply-dashboard .supply-status::before { content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #888; }
+.supply-dashboard .supply-status.overdue { color: var(--red); background: var(--soft-red); }
+.supply-dashboard .supply-status.overdue::before { background: var(--red); }
+.supply-dashboard .supply-status.shortage { color: #805000; background: #fff3e3; }
+.supply-dashboard .supply-status.shortage::before { background: #be7b11; }
+.supply-dashboard .supply-state { grid-column: 1 / -1; padding: 24px; text-align: center; color: #555; font-size: var(--supply-label-size); line-height: 1.6; }
+
+/* Reports: period controls, CSV/PDF export. */
+.supply-dashboard .supply-report-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 24px 0; }
+.supply-dashboard .supply-report-filters label { min-width: 0; font-size: var(--supply-label-size); }
+.supply-dashboard .supply-report-filters :is(input, select) { display: block; margin: 8px 0 0; font-size: 1rem; min-height: 44px; }
+.supply-dashboard .supply-report-period-help { padding: 12px 24px 0; font-size: var(--supply-label-size); color: #555; }
+.supply-dashboard .supply-report-actions { display: flex; flex-wrap: wrap; gap: 12px; padding: 24px; }
+.supply-dashboard .supply-report-actions button { min-height: 44px; width: auto; font-size: var(--supply-label-size); }
+.supply-dashboard #supplyReportError { color: var(--red); padding: 0 24px 24px; font-size: var(--supply-label-size); }
+.supply-dashboard #supplyReportError:empty { display: none; }
+
+/* Modal: bound labels, inline errors, keyboard-operable dialog. */
+.supply-dashboard .modal-card :is(input, select, textarea) { font-size: 1rem; }
+.supply-dashboard .modal-card label { font-size: var(--supply-label-size); display: block; margin-bottom: 14px; }
+.supply-dashboard .modal-card label > input,
+.supply-dashboard .modal-card label > select,
+.supply-dashboard .modal-card label > textarea { margin-top: 6px; width: 100%; }
+#deliveryError { color: var(--red); margin-block: 4px 16px; font-size: var(--supply-label-size); line-height: 1.5; }
+#deliveryError:empty { display: none; }
+
+.supply-dashboard ::selection { background: #f1c5c5; color: #341b1d; }
+.supply-dashboard :is(input, textarea) { caret-color: var(--red); }
+
+@media (max-width: 1100px) {
+    .supply-dashboard .focus-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+    .supply-dashboard { --supply-section-gap: 20px; }
+    .supply-dashboard .welcome-row h1 { font-size: 1.625rem; }
+    .supply-dashboard .focus-grid,
+    .supply-dashboard .supply-report-filters { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .supply-dashboard .panel-heading { padding: 16px; }
+    .supply-dashboard .stat-card { flex-basis: 150px; padding: 12px; gap: 10px; }
+    .supply-dashboard .stat-icon { width: 30px; height: 30px; }
+}

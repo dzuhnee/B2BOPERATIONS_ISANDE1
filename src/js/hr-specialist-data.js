@@ -1,5 +1,4 @@
 window.hrSpecialistData={
-  user:{name:'Camille Navarro',initials:'CN',email:'camille.navarro@5joys.com'},
   applicants:[
     {id:'APP-26071',name:'Jessa Villanueva',position:'Store Crew',branch:'Pulilan, Bulacan',date:'2026-07-18',status:'For Screening',documents:'Incomplete',interview:'—',batch:'—',certification:'Not Started',phone:'0917 842 1160',email:'jessa.v@email.com',history:[{event:'Application received',date:'Jul 18, 9:12 AM',note:'Online application submitted for the Pulilan branch.'}]},
     {id:'APP-26068',name:'Marco Evangelista',position:'Shift Supervisor',branch:'Pulilan, Bulacan',date:'2026-07-16',status:'Interview Scheduled',documents:'Verified',interview:'Jul 22, 10:00 AM',batch:'—',certification:'Not Started',phone:'0928 614 2051',email:'marco.e@email.com',history:[{event:'Shortlisted',date:'Jul 18, 3:20 PM',note:'Passed resume screening.'},{event:'Interview scheduled',date:'Jul 19, 11:10 AM',note:'On-site interview with Ana Cruz.'}]},

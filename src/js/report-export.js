@@ -151,7 +151,7 @@
     'Area Manager': ['recruitment', 'training', 'launch', 'supply', 'daily', 'incident', 'performance'],
     'Engineering Head': ['approvals', 'launch'],
     'Executive Management': Object.keys(REPORTS),
-    'Finance Head': ['approvals', 'executive'],
+    'Finance Head': ['site', 'approvals', 'executive'],
     'Legal Head': ['approvals']
   };
 

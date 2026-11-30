@@ -11,19 +11,12 @@
 <link rel="stylesheet" href="css/dashboard.css?v=20261112-1">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@1.84.0/dist/umd/lucide.min.js"></script>
-<style>
-.quarter-dropdown{position:relative;display:inline-block;margin:2px 0 6px;}
-.quarter-btn{display:flex;align-items:center;gap:4px;background:transparent;border:1px solid rgba(0,0,0,0.15);border-radius:6px;padding:2px 8px;font-size:12px;font-family:inherit;cursor:pointer;color:inherit;}
-.quarter-btn i{width:14px;height:14px;}
-.quarter-menu{display:none;position:absolute;top:110%;left:0;background:#fff;border:1px solid rgba(0,0,0,0.12);border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,0.12);z-index:20;overflow:hidden;min-width:110px;}
-.quarter-menu.open{display:block;}
-.quarter-menu button{display:block;width:100%;text-align:left;padding:8px 12px;font-size:12px;font-family:inherit;background:none;border:none;cursor:pointer;color:inherit;}
-.quarter-menu button:hover{background:rgba(0,0,0,0.05);}
-</style>
+<link rel="stylesheet" href="css/executive-management.css">
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
 
-<body class="dashboard-body">
+<body class="dashboard-body executive-dashboard">
+<a class="executive-skip" href="#pageContent">Skip to dashboard</a>
 <div class="app-shell">
 
 <!-- ================= SIDEBAR ================= -->
@@ -37,7 +30,7 @@
         <button class="nav-item active" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Executive Overview</span></button>
         <button class="nav-item" data-section="expansion"><i data-lucide="building-2"></i><span>Branch Expansion</span></button>
         <button class="nav-item" data-section="performance"><i data-lucide="chart-column"></i><span>Performance Analytics</span></button>
-        <button class="nav-item" data-section="alerts"><i data-lucide="triangle-alert"></i><span>Executive Alerts</span><em>3</em></button>
+        <button class="nav-item" data-section="alerts"><i data-lucide="triangle-alert"></i><span>Executive Alerts</span></button>
         <button class="nav-item" data-section="reports"><i data-lucide="clipboard-list"></i><span>Reports</span></button>
     </nav>
 
@@ -51,142 +44,45 @@
 <main class="main-content">
 
     <header class="topbar">
-        <button class="icon-btn mobile-menu" id="menuBtn"><i data-lucide="menu"></i></button>
-        <div class="search-box"><i data-lucide="search"></i><input type="search" id="globalSearch" placeholder="Search projects, branches, or regions..."></div>
+        <button class="icon-btn mobile-menu" id="menuBtn" aria-label="Toggle navigation" aria-expanded="false"><i data-lucide="menu"></i></button>
+        <div class="search-box"><i data-lucide="search"></i><input type="search" id="globalSearch" aria-label="Search site applications" placeholder="Search projects, branches, or regions..."></div>
         <div class="topbar-actions">
             <button class="icon-btn notification-btn"><i data-lucide="bell"></i><span></span></button>
             <div class="user-profile">
-                <div class="avatar">MS</div>
-                <div><strong>Maria Santos</strong><span>Executive Management</span></div>
+                <div class="avatar">EM</div>
+                <div><strong><span id="userName">Executive user</span></strong><span>Executive Management</span></div>
                 <i data-lucide="chevron-down"></i>
             </div>
         </div>
     </header>
 
-    <section class="page-content" id="pageContent">
-
-        <!-- ================= OVERVIEW ================= -->
-        <div class="welcome-row">
-            <div>
-                <p class="eyebrow">EXECUTIVE MANAGEMENT</p>
-                <h1>Franchise Expansion Command Center</h1>
-                <p>Monitor organization-wide expansion progress, approvals, operational readiness, and branch performance.</p>
-            </div>
-            <div class="date-control"><i data-lucide="calendar-days"></i><span>July 22, 2026</span></div>
-        </div>
-
-        <div class="alert-banner">
-            <div class="alert-icon"><i data-lucide="sparkles"></i></div>
-            <div><strong>3 branches are ready for executive approval.</strong><span>Review expansion milestones before deployment.</span></div>
-            <button data-open-section="alerts">Review <i data-lucide="arrow-right"></i></button>
-        </div>
-
-        <!-- KPI CARDS -->
-        <div class="stats-grid">
-            <article class="stat-card">
-                <div class="stat-icon red"><i data-lucide="building-2"></i></div>
-                <div>
-                    <span>Total Applications</span>
-                    <strong id="totalProjectsValue">10</strong>
-                    <small id="totalProjectsLabel">Across all site proposals</small>
-                </div>
-            </article>
-
-            <article class="stat-card">
-                <div class="stat-icon green"><i data-lucide="circle-check-big"></i></div>
-                <div><span>Approved Sites</span><strong id="approvedSitesValue">6</strong><small id="approvedSitesLabel">Ready for deployment</small></div>
-            </article>
-
-            <article class="stat-card">
-                <div class="stat-icon yellow"><i data-lucide="clock-3"></i></div>
-                <div><span>Active Sites</span><strong id="activeProjectsValue">3</strong><small id="activeProjectsLabel">Currently progressing</small></div>
-            </article>
-
-            <article class="stat-card">
-                <div class="stat-icon orange"><i data-lucide="triangle-alert"></i></div>
-                <div><span>Pending Analysis</span><strong id="highRiskValue">3</strong><small id="highRiskLabel">Awaiting assessment</small></div>
-            </article>
-        </div>
-
-        <!-- ================= DASHBOARD GRID ================= -->
-        <div class="dashboard-grid">
-            <section class="panel">
-                <div class="panel-heading">
-                    <div><h2>Franchise Expansion Pipeline</h2><p>Organization-wide expansion progress</p></div>
-                    <button class="text-btn" data-open-section="expansion">View pipeline <i data-lucide="arrow-right"></i></button>
-                </div>
-                <div class="pipeline">
-                    <div class="pipeline-step active"><strong>10</strong><span>Applications</span></div>
-                    <div class="pipeline-step active"><strong>9</strong><span>Approvals</span></div>
-                    <div class="pipeline-step active"><strong>8</strong><span>Engineering</span></div>
-                    <div class="pipeline-step"><strong>6</strong><span>Construction</span></div>
-                    <div class="pipeline-step"><strong>4</strong><span>Training</span></div>
-                    <div class="pipeline-step"><strong>3</strong><span>Launch</span></div>
-                    <div class="pipeline-step"><strong>1</strong><span>Operational</span></div>
-                </div>
-            </section>
-
-            <section class="panel">
-                <div class="panel-heading">
-                    <div><h2>Executive Summary</h2><p>Current organization status</p></div>
-                </div>
-                <div class="timeline">
-                    <div class="timeline-item"><span class="dot green"><i data-lucide="circle-check"></i></span><div><strong>Average Completion</strong><p>82% across all expansion projects.</p></div></div>
-                    <div class="timeline-item"><span class="dot yellow"><i data-lucide="clock"></i></span><div><strong>Pending Decisions</strong><p>5 approvals awaiting confirmation.</p></div></div>
-                    <div class="timeline-item"><span class="dot red"><i data-lucide="triangle-alert"></i></span><div><strong>Delayed Projects</strong><p>3 branches exceeded target timelines.</p></div></div>
-                </div>
-            </section>
-        </div>
-
-        <!-- ================= REGIONAL PERFORMANCE ================= -->
-        <div class="dashboard-grid">
-            <section class="panel">
-                <div class="panel-heading">
-                    <div><h2>Regional Performance</h2><p>Expansion performance by operating region</p></div>
-                    <button class="text-btn" data-open-section="performance">View analytics <i data-lucide="arrow-right"></i></button>
-                </div>
-                <div class="branch-list" id="executiveProjectList" aria-live="polite">
-                    <p class="subtitle">Loading site applications...</p>
-                </div>
-            </section>
-
-            <section class="panel">
-                <div class="panel-heading">
-                    <div><h2>Executive Alerts</h2><p>Priority organizational updates</p></div>
-                </div>
-                <div class="timeline">
-                    <div class="timeline-item"><span class="dot red"><i data-lucide="triangle-alert"></i></span><div><strong>Delayed Branch Openings</strong><p>3 locations exceeded construction timeline.</p></div></div>
-                    <div class="timeline-item"><span class="dot yellow"><i data-lucide="wallet"></i></span><div><strong>Budget Adjustment Request</strong><p>Finance approval required.</p></div></div>
-                </div>
-            </section>
-        </div>
-        <!-- ================= END PAGE CONTENT ================= -->
-    </section>
+    <section class="page-content" id="pageContent" tabindex="-1"></section>
 </main>
 </div>
 
 <!-- ================= REVIEW MODAL ================= -->
 <div class="modal" id="reviewModal" aria-hidden="true">
-    <div class="modal-card">
-        <button class="modal-close" id="closeModal"><i data-lucide="x"></i></button>
-        <div class="modal-icon"><i data-lucide="clipboard-list"></i></div>
-        <p class="eyebrow">EXECUTIVE REVIEW</p>
-        <h2 id="modalTitle">Executive Decision</h2>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+
+        <h2 id="modalTitle">Executive Review</h2>
+        <button class="modal-close" id="closeModal" aria-label="Close executive review"><i data-lucide="x"></i></button>
+
         <p>Record a management note for the selected site application.</p>
         <label for="managerNote">Executive Note</label>
-        <textarea id="managerNote" placeholder="Enter your decision or instruction..."></textarea>
-        <div class="modal-actions"><button class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="saveReview">Save Review</button></div>
+        <textarea id="managerNote" maxlength="5000" aria-describedby="reviewError" placeholder="Enter a management note..."></textarea>
+        <p id="reviewError" class="executive-error" role="alert"></p><div class="modal-actions"><button class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="saveReview">Save Review</button></div>
     </div>
 </div>
 
 <!-- ================= TOAST ================= -->
-<div class="toast" id="toast"><i data-lucide="circle-check"></i><span>Changes saved successfully.</span></div>
+<div class="toast" id="toast" role="status"><i data-lucide="circle-check"></i><span>Changes saved successfully.</span></div>
 
 <!-- ================= JAVASCRIPT ================= -->
 <script src="js/executive-management.js"></script>
-<script src="js/report-export.js"></script>
+<script src="js/executive-management-report.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
+<script src="js/executive-management-provenance.js"></script>
 <script type="module" src="js/executive-management-backend.js"></script>
 <script type="module" src="js/auth-guard.js"></script>
 </body>

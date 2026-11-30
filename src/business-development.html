@@ -63,10 +63,12 @@
 </style>
 
 <style>html.auth-pending body{visibility:hidden}</style>
+<link rel="stylesheet" href="css/business-development.css">
 </head>
 
 
-<body class="dashboard-body">
+<body class="dashboard-body bd-dashboard">
+<a class="bd-skip-link" href="#pageContent">Skip to main content</a>
 
 <div class="app-shell">
 
@@ -133,7 +135,7 @@
                 </span>
 
                 <em id="applicationCount">
-                    14
+                    —
                 </em>
 
             </button>
@@ -181,9 +183,7 @@
                     Archived Sites
                 </span>
 
-                <em class="danger">
-                    3
-                </em>
+                <em id="bdArchiveCount">—</em>
 
             </button>
 
@@ -193,6 +193,8 @@
 
         <div class="sidebar-footer">
 
+
+            <button class="nav-item" data-section="reports" type="button"><i data-lucide="file-chart-column"></i><span>Reports</span></button>
 
             <button
                 class="nav-item"
@@ -245,7 +247,7 @@
                 class="icon-btn mobile-menu"
                 id="menuBtn"
                 type="button"
-                aria-label="Open Navigation"
+                aria-label="Open Navigation" aria-controls="sidebar" aria-expanded="false"
             >
 
                 <i data-lucide="menu"></i>
@@ -325,7 +327,7 @@
 
         <section
             class="page-content"
-            id="pageContent"
+            id="pageContent" tabindex="-1"
         ></section>
 
 
@@ -371,7 +373,9 @@ SMART SITE PRE-QUALIFICATION MODULE
 
                     Enter the proposed location, position the map pin,
                     provide the lease and property information, and run
-                    the site viability assessment.
+                    the site viability assessment. Scores estimate OpenStreetMap and property indicators;
+                    they do not measure footfall or verify ownership. Assessment search distances
+                    are fixed at 150–1,000 metres; the radius control changes only the displayed map circle.
 
                 </p>
 
@@ -413,6 +417,8 @@ SMART SITE PRE-QUALIFICATION MODULE
 
 
                     <!-- LOCATION SECTION -->
+                    <div id="proposalError" class="bd-error" role="alert" tabindex="-1"></div>
+                    <div class="field-group"><label for="siteName">Site name *</label><input id="siteName" name="siteName" maxlength="160" required placeholder="Name of the proposed site"></div>
 
                     <section class="proposal-section">
 
@@ -495,7 +501,7 @@ SMART SITE PRE-QUALIFICATION MODULE
 
                         <div
                             class="location-results"
-                            id="locationResults"
+                            id="locationResults" role="status" aria-live="polite"
                         ></div>
 
 
@@ -515,12 +521,11 @@ SMART SITE PRE-QUALIFICATION MODULE
                                 </label>
 
                                 <input
-                                    id="latitude"
+                                    id="latitude" min="-90" max="90"
                                     name="latitude"
                                     type="number"
                                     step="any"
                                     placeholder="14.599512"
-                                    readonly
                                     required
                                 >
 
@@ -540,12 +545,11 @@ SMART SITE PRE-QUALIFICATION MODULE
                                 </label>
 
                                 <input
-                                    id="longitude"
+                                    id="longitude" min="-180" max="180"
                                     name="longitude"
                                     type="number"
                                     step="any"
                                     placeholder="120.984222"
-                                    readonly
                                     required
                                 >
 
@@ -589,7 +593,7 @@ SMART SITE PRE-QUALIFICATION MODULE
                                 </label>
 
                                 <input
-                                    id="municipality"
+                                    id="municipality" readonly
                                     name="municipality"
                                     type="text"
                                     placeholder="Makati City"
@@ -608,7 +612,7 @@ SMART SITE PRE-QUALIFICATION MODULE
                                 </label>
 
                                 <input
-                                    id="province"
+                                    id="province" readonly
                                     name="province"
                                     type="text"
                                     placeholder="Metro Manila"
@@ -1258,7 +1262,7 @@ SMART SITE PRE-QUALIFICATION MODULE
 
                                 <i class="legend-dot radius-dot"></i>
 
-                                Analysis radius
+                                Map display radius
 
                             </span>
 
@@ -1271,7 +1275,7 @@ SMART SITE PRE-QUALIFICATION MODULE
                             <div>
 
                                 <label for="analysisRadius">
-                                    Analysis radius
+                                    Map display radius
                                 </label>
 
                                 <strong id="analysisRadiusValue">
@@ -1417,7 +1421,7 @@ SMART SITE PRE-QUALIFICATION MODULE
                             <div>
 
                                 <span>
-                                    Estimated Foot Traffic
+                                    Traffic Indicator Score
                                 </span>
 
                                 <strong id="footTrafficScore">
@@ -1924,12 +1928,14 @@ SCRIPTS
 <script src="js/dashboard-utils.js"></script>
 
 <script src="js/business-development-data.js"></script>
+<script src="js/business-development-utils.js"></script>
 <!-- Loads site data from Firestore into window.businessDevelopmentData -->
 <script type="module" src="js/business-development-backend.js"></script>
 <script type="module" src="js/site-documents.js"></script>
 
 <script src="js/business-development.js"></script>
-<script src="js/report-export.js"></script>
+<script src="js/business-development-report.js"></script>
+<script src="js/business-development-access.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 

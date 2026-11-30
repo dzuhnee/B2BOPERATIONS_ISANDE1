@@ -29,7 +29,6 @@ import {
     describeError,
     loadSettings,
     oneOf,
-    optionalText,
     readSettingsForm,
     requireRole,
     requiredText,
@@ -39,7 +38,8 @@ import {
 
 const REVIEWS = "legalReviews";
 const DECISIONS = ["Approved", "Revision Requested", "Rejected"];
-const CHECKLIST_OPTIONS = ["Satisfied", "Needs Clarification", "Incomplete", "Not Applicable"];
+const CHECKLIST_OPTIONS = ["Not Reviewed", "Satisfied", "Needs Clarification", "Incomplete", "Not Applicable"];
+const BLOCKING_CHECKLIST_VALUES = ["Not Reviewed", "Needs Clarification", "Incomplete"];
 
 const legalHead = window.legalHead;
 const proposals = window.departmentHeadData.proposals;
@@ -89,16 +89,14 @@ function validateDecision({ proposal, department, requirements, status, remarks,
     if(department !== "Legal") throw new ValidationError("Only Legal decisions can be saved from this dashboard.");
     if(!proposals.some(item=>item.id === proposal?.id)) throw new ValidationError("This proposal no longer exists.");
     oneOf(status, DECISIONS, "Decision");
-    const cleanRemarks = status === "Approved"
-        ? optionalText(remarks, "Remarks") || "Approved with no additional remarks."
-        : requiredText(remarks, "Remarks", 1000);
+    const cleanRemarks = requiredText(remarks, "Remarks", 1000);
 
     const cleanChecklist = {};
     requirements.forEach(requirement=>{
         cleanChecklist[requirement] = oneOf(checklist?.[requirement], CHECKLIST_OPTIONS, `${requirement} status`);
     });
     if(status === "Approved"){
-        const open = requirements.filter(requirement=>["Incomplete", "Needs Clarification"].includes(cleanChecklist[requirement]));
+        const open = requirements.filter(requirement=>BLOCKING_CHECKLIST_VALUES.includes(cleanChecklist[requirement]));
         if(open.length){
             throw new ValidationError(`Resolve these requirements before approving: ${open.join(", ")}.`);
         }

@@ -7,11 +7,13 @@
     <link rel="icon" href="images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/dashboard.css?v=20261112-1">
+<link rel="stylesheet" href="css/supply-chain.css">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@1.84.0/dist/umd/lucide.min.js"></script>
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
-<body class="dashboard-body">
+<body class="dashboard-body supply-dashboard">
+<a class="supply-skip-link" href="#pageContent">Skip to dashboard content</a>
 <div class="app-shell">
 <aside class="sidebar" id="sidebar">
 <div class="brand">
@@ -21,71 +23,45 @@
         <span>Operations</span>
     </div>
 </div>
-  <nav class="nav-menu">
-    <button class="nav-item active" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
-    <button class="nav-item" data-section="readiness"><i data-lucide="clipboard-check"></i><span>Supply Readiness</span><em>4</em></button>
-    <button class="nav-item" data-section="deliveries"><i data-lucide="truck"></i><span>Deliveries</span><em class="danger">3</em></button>
-    <button class="nav-item" data-section="receiving"><i data-lucide="package-check"></i><span>Receiving</span></button>
-    <button class="nav-item" data-section="inventory"><i data-lucide="warehouse"></i><span>Inventory</span></button>
-    <button class="nav-item" data-section="issues"><i data-lucide="triangle-alert"></i><span>Supplier Issues</span><em class="danger">2</em></button>
-    <button class="nav-item" data-section="launch"><i data-lucide="store"></i><span>Launch Confirmation</span></button>
+  <nav class="nav-menu" aria-label="Supply Chain Officer navigation">
+    <button class="nav-item active" data-section="overview" type="button" aria-current="page"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
+    <button class="nav-item" data-section="readiness" type="button"><i data-lucide="clipboard-check"></i><span>Supply Readiness</span><em>4</em></button>
+    <button class="nav-item" data-section="deliveries" type="button"><i data-lucide="truck"></i><span>Deliveries</span><em class="danger">3</em></button>
+    <button class="nav-item" data-section="receiving" type="button"><i data-lucide="package-check"></i><span>Receiving</span></button>
+    <button class="nav-item" data-section="inventory" type="button"><i data-lucide="warehouse"></i><span>Inventory</span></button>
+    <button class="nav-item" data-section="issues" type="button"><i data-lucide="triangle-alert"></i><span>Supplier Issues</span><em class="danger">2</em></button>
+    <button class="nav-item" data-section="launch" type="button"><i data-lucide="store"></i><span>Launch Confirmation</span></button>
+    <button class="nav-item" data-section="attention" type="button"><i data-lucide="triangle-alert"></i><span>Needs Attention</span><em class="danger" id="supplyAttentionCount">—</em></button>
+    <button class="nav-item" data-section="reports" type="button"><i data-lucide="file-chart-column"></i><span>Reports</span></button>
   </nav>
-  <div class="sidebar-footer"><button class="nav-item" data-section="settings"><i data-lucide="settings"></i><span>Settings</span></button><button class="nav-item logout" id="logoutBtn"><i data-lucide="log-out"></i><span>Log Out</span></button></div>
+  <div class="sidebar-footer"><button class="nav-item" data-section="settings" type="button"><i data-lucide="settings"></i><span>Settings</span></button><button class="nav-item logout" id="logoutBtn" type="button"><i data-lucide="log-out"></i><span>Log Out</span></button></div>
 </aside>
 <main class="main-content">
-<header class="topbar"><button class="icon-btn mobile-menu" id="menuBtn"><i data-lucide="menu"></i></button><div class="search-box"><i data-lucide="search"></i><input id="globalSearch" type="search" placeholder="Search deliveries, branches, suppliers, or items..."></div><div class="topbar-actions"><button class="icon-btn notification-btn"><i data-lucide="bell"></i><span></span></button><div class="user-profile"><div class="avatar">LM</div><div><strong>Joel Navarro</strong><span>Supply Chain Officer</span></div><i data-lucide="chevron-down"></i></div></div></header>
-<section class="page-content" data-current-section="overview">
-  <div class="welcome-row"><div><p class="eyebrow">STORE LAUNCH SUPPLY OPERATIONS</p><h1>Good morning, Lara!</h1><p>Monitor equipment and inventory deliveries required for upcoming branch openings.</p></div><div class="date-control"><i data-lucide="calendar-days"></i><span>July 20, 2026</span></div></div>
-  <div class="alert-banner"><div class="alert-icon"><i data-lucide="triangle-alert"></i></div><div><strong>3 deliveries may affect launch schedules</strong><span>Two delayed shipments and one incomplete delivery require corrective action.</span></div><button data-open-section="issues">Review issues <i data-lucide="arrow-right"></i></button></div>
-  <div class="stats-grid">
-    <article class="stat-card"><div class="stat-icon red"><i data-lucide="store"></i></div><div><span>Branches Preparing</span><strong>6</strong><small>Opening within 45 days</small></div></article>
-    <article class="stat-card"><div class="stat-icon yellow"><i data-lucide="truck"></i></div><div><span>Incoming Deliveries</span><strong>12</strong><small>Scheduled this week</small></div></article>
-    <article class="stat-card"><div class="stat-icon orange"><i data-lucide="clock-alert"></i></div><div><span>Delayed / Incomplete</span><strong>3</strong><small><b>Needs supplier follow-up</b></small></div></article>
-    <article class="stat-card"><div class="stat-icon green"><i data-lucide="badge-check"></i></div><div><span>Supply Ready</span><strong>4<span>/6</span></strong><small>Two branches still pending</small></div></article>
-  </div>
-  <div class="dashboard-grid">
-    <section class="panel"><div class="panel-heading"><div><h2>Launch Supply Readiness</h2><p>Completion status by upcoming branch</p></div><button class="text-btn" data-open-section="readiness">View all <i data-lucide="arrow-up-right"></i></button></div><div class="branch-list">
-      <article class="branch-row" data-search="Pulilan Bulacan 92 conditional"><div class="branch-rank">1</div><div class="branch-name"><strong>Pulilan, Bulacan</strong><span>Opening August 1 • 11 days</span></div><div class="score"><strong>92%</strong><div><span style="width:92%"></span></div></div><span class="status good">Conditional</span></article>
-      <article class="branch-row" data-search="Pulilan equipment 100 complete"><div class="branch-rank">2</div><div class="branch-name"><strong>Pulilan — Equipment</strong><span>Kitchen and facility equipment</span></div><div class="score"><strong>100%</strong><div><span style="width:100%"></span></div></div><span class="status strong">Complete</span></article>
-      <article class="branch-row" data-search="Pulilan opening inventory 94 on track"><div class="branch-rank">3</div><div class="branch-name"><strong>Pulilan — Opening Inventory</strong><span>Food, packaging, and consumables</span></div><div class="score"><strong>94%</strong><div><span style="width:94%"></span></div></div><span class="status good">On Track</span></article>
-      <article class="branch-row" data-search="Pulilan POS terminals 50 blocker"><div class="branch-rank">4</div><div class="branch-name"><strong>Pulilan — POS Terminals</strong><span>2 of 4 terminals received</span></div><div class="score"><strong>50%</strong><div><span style="width:50%"></span></div></div><span class="status attention">Blocker</span></article>
-    </div></section>
-    <section class="panel"><div class="panel-heading"><div><h2>Recent Supply Activity</h2><p>Latest delivery and inventory updates</p></div></div><div class="timeline">
-      <div class="timeline-item"><span class="dot green"><i data-lucide="package-check"></i></span><div><strong>Equipment delivery received</strong><p>Pulilan received and verified its kitchen equipment package.</p><small>18 minutes ago</small></div></div>
-      <div class="timeline-item"><span class="dot red"><i data-lucide="package-x"></i></span><div><strong>Short shipment recorded</strong><p>Only 2 of 4 Pulilan POS terminals arrived.</p><small>47 minutes ago</small></div></div>
-      <div class="timeline-item"><span class="dot yellow"><i data-lucide="calendar-clock"></i></span><div><strong>Corrective delivery scheduled</strong><p>TechPro will deliver the remaining Pulilan terminals on July 24.</p><small>1 hour ago</small></div></div>
-      <div class="timeline-item"><span class="dot gray"><i data-lucide="boxes"></i></span><div><strong>Stock availability updated</strong><p>Pulilan opening inventory is now 94% complete.</p><small>2 hours ago</small></div></div>
-    </div></section>
-  </div>
-  <section class="panel"><div class="panel-heading"><div><h2>Deliveries Requiring Action</h2><p>Shipments that may affect branch opening dates</p></div><button class="text-btn" data-open-section="deliveries">Open delivery tracker <i data-lucide="arrow-right"></i></button></div><div class="table-wrap"><table><thead><tr><th>Delivery</th><th>Branch</th><th>Supplier</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody>
-    <tr data-search="POS terminals Pulilan TechPro incomplete"><td><strong>POS Terminals × 4</strong><span>DEL-2026-0731 • 2 of 4 received</span></td><td>Pulilan, Bulacan</td><td>TechPro Systems</td><td>Revised: July 24</td><td><span class="table-status investigating">Incomplete</span></td><td><button class="review-btn edit-delivery" data-id="DEL-2026-0731">Update</button></td></tr>
-    <tr data-search="kitchen equipment Pulilan EquipServe received"><td><strong>Kitchen Equipment Package</strong><span>DEL-2026-0734 • 14 of 14 received</span></td><td>Pulilan, Bulacan</td><td>EquipServe PH</td><td>Received today</td><td><span class="table-status monitoring">Received</span></td><td><button class="review-btn edit-delivery" data-id="DEL-2026-0734">View</button></td></tr>
-    <tr data-search="opening inventory Pulilan FoodHub incomplete"><td><strong>Opening Inventory Batch B</strong><span>DEL-2026-0725 • 94 of 100 received</span></td><td>Pulilan, Bulacan</td><td>FoodHub Distribution</td><td>July 22</td><td><span class="table-status investigating">Incomplete</span></td><td><button class="review-btn edit-delivery" data-id="DEL-2026-0725">Update</button></td></tr>
-  </tbody></table></div></section>
-</section>
+<header class="topbar"><button class="icon-btn mobile-menu" id="menuBtn" type="button" aria-label="Open navigation"><i data-lucide="menu"></i></button><div class="search-box"><i data-lucide="search"></i><input id="globalSearch" type="search" aria-label="Search deliveries" placeholder="Search deliveries, branches, suppliers, or items..."></div><div class="topbar-actions"><button class="icon-btn notification-btn" type="button" aria-label="Notifications"><i data-lucide="bell"></i><span></span></button><div class="user-profile"><div class="avatar" id="userInitials">JN</div><div><strong id="userName">Joel Navarro</strong><span id="userRole">Supply Chain Officer</span></div><i data-lucide="chevron-down"></i></div></div></header>
+<section class="page-content" id="pageContent" tabindex="-1" aria-label="Supply Chain dashboard content" data-current-section="overview"></section>
 </main></div>
-<div class="modal" id="deliveryModal" aria-hidden="true">
+<div class="modal" id="deliveryModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
   <div class="modal-card supply-record-modal-card">
     <button class="modal-close" id="closeModal" type="button" aria-label="Close supply record"><i data-lucide="x"></i></button>
     <div class="supply-modal-scroll">
       <div class="modal-icon"><i data-lucide="truck"></i></div>
-      <p class="eyebrow">SUPPLY RECORD</p>
       <h2 id="modalTitle">Update delivery</h2>
       <p>Record the expected shipment against what was actually received.</p>
-      <label>Delivery / Item</label><input id="deliveryItem" placeholder="e.g., POS Terminals">
-      <label>Branch</label><input id="deliveryBranch" value="Pulilan, Bulacan">
-      <label>Supplier</label><input id="deliverySupplier" placeholder="Supplier name">
-      <div class="form-grid"><label>Expected Quantity<input id="expectedQty" type="number" min="1" value="4"></label><label>Received Quantity<input id="receivedQty" type="number" min="0" value="0"></label></div>
-      <label>Delivery Status</label><select id="deliveryStatus"><option>Scheduled</option><option>In Transit</option><option>Received</option><option>Incomplete</option><option>Delayed</option><option>Damaged</option></select>
-      <label>Revised Delivery Date</label><input id="revisedDate" type="date">
-      <label>Condition / Corrective Action</label><textarea id="deliveryNote" placeholder="Describe missing or damaged items, supplier contact, and corrective action..."></textarea>
+      <p id="deliveryError" role="alert" aria-live="assertive"></p>
+      <label for="deliveryItem">Delivery / Item<input id="deliveryItem" placeholder="e.g., POS Terminals"></label>
+      <label for="deliveryBranch">Branch<input id="deliveryBranch" value="Pulilan, Bulacan"></label>
+      <label for="deliverySupplier">Supplier<input id="deliverySupplier" placeholder="Supplier name"></label>
+      <div class="form-grid"><label for="expectedQty">Expected Quantity<input id="expectedQty" type="number" min="1" value="4"></label><label for="receivedQty">Received Quantity<input id="receivedQty" type="number" min="0" value="0"></label></div>
+      <label for="deliveryStatus">Delivery Status<select id="deliveryStatus"><optgroup label="Healthy"><option>Scheduled</option><option>In Transit</option><option>Received</option></optgroup><optgroup label="Exception"><option>Incomplete</option><option>Delayed</option><option>Damaged</option></optgroup></select></label>
+      <label for="revisedDate">Revised Delivery Date<input id="revisedDate" type="date"></label>
+      <label for="deliveryNote">Condition / Corrective Action<textarea id="deliveryNote" placeholder="Describe missing or damaged items, supplier contact, and corrective action..."></textarea></label>
     </div>
     <div class="modal-actions supply-modal-actions"><button class="secondary-btn" id="cancelModal" type="button">Cancel</button><button class="primary-btn" id="saveDelivery" type="button">Save Update</button></div>
   </div>
 </div>
-<div class="toast" id="toast"><i data-lucide="circle-check"></i><span>Delivery updated successfully.</span></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><i data-lucide="circle-check"></i><span>Delivery updated successfully.</span></div>
 <script type="module" src="js/supply-chain.js"></script>
-<script src="js/report-export.js"></script>
+<script src="js/supply-chain-report.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 <script type="module" src="js/auth-guard.js"></script>
