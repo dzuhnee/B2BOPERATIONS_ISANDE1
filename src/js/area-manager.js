@@ -1,7 +1,11 @@
 /* Area Manager dashboard. Records persist in Firestore (see role-backend.js):
    areaBranches, areaDailyReports, areaIncidents, areaCorrectiveActions,
    areaPerformance, areaActivity, plus userSettings/{uid}. The arrays below are
-   the seed data for an empty database and the in-memory view of Firestore. */
+   fixtures used only (a) to shape a brand-new collection's first document and
+   (b) to recognize an already-seeded, never-edited demo row so it can be kept
+   out of the live view. Firestore is never auto-seeded from this file anymore
+   (watchCollection() is called with an empty seed list below) and nothing here
+   deletes a database record. */
 import {
   ValidationError, applySettingsForm, createWithSequence, describeError, formatWhen,
   highestNumber, isoDate, loadSettings, logActivity, oneOf, optionalText, readSettingsForm,
@@ -14,6 +18,7 @@ const modalTitle = document.getElementById('modalTitle');
 const modalEyebrow = document.getElementById('modalEyebrow');
 const modalDescription = document.getElementById('modalDescription');
 const modalFields = document.getElementById('modalFields');
+const modalError = document.getElementById('modalError');
 const saveButton = document.getElementById('saveReview');
 const cancelButton = document.getElementById('cancelModal');
 const toast = document.getElementById('toast');
@@ -31,10 +36,10 @@ const branches = [
 ];
 
 const dailyReports = [
-  {id:'DR-0720-001',branch:'Pulilan, Bulacan',submitted:'8:42 AM',sales:'Above target',operations:'No issues',status:'Reviewed',note:'Operations remained stable. The staffing gap was resolved before the evening peak.',managerNote:'Reviewed and acknowledged.'},
-  {id:'DR-0720-003',branch:'Pandi, Bulacan',submitted:'9:05 AM',sales:'On target',operations:'Minor staffing note',status:'For Review',note:'Reliever assigned to the afternoon shift.',managerNote:''},
-  {id:'DR-0720-006',branch:'Mexico, Pampanga',submitted:'10:10 AM',sales:'On target',operations:'POS issue monitored',status:'For Review',note:'Backup terminal remained available during diagnostics.',managerNote:''},
-  {id:'DR-0720-008',branch:'Paombong, Bulacan',submitted:'Pending',sales:'—',operations:'—',status:'Pending',note:'',managerNote:'',reminderSent:false}
+  {id:'DR-0720-001',branch:'Pulilan, Bulacan',date:SEED_REPORT_DATE,submitted:'8:42 AM',sales:'Above target',operations:'No issues',status:'Reviewed',note:'Operations remained stable. The staffing gap was resolved before the evening peak.',managerNote:'Reviewed and acknowledged.'},
+  {id:'DR-0720-003',branch:'Pandi, Bulacan',date:SEED_REPORT_DATE,submitted:'9:05 AM',sales:'On target',operations:'Minor staffing note',status:'For Review',note:'Reliever assigned to the afternoon shift.',managerNote:''},
+  {id:'DR-0720-006',branch:'Mexico, Pampanga',date:SEED_REPORT_DATE,submitted:'10:10 AM',sales:'On target',operations:'POS issue monitored',status:'For Review',note:'Backup terminal remained available during diagnostics.',managerNote:''},
+  {id:'DR-0720-008',branch:'Paombong, Bulacan',date:SEED_REPORT_DATE,submitted:'Pending',sales:'—',operations:'—',status:'Pending',note:'',managerNote:'',reminderSent:false}
 ];
 
 const incidents = [
@@ -71,7 +76,9 @@ const NEW_INCIDENT_STATUSES = ['Under Investigation','Action Required','Monitori
 const INCIDENT_STATUSES = [...NEW_INCIDENT_STATUSES,'Resolved'];
 const ACTION_STATUSES = ['In Progress','Monitoring','Overdue','Completed'];
 
-// Firestore collection → in-memory array it fills, with a copy of the seed data.
+// Firestore collection -> in-memory array it fills. `seed` keeps a frozen copy of the
+// bundled fixture (by id) purely to recognize an unedited demo row later; it is never
+// handed to watchCollection, so no collection is auto-seeded from this dashboard.
 const STORES = {
   areaBranches:{records:branches},
   areaDailyReports:{records:dailyReports},
@@ -80,15 +87,44 @@ const STORES = {
   areaPerformance:{records:performanceRows},
   areaActivity:{records:activityHistory}
 };
-Object.values(STORES).forEach(store=>{ store.seed=structuredClone(store.records); });
+Object.values(STORES).forEach(store=>{ store.seed=structuredClone(store.records); store.records.length=0; });
+// The branch roster defines this Area Manager's authorized access scope rather than a
+// "submission" that can be fake vs. genuine, so it is shown as Firestore returns it.
+const DEMO_FILTERED = new Set(['areaDailyReports','areaIncidents','areaCorrectiveActions','areaPerformance','areaActivity']);
+function isDemoFixture(record,fixtures){
+  const fixture=fixtures.find(item=>item.id===record.id);
+  return Boolean(fixture) && Object.keys(fixture).every(key=>JSON.stringify(record[key])===JSON.stringify(fixture[key]));
+}
+
+// Per-collection load status: 'pending' | 'loaded' | 'error'. Drives the "—" placeholders
+// and loading/failure copy so nothing displays a fabricated zero before Firestore responds.
+const loadState = {};
+const loadErrors = {};
+Object.keys(STORES).forEach(name=>{ loadState[name]='pending'; });
+const allLoaded = () => Object.values(loadState).every(state=>state==='loaded');
+const anyLoadError = () => Object.keys(loadErrors).length>0;
+const dataReady = () => allLoaded() && !anyLoadError();
+const firstLoadError = () => Object.values(loadErrors)[0] || 'Could not load Area Manager records.';
+const metric = value => dataReady() ? value : '—';
 
 let session = null;
 let savedSettings = null;
 
 let currentSection = 'overview';
 let activeWorkflow = null;
-let reportDate = '2026-07-20';
-let performancePeriod = '2026-07';
+let lastFocused = null;
+const todayISO = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
+let reportDate = todayISO();
+let performancePeriod = todayISO().slice(0,7);
+
+// Read by area-manager-report.js. The arrays are the same live references STORES
+// mutates in place, so this stays current without re-assigning it on every update.
+window.areaManagerData = {branches, dailyReports, incidents, correctiveActions, performanceRows, activityHistory};
+window.areaManagerState = {
+  get ready(){ return dataReady(); },
+  get error(){ return dataReady() ? '' : (anyLoadError() ? firstLoadError() : 'Area Manager records are still loading.'); },
+  get session(){ return session ? {name:session.name, email:session.email} : null; }
+};
 
 const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
 const icon = name => `<i data-lucide="${name}"></i>`;
@@ -110,6 +146,52 @@ const greeting = () => { const hour = new Date().getHours(); return hour < 12 ? 
 const todayLabel = () => new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric'}).format(new Date());
 const activityWhen = item => item.createdAt ? formatWhen(item.createdAt) : item.when;
 const emptyRow = (columns, text) => `<tr><td colspan="${columns}">${escapeHtml(text)}</td></tr>`;
+const stateRow = columns => emptyRow(columns, anyLoadError() ? `${firstLoadError()} Reload the page to retry.` : 'Loading records from Firebase…');
+const stateNote = () => `<p>${anyLoadError() ? `${escapeHtml(firstLoadError())} Reload the page to retry.` : 'Loading records from Firebase…'}</p>`;
+
+/** Unresolved exceptions and required follow-ups -- never a canned recommendation. */
+function attentionItems(){
+  const items=[];
+  openIncidents().filter(item=>item.priority==='High').forEach(item=>items.push({
+    icon:'triangle-alert', branch:item.branch, title:item.title, status:item.status,
+    description:`High-priority incident reported ${item.reported}. Owner: ${item.owner||'Unassigned'}.`,
+    action:'incident-review', id:item.id
+  }));
+  correctiveActions.filter(item=>item.status==='Overdue').forEach(item=>items.push({
+    icon:'clipboard-check', branch:item.branch, title:item.title, status:'Overdue',
+    description:`Overdue corrective action. Owner: ${item.owner}. Due ${formatDate(item.due)}.`,
+    action:'action-edit', id:item.id
+  }));
+  reportsForDate().filter(report=>report.status==='Pending').forEach(report=>items.push({
+    icon:'hourglass', branch:report.branch, title:'Daily report not yet submitted', status:'Pending',
+    description:`No operations report received for ${formatDate(reportDate)}.`,
+    action:'send-reminder', id:report.id
+  }));
+  return items;
+}
+
+function attentionCard(item){
+  const badgeClass = item.status==='Overdue' ? 'action' : item.status==='Pending' ? 'action' : tableStatusClass(item.status);
+  const isReminder = item.action==='send-reminder';
+  const report = isReminder ? dailyReports.find(r=>r.id===item.id) : null;
+  const label = isReminder ? (report?.reminderSent ? 'Reminder Sent' : 'Send Reminder') : 'Review Item';
+  const disabled = isReminder && report?.reminderSent ? 'disabled' : '';
+  const buttonAttrs = isReminder
+    ? `data-area-action="send-reminder" data-id="${escapeHtml(item.id)}" ${disabled}`
+    : `data-area-action="${escapeHtml(item.action)}" data-id="${escapeHtml(item.id)}"`;
+  return `<article class="attention-card" data-search="${escapeHtml(`${item.branch} ${item.title} ${item.status}`)}"><div class="focus-card-top">${icon(item.icon)}<span class="table-status ${badgeClass}">${escapeHtml(item.status)}</span></div><h3>${escapeHtml(item.branch)} — ${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p><button class="review-btn" type="button" ${buttonAttrs}>${icon(isReminder?'bell':'eye')} ${escapeHtml(label)}</button></article>`;
+}
+
+function attentionTemplate(){
+  const items=attentionItems();
+  return `<div class="welcome-row"><div><h1>Needs Attention</h1><p>Unresolved exceptions and required follow-ups across your assigned branches.</p></div></div>
+  <section class="panel focus-panel"><div class="panel-heading"><div><h2>Open items</h2><p>High-priority incidents, overdue corrective actions, and missing daily reports</p></div><span class="focus-count">${dataReady()?`${items.length} open item${items.length===1?'':'s'}`:'Not yet available'}</span></div>
+  <div class="attention-grid focus-grid">
+    ${!dataReady() ? `<div class="area-state" role="status"><strong>${anyLoadError()?'Could not check items needing attention':'Checking items needing attention…'}</strong><p>${anyLoadError()?`${escapeHtml(firstLoadError())} Reload the page to retry.`:'Your branch records must load before follow-ups can be identified.'}</p></div>`
+      : items.length ? items.map(attentionCard).join('')
+      : `<div class="area-state"><strong>No open items need attention</strong><p>All incidents are resolved, no corrective actions are overdue, and today's reports are complete.</p></div>`}
+  </div></section>`;
+}
 
 function incidentRow(item){
   return `<tr data-search="${escapeHtml(`${item.title} ${item.branch} ${item.priority} ${item.status}`)}"><td><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.id)}</span></td><td>${escapeHtml(item.branch)}</td><td>${escapeHtml(item.reported)}</td><td><span class="priority ${escapeHtml(String(item.priority).toLowerCase())}">${escapeHtml(item.priority)}</span></td><td><span class="table-status ${tableStatusClass(item.status)}">${escapeHtml(item.status)}</span></td><td><button class="review-btn" type="button" data-area-action="incident-review" data-id="${escapeHtml(item.id)}">Review</button></td></tr>`;
@@ -123,43 +205,46 @@ function overviewTemplate(){
   const submitted = todays.filter(report => report.status !== 'Pending').length;
   const ranked = [...branches].sort((left, right) => right.score - left.score);
   const attentionCount = high.length + overdue.length;
-  const banner = attentionCount
-    ? `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${attentionCount} ${attentionCount === 1 ? 'item requires' : 'items require'} your attention</strong><span>${high.length} high-priority ${high.length === 1 ? 'incident' : 'incidents'} and ${overdue.length} overdue corrective ${overdue.length === 1 ? 'action' : 'actions'} need review.</span></div><button data-open-section="${high.length ? 'incidents' : 'actions'}">Review now ${icon('arrow-right')}</button></div>`
-    : '';
+  const banner = !dataReady()
+    ? `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${anyLoadError()?'Branch records are unavailable':'Loading branch records…'}</strong><span>${anyLoadError()?`${escapeHtml(firstLoadError())} Reload the page to retry.`:'Checking incidents, reports, and corrective actions for your branches.'}</span></div></div>`
+    : attentionCount
+      ? `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${attentionCount} ${attentionCount === 1 ? 'item requires' : 'items require'} your attention</strong><span>${high.length} high-priority ${high.length === 1 ? 'incident' : 'incidents'} and ${overdue.length} overdue corrective ${overdue.length === 1 ? 'action' : 'actions'} need review.</span></div><button data-open-section="attention">Review now ${icon('arrow-right')}</button></div>`
+      : `<div class="alert-banner"><div class="alert-icon">${icon('circle-check')}</div><div><strong>No open items need your attention</strong><span>All reported incidents and corrective actions are on track.</span></div></div>`;
   return `<div class="welcome-row"><div><p class="eyebrow">AREA OPERATIONS</p><h1>${greeting()}, ${escapeHtml(userFirstName())}!</h1><p>Here is the current performance overview for your assigned franchise branches.</p></div><div class="date-control">${icon('calendar-days')}<span>${todayLabel()}</span></div></div>
   ${banner}
   <div class="stats-grid">
-    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Branches Monitored</span><strong>${branches.length}</strong><small><b>${branches.length} active</b> across ${escapeHtml([...new Set(branches.map(branch => branch.region))].join(' and '))}</small></div></article>
-    <article class="stat-card"><div class="stat-icon yellow">${icon('file-check-2')}</div><div><span>Reports Submitted</span><strong>${submitted}<span>/${todays.length}</span></strong><small>${todays.length - submitted} pending for ${formatDate(reportDate)}</small></div></article>
-    <article class="stat-card"><div class="stat-icon orange">${icon('triangle-alert')}</div><div><span>Open Incidents</span><strong>${open.length}</strong><small><b>${high.length} high priority</b> for review</small></div></article>
-    <article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Average Performance</span><strong>${average(branches.map(branch => branch.score))}%</strong><small>Across ${branches.length} branches</small></div></article>
+    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Branches Monitored</span><strong>${metric(branches.length)}</strong></div></article>
+    <article class="stat-card"><div class="stat-icon yellow">${icon('file-check-2')}</div><div><span>Reports Submitted Today</span><strong>${dataReady()?`${submitted}/${todays.length}`:'—'}</strong></div></article>
+    <article class="stat-card"><div class="stat-icon orange">${icon('triangle-alert')}</div><div><span>Open Incidents</span><strong>${metric(open.length)}</strong></div></article>
+    <article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Average Performance</span><strong>${dataReady()&&branches.length?`${average(branches.map(branch=>branch.score))}%`:'—'}</strong></div></article>
   </div>
   <div class="dashboard-grid">
     <section class="panel branch-panel"><div class="panel-heading"><div><h2>Branch Performance</h2><p>Current operational standing of assigned branches</p></div><button class="text-btn" data-open-section="branches">View all ${icon('arrow-up-right')}</button></div><div class="branch-list">
-      ${ranked.slice(0, 4).map((branch, index) => `<article class="branch-row" data-search="${escapeHtml(`${branch.name} ${branch.status} ${branch.score}`)}"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(branch.name)}</strong><span>${escapeHtml(branch.id)} • ${escapeHtml(branch.region)}</span></div><div class="score"><strong>${branch.score}%</strong><div><span style="width:${Math.max(0, Math.min(100, Number(branch.score) || 0))}%"></span></div></div><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></article>`).join('')}
+      ${!dataReady() ? stateNote() : ranked.length ? ranked.slice(0, 4).map((branch, index) => `<article class="branch-row" data-search="${escapeHtml(`${branch.name} ${branch.status} ${branch.score}`)}"><div class="branch-rank">${index + 1}</div><div class="branch-name"><strong>${escapeHtml(branch.name)}</strong><span>${escapeHtml(branch.id)} • ${escapeHtml(branch.region)}</span></div><div class="score"><strong>${branch.score}%</strong><div><span style="width:${Math.max(0, Math.min(100, Number(branch.score) || 0))}%"></span></div></div><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></article>`).join('') : '<p>No branches are currently assigned to your account.</p>'}
     </div></section>
     <section class="panel activity-panel"><div class="panel-heading"><div><h2>Recent Activity</h2><p>Latest branch updates</p></div><button class="icon-btn" type="button" data-area-action="activity-history" aria-label="View activity history">${icon('more-horizontal')}</button></div><div class="timeline">
-      ${activityHistory.slice(0, 4).map(item => `<div class="timeline-item"><span class="dot ${escapeHtml(item.tone)}">${icon(item.tone === 'red' ? 'alert-triangle' : item.tone === 'green' ? 'check' : item.tone === 'yellow' ? 'clipboard-check' : 'message-square')}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description)}</p><small>${escapeHtml(activityWhen(item))}</small></div></div>`).join('') || '<p>No activity yet.</p>'}
+      ${!dataReady() ? stateNote() : activityHistory.length ? activityHistory.slice(0, 4).map(item => `<div class="timeline-item"><span class="dot ${escapeHtml(item.tone)}">${icon(item.tone === 'red' ? 'alert-triangle' : item.tone === 'green' ? 'check' : item.tone === 'yellow' ? 'clipboard-check' : 'message-square')}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description)}</p><small>${escapeHtml(activityWhen(item))}</small></div></div>`).join('') : '<p>No activity yet.</p>'}
     </div></section>
   </div>
-  <section class="panel incident-panel"><div class="panel-heading"><div><h2>Incidents Requiring Review</h2><p>Open items that may affect branch operations</p></div><button class="text-btn" data-open-section="incidents">View incident log ${icon('arrow-right')}</button></div><div class="table-wrap"><table><thead><tr><th>Incident</th><th>Branch</th><th>Reported</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>
-    ${open.slice(0, 5).map(incidentRow).join('') || emptyRow(6, 'No open incidents. All reported incidents are resolved.')}
+  <section class="panel incident-panel"><div class="panel-heading"><div><h2>Incidents Requiring Review</h2><p>Open items that may affect branch operations</p></div><button class="text-btn" data-open-section="incidents">View incident log ${icon('arrow-right')}</button></div><div class="table-wrap" tabindex="0" role="region" aria-label="Open incidents table"><table><thead><tr><th>Incident</th><th>Branch</th><th>Reported</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>
+    ${!dataReady() ? stateRow(6) : open.slice(0, 5).map(incidentRow).join('') || emptyRow(6, 'No open incidents. All reported incidents are resolved.')}
   </tbody></table></div></section>`;
 }
 
 function branchesTemplate(){
+  const sorted = [...branches].sort((left, right) => right.score - left.score);
   const strong = branches.filter(branch => Number(branch.score) >= 90);
   const attention = branches.filter(branch => branch.status === 'Needs Attention');
   const pending = reportsForDate().filter(report => report.status === 'Pending').length;
   return `<div class="welcome-row"><div><p class="eyebrow">BRANCH NETWORK</p><h1>Branches</h1><p>Monitor all franchise branches assigned to ${escapeHtml(session?.name || 'Bea Hernandez')}.</p></div><button class="primary-btn compact" type="button" data-area-action="branch-note">${icon('message-square-plus')} Add Branch Note</button></div>
   <div class="stats-grid">
-    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Total Branches</span><strong>${branches.length}</strong><small>All currently active</small></div></article>
-    <article class="stat-card"><div class="stat-icon green">${icon('badge-check')}</div><div><span>Strong Performing</span><strong>${strong.length}</strong><small>Score of 90% or above</small></div></article>
-    <article class="stat-card"><div class="stat-icon yellow">${icon('clock-3')}</div><div><span>Reports Pending</span><strong>${pending}</strong><small>For ${formatDate(reportDate)}</small></div></article>
-    <article class="stat-card"><div class="stat-icon orange">${icon('circle-alert')}</div><div><span>Needs Attention</span><strong>${attention.length}</strong><small>${escapeHtml(attention.map(branch => branch.name).join(', ') || 'No branch flagged')}</small></div></article>
+    <article class="stat-card"><div class="stat-icon red">${icon('store')}</div><div><span>Total Branches</span><strong>${metric(branches.length)}</strong></div></article>
+    <article class="stat-card"><div class="stat-icon green">${icon('badge-check')}</div><div><span>Strong Performing (≥90%)</span><strong>${metric(strong.length)}</strong></div></article>
+    <article class="stat-card"><div class="stat-icon yellow">${icon('clock-3')}</div><div><span>Reports Pending Today</span><strong>${metric(pending)}</strong></div></article>
+    <article class="stat-card"><div class="stat-icon orange">${icon('circle-alert')}</div><div><span>Needs Attention</span><strong>${metric(attention.length)}</strong></div></article>
   </div>
-  <section class="panel"><div class="panel-heading"><div><h2>Assigned Franchise Branches</h2><p>Operational status, manager, and latest report</p></div></div><div class="table-wrap"><table><thead><tr><th>Branch</th><th>Branch Manager</th><th>Daily Report</th><th>Performance</th><th>Status</th><th></th></tr></thead><tbody>
-    ${branches.map(branch=>`<tr data-search="${escapeHtml(`${branch.name} ${branch.region} ${branch.manager} ${branch.status}`)}"><td><strong>${escapeHtml(branch.name)}</strong><span>${branch.id} • ${escapeHtml(branch.region)}</span></td><td>${escapeHtml(branch.manager)}</td><td>${escapeHtml(branch.report)}</td><td>${branch.score}%</td><td><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></td><td><button class="review-btn" type="button" data-area-action="branch-detail" data-id="${branch.id}">View</button></td></tr>`).join('')}
+  <section class="panel"><div class="panel-heading"><div><h2>Assigned Franchise Branches</h2><p>Ranked by current performance score</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Branch roster table"><table><thead><tr><th>Branch</th><th>Branch Manager</th><th>Daily Report</th><th>Performance</th><th>Status</th><th></th></tr></thead><tbody>
+    ${!dataReady() ? stateRow(6) : sorted.length ? sorted.map(branch=>`<tr data-search="${escapeHtml(`${branch.name} ${branch.region} ${branch.manager} ${branch.status}`)}"><td><strong>${escapeHtml(branch.name)}</strong><span>${branch.id} • ${escapeHtml(branch.region)}</span></td><td>${escapeHtml(branch.manager)}</td><td>${escapeHtml(branch.report)}</td><td>${branch.score}%</td><td><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></td><td><button class="review-btn" type="button" data-area-action="branch-detail" data-id="${branch.id}">View</button></td></tr>`).join('') : emptyRow(6, 'No branches are currently assigned to your account.')}
   </tbody></table></div></section>`;
 }
 
@@ -168,38 +253,34 @@ function reportsTemplate(){
   const reviewed=reports.filter(report=>report.status==='Reviewed').length;
   const pending=reports.filter(report=>report.status==='Pending').length;
   return `<div class="welcome-row"><div><p class="eyebrow">DAILY OPERATIONS</p><h1>Daily Reports</h1><p>Review branch submissions, sales summaries, staffing, and operational notes.</p></div><button class="date-control" type="button" data-area-action="report-date">${icon('calendar-days')}<span>${formatDate(reportDate)}</span></button></div>
-  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('file-check-2')}</div><div><span>Submitted</span><strong>${reports.length-pending}</strong><small>Out of ${branches.length} branches</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('hourglass')}</div><div><span>Pending</span><strong>${pending}</strong><small>Missing daily submissions</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('receipt-text')}</div><div><span>For Review</span><strong>${reports.filter(report=>report.status==='For Review').length}</strong><small>Flagged operational notes</small></div></article><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Reviewed</span><strong>${reviewed}</strong><small>Completed reviews</small></div></article></div>
-  <section class="panel"><div class="panel-heading"><div><h2>Branch Reports for ${formatDate(reportDate)}</h2><p>Open a submission to inspect and record the management review</p></div></div><div class="table-wrap"><table><thead><tr><th>Branch</th><th>Submitted</th><th>Sales Status</th><th>Operations</th><th>Review Status</th><th></th></tr></thead><tbody>
-  ${reports.length?'':emptyRow(6,`No branch reports were filed for ${formatDate(reportDate)}. Choose another date.`)}
-  ${reports.map(report=>`<tr data-search="${escapeHtml(`${report.branch} ${report.status} ${report.sales} ${report.operations}`)}"><td><strong>${escapeHtml(report.branch)}</strong><span>${report.id}</span></td><td>${escapeHtml(report.submitted)}</td><td>${escapeHtml(report.sales)}</td><td>${escapeHtml(report.operations)}</td><td><span class="table-status ${tableStatusClass(report.status)}">${escapeHtml(report.status)}</span></td><td>${report.status==='Pending'?`<button class="review-btn" type="button" data-area-action="send-reminder" data-id="${report.id}" ${report.reminderSent?'disabled':''}>${report.reminderSent?'Reminder Sent':'Send Reminder'}</button>`:`<button class="review-btn" type="button" data-area-action="report-review" data-id="${report.id}">${report.status==='Reviewed'?'Open':'Review'}</button>`}</td></tr>`).join('')}
+  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('file-check-2')}</div><div><span>Submitted</span><strong>${metric(reports.length-pending)}</strong></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('hourglass')}</div><div><span>Pending</span><strong>${metric(pending)}</strong></div></article><article class="stat-card"><div class="stat-icon red">${icon('receipt-text')}</div><div><span>For Review</span><strong>${metric(reports.filter(report=>report.status==='For Review').length)}</strong></div></article><article class="stat-card"><div class="stat-icon green">${icon('circle-check-big')}</div><div><span>Reviewed</span><strong>${metric(reviewed)}</strong></div></article></div>
+  <section class="panel"><div class="panel-heading"><div><h2>Branch Reports for ${formatDate(reportDate)}</h2><p>Open a submission to inspect and record the management review</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Daily branch reports table"><table><thead><tr><th>Branch</th><th>Submitted</th><th>Sales Status</th><th>Operations</th><th>Review Status</th><th></th></tr></thead><tbody>
+  ${!dataReady() ? stateRow(6) : reports.length ? reports.map(report=>`<tr data-search="${escapeHtml(`${report.branch} ${report.status} ${report.sales} ${report.operations}`)}"><td><strong>${escapeHtml(report.branch)}</strong><span>${report.id}</span></td><td>${escapeHtml(report.submitted)}</td><td>${escapeHtml(report.sales)}</td><td>${escapeHtml(report.operations)}</td><td><span class="table-status ${tableStatusClass(report.status)}">${escapeHtml(report.status)}</span></td><td>${report.status==='Pending'?`<button class="review-btn" type="button" data-area-action="send-reminder" data-id="${report.id}" ${report.reminderSent?'disabled':''}>${report.reminderSent?'Reminder Sent':'Send Reminder'}</button>`:`<button class="review-btn" type="button" data-area-action="report-review" data-id="${report.id}">${report.status==='Reviewed'?'Open':'Review'}</button>`}</td></tr>`).join('') : emptyRow(6,`No branch reports were filed for ${formatDate(reportDate)}. Choose another date.`)}
   </tbody></table></div></section>`;
 }
 
 function incidentsTemplate(){
+  const highOpen = incidents.filter(item=>item.priority==='High'&&item.status!=='Resolved');
+  const banner = !dataReady()
+    ? `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${anyLoadError()?'Incident records are unavailable':'Loading incident records…'}</strong><span>${anyLoadError()?`${escapeHtml(firstLoadError())} Reload the page to retry.`:'Checking priority and ownership for each branch.'}</span></div></div>`
+    : `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${highOpen.length} high-priority incident${highOpen.length===1?'':'s'} need${highOpen.length===1?'s':''} action</strong><span>Review ownership and corrective steps before end of day.</span></div></div>`;
   return `<div class="welcome-row"><div><p class="eyebrow">RISK &amp; COMPLIANCE</p><h1>Incident Logs</h1><p>Track reported operational incidents and management decisions.</p></div><button class="primary-btn compact" type="button" data-area-action="incident-create">${icon('plus')} Log Incident</button></div>
-  <div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${incidents.filter(item=>item.priority==='High'&&item.status!=='Resolved').length} high-priority incidents need action</strong><span>Review ownership and corrective steps before end of day.</span></div></div>
-  <section class="panel"><div class="panel-heading"><div><h2>Incident Register</h2><p>Open, monitored, and recently resolved incidents</p></div></div><div class="table-wrap"><table><thead><tr><th>Incident</th><th>Branch</th><th>Reported</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>
-  ${incidents.map(item=>`<tr data-search="${escapeHtml(`${item.title} ${item.branch} ${item.priority} ${item.status}`)}"><td><strong>${escapeHtml(item.title)}</strong><span>${item.id}</span></td><td>${escapeHtml(item.branch)}</td><td>${escapeHtml(item.reported)}</td><td><span class="priority ${item.priority.toLowerCase()}">${escapeHtml(item.priority)}</span></td><td><span class="table-status ${tableStatusClass(item.status)}">${escapeHtml(item.status)}</span></td><td><button class="review-btn" type="button" data-area-action="incident-review" data-id="${item.id}">Review</button></td></tr>`).join('')}
+  ${banner}
+  <section class="panel"><div class="panel-heading"><div><h2>Incident Register</h2><p>Open, monitored, and recently resolved incidents</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Incident register table"><table><thead><tr><th>Incident</th><th>Branch</th><th>Reported</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>
+  ${!dataReady() ? stateRow(6) : incidents.length ? incidents.map(item=>`<tr data-search="${escapeHtml(`${item.title} ${item.branch} ${item.priority} ${item.status}`)}"><td><strong>${escapeHtml(item.title)}</strong><span>${item.id}</span></td><td>${escapeHtml(item.branch)}</td><td>${escapeHtml(item.reported)}</td><td><span class="priority ${item.priority.toLowerCase()}">${escapeHtml(item.priority)}</span></td><td><span class="table-status ${tableStatusClass(item.status)}">${escapeHtml(item.status)}</span></td><td><button class="review-btn" type="button" data-area-action="incident-review" data-id="${item.id}">Review</button></td></tr>`).join('') : emptyRow(6,'No incidents have been logged for your branches.')}
   </tbody></table></div></section>`;
 }
 
 function actionsTemplate(){
+  const open = correctiveActions.filter(item=>item.status!=='Completed');
+  const overdue = correctiveActions.filter(item=>item.status==='Overdue');
+  const inProgress = correctiveActions.filter(item=>item.status==='In Progress');
+  const completed = correctiveActions.filter(item=>item.status==='Completed');
   return `<div class="welcome-row"><div><p class="eyebrow">IMPROVEMENT TRACKING</p><h1>Corrective Actions</h1><p>Follow up action plans assigned after incidents and branch reviews.</p></div><button class="primary-btn compact" type="button" data-area-action="action-create">${icon('plus')} Create Action</button></div>
-  <div class="stats-grid"><article class="stat-card"><div class="stat-icon red">${icon('clipboard-list')}</div><div><span>Open Actions</span><strong>${correctiveActions.filter(item=>item.status!=='Completed').length}</strong><small>Current action register</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('alarm-clock')}</div><div><span>Overdue</span><strong>${correctiveActions.filter(item=>item.status==='Overdue').length}</strong><small>Immediate follow-up</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('loader-circle')}</div><div><span>In Progress</span><strong>${correctiveActions.filter(item=>item.status==='In Progress').length}</strong><small>Owners actively updating</small></div></article><article class="stat-card"><div class="stat-icon green">${icon('badge-check')}</div><div><span>Completed</span><strong>${correctiveActions.filter(item=>item.status==='Completed').length}</strong><small>Recorded in this view</small></div></article></div>
-  <section class="panel"><div class="panel-heading"><div><h2>Action Plan Tracker</h2><p>Ownership, due dates, and progress</p></div></div><div class="table-wrap"><table><thead><tr><th>Corrective Action</th><th>Branch</th><th>Owner</th><th>Due Date</th><th>Progress</th><th>Status</th><th></th></tr></thead><tbody>
-  ${correctiveActions.map(item=>`<tr data-search="${escapeHtml(`${item.title} ${item.branch} ${item.owner} ${item.status}`)}"><td><strong>${escapeHtml(item.title)}</strong><span>${item.id}</span></td><td>${escapeHtml(item.branch)}</td><td>${escapeHtml(item.owner)}</td><td>${formatDate(item.due)}</td><td>${item.progress}%</td><td><span class="table-status ${tableStatusClass(item.status)}">${escapeHtml(item.status)}</span></td><td><button class="review-btn" type="button" data-area-action="action-edit" data-id="${item.id}">Update</button></td></tr>`).join('')}
+  <div class="stats-grid"><article class="stat-card"><div class="stat-icon red">${icon('clipboard-list')}</div><div><span>Open Actions</span><strong>${metric(open.length)}</strong></div></article><article class="stat-card"><div class="stat-icon orange">${icon('alarm-clock')}</div><div><span>Overdue</span><strong>${metric(overdue.length)}</strong></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('loader-circle')}</div><div><span>In Progress</span><strong>${metric(inProgress.length)}</strong></div></article><article class="stat-card"><div class="stat-icon green">${icon('badge-check')}</div><div><span>Completed</span><strong>${metric(completed.length)}</strong></div></article></div>
+  <section class="panel"><div class="panel-heading"><div><h2>Action Plan Tracker</h2><p>Ownership, due dates, and progress</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Corrective action tracker table"><table><thead><tr><th>Corrective Action</th><th>Branch</th><th>Owner</th><th>Due Date</th><th>Progress</th><th>Status</th><th></th></tr></thead><tbody>
+  ${!dataReady() ? stateRow(7) : correctiveActions.length ? correctiveActions.map(item=>`<tr data-search="${escapeHtml(`${item.title} ${item.branch} ${item.owner} ${item.status}`)}"><td><strong>${escapeHtml(item.title)}</strong><span>${item.id}</span></td><td>${escapeHtml(item.branch)}</td><td>${escapeHtml(item.owner)}</td><td>${formatDate(item.due)}</td><td>${item.progress}%</td><td><span class="table-status ${tableStatusClass(item.status)}">${escapeHtml(item.status)}</span></td><td><button class="review-btn" type="button" data-area-action="action-edit" data-id="${item.id}">Update</button></td></tr>`).join('') : emptyRow(7,'No corrective actions have been created for your branches.')}
   </tbody></table></div></section>`;
-}
-
-function focusItems(){
-  const items=[];
-  const high=openIncidents().find(item=>item.priority==='High');
-  if(high) items.push(['red','triangle-alert',`Resolve ${high.branch} incident`,high.title,'High priority']);
-  const overdue=correctiveActions.find(item=>item.status==='Overdue');
-  if(overdue) items.push(['yellow','clipboard-check',`Follow up ${overdue.id}`,`${overdue.title} — ${overdue.owner}`,`Due ${formatDate(overdue.due)}`]);
-  const top=[...performanceForPeriod()].sort((left,right)=>right.score-left.score)[0];
-  if(top) items.push(['green','award',`Recognize ${top.branch} performance`,'Share branch practices with the area network.','Recommended']);
-  return items;
 }
 
 function performanceTemplate(){
@@ -207,16 +288,18 @@ function performanceTemplate(){
   const top=rows[0];
   const metTarget=rows.filter(item=>Number(item.score)>=90).length;
   const improving=rows.filter(item=>item.trend==='Improving');
-  const focus=focusItems();
   return `<div class="welcome-row"><div><p class="eyebrow">PERFORMANCE ANALYTICS</p><h1>Performance</h1><p>Compare branch operations and identify improvement opportunities.</p></div><div class="area-heading-actions"><button class="secondary-btn compact" type="button" data-area-action="performance-compare" ${rows.length?'':'disabled'}>Compare Branches</button><button class="date-control" type="button" data-area-action="performance-period">${icon('calendar-range')}<span>${formatMonth(performancePeriod)}</span></button></div></div>
-  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Area Average</span><strong>${average(rows.map(item=>item.score))}%</strong><small>${rows.length} branches scored</small></div></article><article class="stat-card"><div class="stat-icon red">${icon('trophy')}</div><div><span>Top Branch</span><strong>${top?`${top.score}%`:'—'}</strong><small>${escapeHtml(top?.branch||'No data for this period')}</small></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('star')}</div><div><span>Target Met</span><strong>${metTarget}/${rows.length}</strong><small>${rows.length-metTarget} below 90%</small></div></article><article class="stat-card"><div class="stat-icon orange">${icon('arrow-up-right')}</div><div><span>Improving</span><strong>${improving.length}</strong><small>${escapeHtml(improving.map(item=>item.branch).join(', ')||'No improving trend')}</small></div></article></div>
-  <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Branch Ranking</h2><p>Composite score from reports, incidents, and compliance</p></div></div><div class="branch-list">
-    ${rows.length?'':`<p>No performance scores were recorded for ${formatMonth(performancePeriod)}. Choose another period.</p>`}
-    ${rows.map((item,index)=>`<article class="branch-row performance-branch-row" data-search="${escapeHtml(`${item.branch} ${item.status} ${item.trend}`)}"><div class="branch-rank">${index+1}</div><div class="branch-name"><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.summary)}</span></div><div class="score"><strong>${item.score}%</strong><div><span style="width:${item.score}%"></span></div></div><span class="status ${statusClass(item.status)}">${escapeHtml(item.status)}</span><button class="review-btn" type="button" data-area-action="performance-detail" data-id="${item.id}">View</button></article>`).join('')}
-  </div></section><section class="panel"><div class="panel-heading"><div><h2>Area Manager Focus</h2><p>Recommended priorities</p></div></div><div class="timeline">${focus.map(([tone,name,title,text,note])=>`<div class="timeline-item"><span class="dot ${tone}">${icon(name)}</span><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(text)}</p><small>${escapeHtml(note)}</small></div></div>`).join('')||'<p>No open priorities. Every incident and action is on track.</p>'}</div></section></div>`;
+  <div class="stats-grid"><article class="stat-card"><div class="stat-icon green">${icon('trending-up')}</div><div><span>Area Average</span><strong>${dataReady()&&rows.length?`${average(rows.map(item=>item.score))}%`:'—'}</strong></div></article><article class="stat-card"><div class="stat-icon red">${icon('trophy')}</div><div><span>Top Branch${top?` — ${escapeHtml(top.branch)}`:''}</span><strong>${dataReady()?(top?`${top.score}%`:'—'):'—'}</strong></div></article><article class="stat-card"><div class="stat-icon yellow">${icon('star')}</div><div><span>Target Met (≥90%)</span><strong>${dataReady()?`${metTarget}/${rows.length}`:'—'}</strong></div></article><article class="stat-card"><div class="stat-icon orange">${icon('arrow-up-right')}</div><div><span>Improving</span><strong>${metric(improving.length)}</strong></div></article></div>
+  <section class="panel"><div class="panel-heading"><div><h2>Branch Ranking</h2><p>Composite score from reports, incidents, and compliance for ${formatMonth(performancePeriod)}</p></div><button class="text-btn" type="button" data-open-section="attention">Needs attention ${icon('arrow-up-right')}</button></div><div class="branch-list">
+    ${!dataReady() ? stateNote() : rows.length ? rows.map((item,index)=>`<article class="branch-row performance-branch-row" data-search="${escapeHtml(`${item.branch} ${item.status} ${item.trend}`)}"><div class="branch-rank">${index+1}</div><div class="branch-name"><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.summary)}</span></div><div class="score"><strong>${item.score}%</strong><div><span style="width:${item.score}%"></span></div></div><span class="status ${statusClass(item.status)}">${escapeHtml(item.status)}</span><button class="review-btn" type="button" data-area-action="performance-detail" data-id="${item.id}">View</button></article>`).join('') : `<p>No performance scores were recorded for ${formatMonth(performancePeriod)}. Choose another period.</p>`}
+  </div></section>`;
 }
 
-const sectionTemplates = {branches:branchesTemplate,reports:reportsTemplate,incidents:incidentsTemplate,actions:actionsTemplate,performance:performanceTemplate,settings:()=>`
+const sectionTemplates = {
+  branches:branchesTemplate, reports:reportsTemplate, incidents:incidentsTemplate, actions:actionsTemplate,
+  performance:performanceTemplate, attention:attentionTemplate,
+  'area-reports':()=>window.AreaReports ? window.AreaReports.render() : '<div class="welcome-row"><div><h1>Reports</h1><p>The reporting module could not load. Reload the page and try again.</p></div></div>',
+  settings:()=>`
   <div class="welcome-row"><div><p class="eyebrow">ACCOUNT PREFERENCES</p><h1>Settings</h1><p>Manage ${escapeHtml(session?.name || 'Bea Hernandez')}'s Area Manager dashboard preferences.</p></div></div>
   <div class="settings-grid"><section class="panel settings-card"><div class="panel-heading"><div><h2>Profile Information</h2><p>Displayed in reports and management reviews</p></div></div><div class="settings-form"><label>Full Name<input value="${escapeHtml(session?.name || 'Bea Hernandez')}"></label><label>Role<input value="Area Manager" disabled></label><label>Email Address<input value="${escapeHtml(session?.email || 'bea.hernandez@5joys.com')}"></label><button class="primary-btn compact save-settings" type="button">Save Changes</button></div></section><section class="panel settings-card"><div class="panel-heading"><div><h2>Notifications</h2><p>Select the updates you want to receive</p></div></div><div class="settings-form toggles"><label><input type="checkbox" checked> High-priority incident alerts</label><label><input type="checkbox" checked> Missing daily report reminders</label><label><input type="checkbox" checked> Corrective action due-date alerts</label><label><input type="checkbox"> Weekly performance summary email</label><button class="primary-btn compact save-settings" type="button">Update Preferences</button></div></section></div>`};
 
@@ -228,32 +311,49 @@ function showToast(message='Changes saved successfully.',type='success'){
   toast.classList.add(type,'show');
   const i=toast.querySelector('i');
   if(i){i.setAttribute('data-lucide',TOAST_ICONS[type]||TOAST_ICONS.success);if(window.lucide)window.lucide.createIcons();}
-  window.setTimeout(()=>toast.classList.remove('show'),2600);
+  window.clearTimeout(toast._timer);
+  toast._timer=window.setTimeout(()=>toast.classList.remove('show'),2600);
 }
 function applySearch(query=document.getElementById('globalSearch').value){
   const normalized=query.trim().toLowerCase();
   document.querySelectorAll('.page-content [data-search]').forEach(item=>item.classList.toggle('hidden-by-search',Boolean(normalized)&&!item.dataset.search.toLowerCase().includes(normalized)));
 }
+// Reports filters and the search box must survive a live Firestore refresh while the
+// section itself doesn't change -- a background update should never erase typed input.
+const PRESERVED_FIELD_IDS=['globalSearch','areaReportType','areaReportFrom','areaReportTo'];
 function renderSection(section=currentSection,{scroll=true}={}){
+  const sameSection=section===currentSection;
+  const preserved=sameSection?PRESERVED_FIELD_IDS.map(id=>[id,document.getElementById(id)?.value]).filter(([,value])=>value!==undefined):[];
   currentSection=section;
   pageContent.innerHTML=section==='overview'?overviewTemplate():sectionTemplates[section]();
   pageContent.dataset.currentSection=section;
+  document.querySelectorAll('.nav-item[data-section]').forEach(item=>{
+    const current=item.dataset.section===section;
+    item.classList.toggle('active',current);
+    if(current) item.setAttribute('aria-current','page'); else item.removeAttribute('aria-current');
+  });
   if(section==='settings') applySettingsForm(pageContent,savedSettings);
+  preserved.forEach(([id,fieldValue])=>{ const node=document.getElementById(id); if(node) node.value=fieldValue; });
   applySearch();
   initIcons();
   if(scroll) window.scrollTo({top:0,behavior:'smooth'});
 }
 function rerender(){ renderSection(currentSection,{scroll:false}); }
 function updateBadges(){
+  const ready=dataReady();
   const incidentBadge=document.querySelector('.nav-item[data-section="incidents"] em');
-  if(incidentBadge) incidentBadge.textContent=openIncidents().length;
+  if(incidentBadge) incidentBadge.textContent=ready?openIncidents().length:'—';
   const reportBadge=document.querySelector('.nav-item[data-section="reports"] em');
-  if(reportBadge) reportBadge.textContent=reportsForDate().filter(report=>['For Review','Pending'].includes(report.status)).length;
+  if(reportBadge) reportBadge.textContent=ready?reportsForDate().filter(report=>['For Review','Pending'].includes(report.status)).length:'—';
+  const attentionBadge=document.querySelector('.nav-item[data-section="attention"] em');
+  if(attentionBadge) attentionBadge.textContent=ready?attentionItems().length:'—';
 }
 
 function fieldGrid(contents){ return `<div class="area-modal-grid">${contents}</div>`; }
 function openDialog(kind,id){
   activeWorkflow={kind,id};
+  lastFocused=document.activeElement;
+  modalError.textContent='';
   cancelButton.hidden=false;
   saveButton.textContent='Save Update';
   modalEyebrow.textContent='AREA MANAGEMENT';
@@ -263,7 +363,7 @@ function openDialog(kind,id){
 
   if(kind==='activity-history'){
     title='Recent Activity History'; description='Review the latest operational updates across assigned branches.'; saveButton.textContent='Done'; cancelButton.hidden=true;
-    fields=`<div class="area-activity-list">${activityHistory.map(item=>`<article><span class="dot ${escapeHtml(item.tone)}">${icon(item.tone==='red'?'triangle-alert':item.tone==='green'?'check':'clock-3')}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description)}</p><small>${escapeHtml(item.createdAt?formatWhen(item.createdAt):item.when)}</small></div></article>`).join('')}</div>`;
+    fields=activityHistory.length?`<div class="area-activity-list">${activityHistory.map(item=>`<article><span class="dot ${escapeHtml(item.tone)}">${icon(item.tone==='red'?'triangle-alert':item.tone==='green'?'check':'clock-3')}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.description)}</p><small>${escapeHtml(item.createdAt?formatWhen(item.createdAt):item.when)}</small></div></article>`).join('')}</div>`:'<p>No activity has been recorded yet.</p>';
   }
   if(kind==='branch-note'){
     title='Add Branch Note'; description='Record a coaching note or operational instruction for an assigned branch.'; saveButton.textContent='Save Note';
@@ -290,7 +390,7 @@ function openDialog(kind,id){
     fields=fieldGrid(`<label>Priority<select id="areaPriority"><option ${item.priority==='High'?'selected':''}>High</option><option ${item.priority==='Medium'?'selected':''}>Medium</option><option ${item.priority==='Low'?'selected':''}>Low</option></select></label><label>Status<select id="areaStatus"><option ${item.status==='Under Investigation'?'selected':''}>Under Investigation</option><option ${item.status==='Action Required'?'selected':''}>Action Required</option><option ${item.status==='Monitoring'?'selected':''}>Monitoring</option><option ${item.status==='Resolved'?'selected':''}>Resolved</option></select></label><label class="full">Corrective Action Owner<input id="areaOwner" value="${escapeHtml(item.owner)}" required></label><label class="full">Area Manager Note<textarea id="areaNote" rows="5" required placeholder="Enter your review, instruction, or closure basis...">${escapeHtml(item.note)}</textarea></label>`);
   }
   if(kind==='action-create'||kind==='action-edit'){
-    const item=kind==='action-edit'?correctiveActions.find(action=>action.id===id):{title:'',branch:'BR-008',owner:'',due:'2026-07-21',progress:0,status:'In Progress',note:''};
+    const item=kind==='action-edit'?correctiveActions.find(action=>action.id===id):{title:'',branch:'BR-008',owner:'',due:reportDate,progress:0,status:'In Progress',note:''};
     const selectedBranch=branches.find(branch=>branch.name===item.branch)?.id||item.branch;
     title=kind==='action-create'?'Create Corrective Action':item.title; description=kind==='action-create'?'Assign an accountable owner, due date, and expected corrective outcome.':`${item.id} • Update ownership and completion progress.`; saveButton.textContent=kind==='action-create'?'Create Action':'Save Action';
     fields=fieldGrid(`<label class="full">Corrective Action<input id="areaTitle" value="${escapeHtml(item.title)}" required placeholder="Describe the required corrective action"></label><label>Branch<select id="areaBranch" required>${branchOptions(selectedBranch)}</select></label><label>Owner<input id="areaOwner" value="${escapeHtml(item.owner)}" required></label><label>Due Date<input id="areaDue" type="date" value="${item.due}" required></label><label>Progress<input id="areaProgress" type="number" min="0" max="100" value="${item.progress}" required></label><label>Status<select id="areaStatus"><option ${item.status==='In Progress'?'selected':''}>In Progress</option><option ${item.status==='Monitoring'?'selected':''}>Monitoring</option><option ${item.status==='Overdue'?'selected':''}>Overdue</option><option ${item.status==='Completed'?'selected':''}>Completed</option></select></label><label class="full">Follow-up Note<textarea id="areaNote" rows="4" placeholder="Add evidence requirements or follow-up guidance...">${escapeHtml(item.note)}</textarea></label>`);
@@ -301,7 +401,8 @@ function openDialog(kind,id){
   }
   if(kind==='performance-compare'){
     title='Branch Performance Comparison'; description=`Composite operational indicators for ${formatMonth(performancePeriod)}.`; saveButton.textContent='Done'; cancelButton.hidden=true;
-    fields=`<div class="area-comparison">${[...performanceForPeriod()].sort((left,right)=>right.score-left.score).map(item=>`<article><div><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.trend)}</span></div><b>${item.score}%</b><div class="area-comparison-bar"><span style="width:${item.score}%"></span></div></article>`).join('')}</div>`;
+    const rows=[...performanceForPeriod()].sort((left,right)=>right.score-left.score);
+    fields=rows.length?`<div class="area-comparison">${rows.map(item=>`<article><div><strong>${escapeHtml(item.branch)}</strong><span>${escapeHtml(item.trend)}</span></div><b>${item.score}%</b><div class="area-comparison-bar"><span style="width:${item.score}%"></span></div></article>`).join('')}</div>`:`<p>No performance scores were recorded for ${formatMonth(performancePeriod)}.</p>`;
   }
   if(kind==='performance-detail'){
     const item=performanceRows.find(row=>row.id===id); title=`${item.branch} Performance`; description=`${formatMonth(performancePeriod)} • ${item.summary}`; saveButton.textContent='Save Coaching Note';
@@ -319,10 +420,22 @@ function openDialog(kind,id){
 }
 
 function closeDialog(){
+  if(saving) return; // keep the draft and the pending save visible until it settles
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden','true');
   activeWorkflow=null;
+  if(lastFocused && document.contains(lastFocused)) lastFocused.focus();
+  lastFocused=null;
 }
+// Keeps Tab/Shift+Tab cycling inside the open modal instead of escaping to the sidebar.
+modal.addEventListener('keydown',event=>{
+  if(event.key!=='Tab'||!modal.classList.contains('open')) return;
+  const focusables=[...modal.querySelectorAll('button, input, select, textarea, [tabindex]')].filter(element=>!element.disabled&&element.offsetParent!==null);
+  if(!focusables.length) return;
+  const first=focusables[0], last=focusables[focusables.length-1];
+  if(event.shiftKey && document.activeElement===first){ event.preventDefault(); last.focus(); }
+  else if(!event.shiftKey && document.activeElement===last){ event.preventDefault(); first.focus(); }
+});
 function value(id){ return document.getElementById(id)?.value.trim()||''; }
 function validateDialog(){
   const invalid=[...modalFields.querySelectorAll('[required]')].find(field=>!field.checkValidity());
@@ -431,13 +544,14 @@ function setBusy(button,busy,label='Saving…'){
   button.disabled=busy;
 }
 function ensureConnected(){
-  if(session) return true;
-  showToast('Still connecting to Firebase. Try again in a moment.');
+  if(session && dataReady()) return true;
+  showToast(session ? 'Still loading Area Manager records. Try again in a moment.' : 'Still connecting to Firebase. Try again in a moment.');
   return false;
 }
 
+let saving=false;
 async function saveDialog(){
-  if(!activeWorkflow||!validateDialog()) return;
+  if(!activeWorkflow||!validateDialog()||saving) return;
   const {kind,id}=activeWorkflow;
   if(['activity-history','performance-compare'].includes(kind)){ closeDialog(); return; }
   // Reporting date and period only change what is displayed, so they stay local.
@@ -445,21 +559,27 @@ async function saveDialog(){
   if(kind==='performance-period'){ performancePeriod=value('areaPeriod'); closeDialog(); renderSection(currentSection); showToast(`Performance period changed to ${formatMonth(performancePeriod)}.`); return; }
   if(!ensureConnected()) return;
 
+  saving=true;
   setBusy(saveButton,true);
   try{
     const message=await persistWorkflow(kind,id);
+    saving=false;
     closeDialog();
     showToast(message);
   }catch(error){
     if(!(error instanceof ValidationError)) console.error(`Could not save ${kind}:`,error);
-    showToast(describeError(error,'save this update'),'error');
+    // The dialog stays open with the entered values intact so a failed save can be retried.
+    const described=describeError(error,'save this update');
+    modalError.textContent=described;
+    showToast(described,'error');
   }finally{
+    saving=false;
     setBusy(saveButton,false);
   }
 }
 
 async function sendReminder(button){
-  if(!ensureConnected()) return;
+  if(!ensureConnected()||button.disabled) return;
   const report=dailyReports.find(item=>item.id===button.dataset.id);
   if(!report) return;
   setBusy(button,true,'Sending…');
@@ -474,8 +594,10 @@ async function sendReminder(button){
   }
 }
 
+let savingSettings=false;
 async function saveSettingsSection(button){
-  if(!ensureConnected()) return;
+  if(!ensureConnected()||savingSettings) return;
+  savingSettings=true;
   setBusy(button,true);
   try{
     const settings=readSettingsForm(pageContent);
@@ -484,16 +606,18 @@ async function saveSettingsSection(button){
     showToast('Settings saved.');
   }catch(error){
     if(!(error instanceof ValidationError)) console.error('Could not save settings:',error);
+    // Keep the typed values on screen so a failed save can be corrected and retried.
     showToast(describeError(error,'save your settings'),'error');
   }finally{
+    savingSettings=false;
     setBusy(button,false);
   }
 }
 
 document.getElementById('menuBtn').addEventListener('click',()=>sidebar.classList.toggle('open'));
 document.querySelectorAll('.nav-item[data-section]').forEach(item=>item.addEventListener('click',()=>{
-  document.querySelectorAll('.nav-item[data-section]').forEach(nav=>nav.classList.remove('active'));
-  item.classList.add('active'); sidebar.classList.remove('open'); renderSection(item.dataset.section);
+  sidebar.classList.remove('open');
+  renderSection(item.dataset.section);
 }));
 
 document.addEventListener('click',event=>{
@@ -511,8 +635,8 @@ document.addEventListener('click',event=>{
 document.getElementById('closeModal').addEventListener('click',closeDialog);
 cancelButton.addEventListener('click',closeDialog);
 saveButton.addEventListener('click',saveDialog);
-modal.addEventListener('click',event=>{ if(event.target===modal) closeDialog(); });
-document.addEventListener('keydown',event=>{ if(event.key==='Escape'&&modal.classList.contains('open')) closeDialog(); });
+modal.addEventListener('click',event=>{ if(event.target===modal && !saving) closeDialog(); });
+document.addEventListener('keydown',event=>{ if(event.key==='Escape'&&modal.classList.contains('open')&&!saving) closeDialog(); });
 document.getElementById('globalSearch').addEventListener('input',event=>applySearch(event.target.value));
 // Fallback only: once requireRole() resolves, role-backend.js handles logout and also ends the Firebase session.
 document.getElementById('logoutBtn').addEventListener('click',()=>{ localStorage.removeItem('loggedInUser'); localStorage.removeItem('b2bUserRole'); localStorage.removeItem('b2bUserName'); window.location.href='index.html'; });
@@ -525,22 +649,45 @@ async function connectBackend(){
   loadSettings(session).then(settings=>{ savedSettings=settings; if(currentSection==='settings') rerender(); })
     .catch(error=>console.error('Could not load settings:',error));
 
-  let lastError=0;
-  const reportError=name=>error=>{
-    console.error(`Firestore ${name} listener failed:`,error);
-    if(Date.now()-lastError>3000){ lastError=Date.now(); showToast(describeError(error,'load Area Manager records'),'error'); }
+  let lastToast=0;
+  const toastError=message=>{
+    if(Date.now()-lastToast>3000){ lastToast=Date.now(); showToast(message,'error'); }
   };
   Object.entries(STORES).forEach(([name,store])=>{
-    watchCollection(name,store.seed,records=>{
-      store.records.splice(0,store.records.length,...records);
+    // No seed records are passed here: Firestore is never auto-seeded by this dashboard.
+    watchCollection(name,[],records=>{
+      const incoming=DEMO_FILTERED.has(name)?records.filter(record=>!isDemoFixture(record,store.seed)):records;
+      store.records.splice(0,store.records.length,...incoming);
+      loadState[name]='loaded';
+      delete loadErrors[name];
       updateBadges();
       // Settings may hold unsaved typing, so it is not redrawn.
       if(currentSection!=='settings') rerender();
-    },reportError(name));
+    },error=>{
+      console.error(`Firestore ${name} listener failed:`,error);
+      loadState[name]='error';
+      loadErrors[name]=describeError(error,'load Area Manager records');
+      updateBadges();
+      if(currentSection!=='settings') rerender();
+      toastError(loadErrors[name]);
+    });
   });
 }
 
 connectBackend().catch(error=>{
   console.error('Could not connect the Area Manager dashboard to Firebase:',error);
-  showToast('Could not connect to Firebase. Changes will not be saved.');
+  Object.keys(loadState).forEach(name=>{ loadState[name]='error'; });
+  loadErrors.connection='Could not connect to Firebase. Changes will not be saved.';
+  updateBadges();
+  rerender();
+  showToast(loadErrors.connection,'error');
 });
+
+// Safety net: if the auth check never settles (e.g. no network before Firebase's
+// persisted session rehydrates), stop hiding the page behind a permanently blank shell.
+window.setTimeout(()=>{
+  if(document.documentElement.classList.contains('auth-pending')){
+    document.documentElement.classList.remove('auth-pending');
+    showToast('Could not verify your session. Reload the page to try again.','error');
+  }
+},9000);

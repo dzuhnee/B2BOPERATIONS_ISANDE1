@@ -1,0 +1,150 @@
+/* Store Manager workspace: section rhythm, compact metrics, honest states,
+   neutral attention cards, and branch-scoped reporting. Scoped under
+   .store-manager-dashboard so it never touches the shared dashboard.css. */
+
+.store-manager-skip-link {
+    position: fixed;
+    inset-block-start: 8px;
+    inset-inline-start: 16px;
+    z-index: 2000;
+    padding: 12px 16px;
+    background: white;
+    color: var(--red);
+    transform: translateY(-200%);
+}
+.store-manager-skip-link:focus { transform: none; }
+
+.store-manager-dashboard {
+    --store-section-gap: 24px;
+    --store-group-gap: 16px;
+    --store-type-title: 1.875rem;
+    --store-type-heading: 1.125rem;
+    --store-type-body: 1rem;
+    --store-type-label: .875rem;
+    --store-type-meta: .75rem;
+    background: #FFF8F2;
+}
+.store-manager-dashboard #pageContent { scroll-margin-top: 90px; }
+.store-manager-dashboard .page-content { display: flex; flex-direction: column; gap: var(--store-section-gap); }
+
+/* ---------- Typography ---------- */
+.store-manager-dashboard :is(h1, h2, h3) { text-wrap: balance; overflow-wrap: anywhere; }
+.store-manager-dashboard .welcome-row h1 { font-size: var(--store-type-title); font-weight: 600; letter-spacing: -.025em; line-height: 1.25; }
+.store-manager-dashboard .welcome-row p { font-size: var(--store-type-body); line-height: 1.65; max-width: 72ch; text-wrap: pretty; }
+.store-manager-dashboard :is(.panel-heading h2, .attention-card h3, .detail-section > h3) { font-size: var(--store-type-heading); line-height: 1.4; font-weight: 600; letter-spacing: -.01em; }
+.store-manager-dashboard :is(.panel-heading p, .attention-card p) { font-size: var(--store-type-label); line-height: 1.6; color: #65564c; max-width: 70ch; text-wrap: pretty; }
+.store-manager-dashboard th { font-size: var(--store-type-meta); font-weight: 600; letter-spacing: .025em; color: #65564c; }
+.store-manager-dashboard td { font-size: var(--store-type-label); line-height: 1.55; font-variant-numeric: tabular-nums; }
+.store-manager-dashboard td:first-child strong { font-size: var(--store-type-label); font-weight: 600; }
+.store-manager-dashboard td:first-child span { font-size: var(--store-type-meta); color: #65564c; }
+/* Shared dashboard.css sizes these badges/buttons/captions at 9-10px, below a
+   legible floor; bump them persona-scoped rather than editing the shared file. */
+.store-manager-dashboard :is(.priority, .table-status) { font-size: var(--store-type-meta); padding: 5px 10px; }
+.store-manager-dashboard .review-btn { font-size: var(--store-type-meta); }
+.store-manager-dashboard :is(.timeline-item small, .timeline-item p, .branch-name span, .status) { font-size: var(--store-type-meta); }
+.store-manager-dashboard .timeline-item small { color: #65564c; }
+.store-manager-dashboard :is(.list-empty, .focus-count) { font-size: var(--store-type-meta); }
+.store-manager-dashboard .remarks-footer { font-size: var(--store-type-meta); }
+.store-manager-dashboard :is(.remarks-heading label, .remarks-heading button) { font-size: var(--store-type-meta); }
+
+/* ---------- Layout rhythm ---------- */
+.store-manager-dashboard :is(.welcome-row, .stats-grid, .alert-banner) { margin: 0; }
+.store-manager-dashboard .welcome-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
+.store-manager-dashboard .welcome-row > div:first-child { flex: 1; min-width: 0; }
+.store-manager-dashboard .date-control { flex: none; white-space: nowrap; font-size: var(--store-type-label); }
+.store-manager-dashboard .panel-heading { gap: var(--store-group-gap); flex-wrap: wrap; }
+
+/* ---------- Compact stat cards: icon left, single-line label, count ---------- */
+.store-manager-dashboard .stats-grid.store { display: flex; flex-wrap: wrap; gap: 12px; }
+.store-manager-dashboard .stats-grid.store .stat-card {
+    flex: 1 0 200px;
+    min-inline-size: max-content;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    box-shadow: none;
+}
+.store-manager-dashboard .stats-grid.store .stat-card.wide { flex: 1.4 0 240px; }
+.store-manager-dashboard .stat-card > div:last-child { min-width: 0; }
+.store-manager-dashboard .stat-card span { font-size: var(--store-type-label); line-height: 1.45; white-space: nowrap; }
+.store-manager-dashboard .stats-grid.store .stat-card strong { font-size: 1.875rem; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.store-manager-dashboard .stat-card small { font-size: var(--store-type-meta); color: #65564c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
+.store-manager-dashboard .stat-icon { width: 36px; height: 36px; flex: none; }
+
+/* ---------- Attention banner: white, maroon icon, gray text ---------- */
+.store-manager-dashboard .alert-banner { background: #fff; border-color: #dedede; gap: 12px; flex-wrap: wrap; }
+.store-manager-dashboard .alert-icon { background: transparent; color: var(--red); margin: 0; }
+.store-manager-dashboard .alert-banner > div:nth-child(2) { flex: 1; min-width: 150px; }
+.store-manager-dashboard .alert-banner :is(strong, span, button) { color: #555; }
+.store-manager-dashboard .alert-banner button { min-height: 44px; white-space: nowrap; }
+
+/* ---------- Attention cards: neutral borders, maroon icons, 3/2/1 columns ---------- */
+.store-manager-dashboard .focus-panel { box-shadow: none; border-color: #dedede; }
+.store-manager-dashboard .focus-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 24px; }
+.store-manager-dashboard .attention-card {
+    border: 1px solid #dedede;
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+}
+.store-manager-dashboard .focus-card-top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 16px; }
+.store-manager-dashboard .focus-card-top > svg { color: var(--red); width: 24px; height: 24px; flex: none; }
+.store-manager-dashboard .attention-card h3 { margin-bottom: 8px; }
+.store-manager-dashboard .attention-card p { margin-bottom: 20px; overflow-wrap: anywhere; }
+.store-manager-dashboard .attention-card .review-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding: 8px 16px; border-color: #ccc; color: #555; white-space: nowrap; }
+.store-manager-dashboard .attention-card .review-btn svg { width: 18px; height: 18px; }
+.store-manager-dashboard .store-status { display: inline-flex; gap: 8px; align-items: center; border-radius: 999px; padding: 6px 10px; background: #f1f1f1; color: #555; font-size: var(--store-type-meta); font-weight: 600; white-space: nowrap; }
+.store-manager-dashboard .store-status::before { content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #888; }
+.store-manager-dashboard .store-state { grid-column: 1 / -1; padding: 24px; text-align: center; color: #555; font-size: var(--store-type-label); line-height: 1.6; }
+
+/* ---------- Tables: keep dates, names, action labels on one line ---------- */
+.store-manager-dashboard .table-wrap { overflow: auto; }
+.store-manager-dashboard .table-wrap:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
+.store-manager-dashboard td:not(:first-child) { white-space: nowrap; }
+.store-manager-dashboard td:first-child { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; white-space: normal; }
+.store-manager-dashboard td:last-child { width: 1%; }
+.store-manager-dashboard .table-wrap .review-btn { width: max-content; min-height: 40px; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.store-manager-dashboard :is(.review-btn, .panel-heading button, .primary-btn.compact) { white-space: nowrap; width: auto; }
+/* .branch-row is a 4-column grid elsewhere in the app; the Reporting Actions
+   list only fills 3 of those columns, so its action button lands in the wide
+   flexible track and stretches full-width without this. */
+.store-manager-dashboard .branch-row .review-btn { justify-self: end; width: max-content; }
+
+/* ---------- Reports ---------- */
+.store-manager-dashboard .store-report-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 24px 0; }
+.store-manager-dashboard .store-report-filters label { min-width: 0; font-size: var(--store-type-label); }
+.store-manager-dashboard .store-report-filters :is(input, select) { display: block; margin: 8px 0 0; font-size: 1rem; min-height: 44px; width: 100%; }
+.store-manager-dashboard .store-report-period-help { padding: 12px 24px 0; font-size: var(--store-type-label); color: #555; }
+.store-manager-dashboard .store-report-actions { display: flex; flex-wrap: wrap; gap: 12px; padding: 24px; }
+.store-manager-dashboard .store-report-actions button { min-height: 44px; width: auto; font-size: var(--store-type-label); }
+.store-manager-dashboard #storeReportError { color: var(--red); padding: 0 24px 24px; font-size: var(--store-type-label); }
+.store-manager-dashboard #storeReportError:empty { display: none; }
+
+/* ---------- Forms, modal, misc ---------- */
+.store-manager-dashboard .modal-card :is(input, select, textarea) { font-size: 1rem; }
+.store-manager-dashboard .modal-card label { font-size: var(--store-type-label); }
+.store-manager-dashboard .modal-actions { flex-wrap: wrap; }
+.store-manager-dashboard ::selection { background: #f1c5c5; color: #341b1d; }
+.store-manager-dashboard :is(input, textarea) { caret-color: var(--red); }
+.store-manager-dashboard :is(input, textarea, select, button, summary):focus-visible { outline: 3px solid #a82a21; outline-offset: 3px; }
+.store-manager-dashboard .nav-item[aria-current="page"] { background: rgba(255,255,255,.14); color: #fff; }
+
+@media (max-width: 1100px) {
+    .store-manager-dashboard .focus-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+    .store-manager-dashboard .store-report-filters { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+    .store-manager-dashboard { --store-section-gap: 20px; }
+    .store-manager-dashboard .welcome-row h1 { font-size: 1.625rem; }
+    .store-manager-dashboard .focus-grid { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .store-manager-dashboard .panel-heading { padding: 16px; }
+    .store-manager-dashboard .stats-grid.store .stat-card { flex-basis: 150px; padding: 12px; gap: 10px; }
+    .store-manager-dashboard .stat-icon { width: 30px; height: 30px; }
+}

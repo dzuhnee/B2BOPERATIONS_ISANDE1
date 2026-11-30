@@ -9,36 +9,40 @@
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/dashboard.css?v=20261112-1">
+    <link rel="stylesheet" href="css/store-manager.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@1.84.0/dist/umd/lucide.min.js"></script>
 <style>html.auth-pending body{visibility:hidden}</style>
 </head>
-<body class="dashboard-body">
+<body class="dashboard-body store-manager-dashboard">
+<a class="store-manager-skip-link" href="#pageContent">Skip to dashboard content</a>
 <div class="app-shell">
     <aside class="sidebar" id="sidebar">
         <div class="brand"><img src="images/b2b-logo.webp" alt="Bee-to-Bee Logo"><div><strong>Bee-to-Bee</strong><span>Operations</span></div></div>
-        <nav class="nav-menu">
-            <button class="nav-item active" data-section="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
-            <button class="nav-item" data-section="readiness"><i data-lucide="clipboard-check"></i><span>Launch Readiness</span><em id="readinessBadge">3</em></button>
-            <button class="nav-item" data-section="tasks"><i data-lucide="list-checks"></i><span>Readiness Tasks</span></button>
-            <button class="nav-item" data-section="issues"><i data-lucide="triangle-alert"></i><span>Launch Issues</span><em class="danger" id="issueBadge">2</em></button>
-            <button class="nav-item" data-section="clearance"><i data-lucide="badge-check"></i><span>Opening Clearance</span></button>
-            <button class="nav-item" data-section="postlaunch"><i data-lucide="file-up"></i><span>Post-Launch Reports</span></button>
+        <nav class="nav-menu" aria-label="Store Manager navigation">
+            <button class="nav-item active" data-section="overview" type="button" aria-current="page"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
+            <button class="nav-item" data-section="readiness" type="button"><i data-lucide="clipboard-check"></i><span>Launch Readiness</span><em id="readinessBadge">—</em></button>
+            <button class="nav-item" data-section="tasks" type="button"><i data-lucide="list-checks"></i><span>Readiness Tasks</span></button>
+            <button class="nav-item" data-section="issues" type="button"><i data-lucide="triangle-alert"></i><span>Launch Issues</span><em class="danger" id="issueBadge">—</em></button>
+            <button class="nav-item" data-section="attention" type="button"><i data-lucide="shield-alert"></i><span>Needs Attention</span><em class="danger" id="attentionBadge">—</em></button>
+            <button class="nav-item" data-section="clearance" type="button"><i data-lucide="badge-check"></i><span>Opening Clearance</span></button>
+            <button class="nav-item" data-section="postlaunch" type="button"><i data-lucide="file-up"></i><span>Post-Launch Reports</span></button>
+            <button class="nav-item" data-section="reports" type="button"><i data-lucide="file-chart-column"></i><span>Reports</span></button>
         </nav>
         <div class="sidebar-footer">
-            <button class="nav-item" data-section="settings"><i data-lucide="settings"></i><span>Settings</span></button>
-            <button class="nav-item logout" id="logoutBtn"><i data-lucide="log-out"></i><span>Log Out</span></button>
+            <button class="nav-item" data-section="settings" type="button"><i data-lucide="settings"></i><span>Settings</span></button>
+            <button class="nav-item logout" id="logoutBtn" type="button"><i data-lucide="log-out"></i><span>Log Out</span></button>
         </div>
     </aside>
 
     <main class="main-content">
         <header class="topbar">
-            <button class="icon-btn mobile-menu" id="menuBtn"><i data-lucide="menu"></i></button>
-            <div class="search-box"><i data-lucide="search"></i><input id="globalSearch" type="search" placeholder="Search readiness tasks, issues, or reports..."></div>
-            <div class="topbar-actions"><button class="icon-btn notification-btn"><i data-lucide="bell"></i><span></span></button><div class="user-profile"><div class="avatar">RT</div><div><strong>Ruth Torres</strong><span>Store Manager</span></div><i data-lucide="chevron-down"></i></div></div>
+            <button class="icon-btn mobile-menu" id="menuBtn" type="button" aria-label="Open navigation"><i data-lucide="menu"></i></button>
+            <div class="search-box"><i data-lucide="search"></i><input id="globalSearch" type="search" aria-label="Search dashboard" placeholder="Search readiness tasks, issues, or reports..."></div>
+            <div class="topbar-actions"><button class="icon-btn notification-btn" type="button" aria-label="Notifications"><i data-lucide="bell"></i><span></span></button><div class="user-profile"><div class="avatar">—</div><div><strong>Loading…</strong><span>Store Manager</span></div><i data-lucide="chevron-down"></i></div></div>
         </header>
 
-        <section class="page-content" id="pageContent"></section>
+        <section class="page-content" id="pageContent" tabindex="-1"></section>
     </main>
 </div>
 
@@ -56,7 +60,7 @@
 
 <div class="toast" id="toast"><i data-lucide="check-circle-2"></i><span>Changes saved successfully.</span></div>
 <script type="module" src="js/store-manager.js"></script>
-<script src="js/report-export.js"></script>
+<script src="js/store-manager-report.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 <script type="module" src="js/auth-guard.js"></script>

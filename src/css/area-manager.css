@@ -1,0 +1,158 @@
+/* Area Manager workspace: neutral canvas, maroon branding, compact multi-branch metrics. */
+.area-skip-link {
+    position: fixed;
+    inset-block-start: 8px;
+    inset-inline-start: 16px;
+    z-index: 2000;
+    padding: 12px 16px;
+    background: white;
+    color: var(--red);
+    transform: translateY(-200%);
+}
+.area-skip-link:focus { transform: none; }
+.area-manager-dashboard {
+    --area-section-gap: 24px;
+    --area-group-gap: 16px;
+    --area-label-size: .875rem;
+    --area-meta-size: .75rem;
+    background: #f6f6f5;
+}
+.area-manager-dashboard #pageContent { scroll-margin-top: 90px; }
+.area-manager-dashboard ::selection { background: #f1c5c5; color: #341b1d; }
+.area-manager-dashboard :is(input, textarea) { caret-color: var(--red); }
+.area-manager-dashboard .page-content { display: flex; flex-direction: column; gap: var(--area-section-gap); }
+
+/* Eyebrow/kicker noise restates the heading directly below it on every section. */
+.area-manager-dashboard :is(.eyebrow, #modalEyebrow) { display: none; }
+
+/* Welcome row, date control, and section headings stay on one line where practical. */
+.area-manager-dashboard :is(.welcome-row, .stats-grid, .alert-banner) { margin: 0; }
+.area-manager-dashboard .welcome-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
+.area-manager-dashboard .welcome-row > div:first-child { flex: 1; min-width: 0; }
+.area-manager-dashboard .welcome-row h1 { font-size: 1.875rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; text-wrap: balance; margin-bottom: 0; }
+.area-manager-dashboard .welcome-row p { font-size: 1rem; line-height: 1.65; max-width: 72ch; text-wrap: pretty; }
+.area-manager-dashboard .date-control { flex: none; white-space: nowrap; font-size: var(--area-label-size); }
+.area-manager-dashboard .area-heading-actions { flex-wrap: wrap; gap: 12px; }
+.area-manager-dashboard :is(h1, h2, h3) { overflow-wrap: anywhere; }
+.area-manager-dashboard :is(.panel-heading h2, .attention-card h3, .area-detail-summary span) { text-wrap: balance; }
+.area-manager-dashboard .panel-heading { gap: var(--area-group-gap); flex-wrap: wrap; }
+.area-manager-dashboard :is(.panel-heading p, .attention-card p) { font-size: var(--area-label-size); line-height: 1.6; color: #555; text-wrap: pretty; }
+.area-manager-dashboard :is(.panel-heading h2, .attention-card h3) { font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
+
+/* Compact metric cards: icon left, single-line label, count. No redundant captions. */
+.area-manager-dashboard .stats-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.area-manager-dashboard .stat-card {
+    flex: 1 0 190px;
+    min-inline-size: max-content;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    box-shadow: none;
+}
+.area-manager-dashboard .stat-card > div:last-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.area-manager-dashboard .stat-card span { font-size: var(--area-label-size); line-height: 1.45; white-space: nowrap; color: var(--muted); }
+.area-manager-dashboard .stat-card strong { font-size: 1.875rem; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.area-manager-dashboard .stat-icon { width: 36px; height: 36px; flex: none; }
+.area-manager-dashboard .stat-icon svg { width: 20px; }
+
+/* White attention banner, maroon icon, gray copy -- matches Finance/HR. */
+.area-manager-dashboard .alert-banner { background: #fff; border: 1px solid #dedede; border-radius: 14px; gap: 12px; flex-wrap: wrap; }
+.area-manager-dashboard .alert-icon { flex: none; width: 42px; height: 42px; background: transparent; color: var(--red); margin: 0; }
+.area-manager-dashboard .alert-banner > div:nth-child(2) { flex: 1; min-width: 150px; }
+.area-manager-dashboard .alert-banner :is(strong, span, button) { color: #555; }
+.area-manager-dashboard .alert-banner strong { font-size: .95rem; }
+.area-manager-dashboard .alert-banner button { min-height: 44px; white-space: nowrap; }
+
+/* Attention cards matching Finance/HR: neutral borders, maroon icons, aligned actions. */
+.area-manager-dashboard .focus-panel { box-shadow: none; border: 1px solid #dedede; }
+.area-manager-dashboard .focus-panel .panel-heading { align-items: flex-start; }
+.area-manager-dashboard .focus-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 24px; }
+.area-manager-dashboard .attention-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    border: 1px solid #dedede;
+    border-left: 1px solid #dedede;
+    border-radius: 14px;
+    padding: 20px;
+    background: #fff;
+}
+.area-manager-dashboard .attention-card[hidden] { display: none; }
+.area-manager-dashboard .focus-card-top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; width: 100%; margin-bottom: 16px; }
+.area-manager-dashboard .focus-card-top > svg { width: 22px; height: 22px; color: var(--red); flex: none; }
+.area-manager-dashboard .attention-card h3 { margin-bottom: 8px; overflow-wrap: anywhere; }
+.area-manager-dashboard .attention-card p { margin-bottom: 20px; overflow-wrap: anywhere; }
+.area-manager-dashboard .attention-card .review-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding: 8px 16px;
+    min-height: 44px;
+    border-color: #ccc;
+    color: #555;
+    white-space: nowrap;
+}
+.area-manager-dashboard .attention-card .review-btn svg { width: 18px; height: 18px; }
+.area-manager-dashboard .area-state { grid-column: 1 / -1; padding: 24px; text-align: center; color: #555; font-size: var(--area-label-size); line-height: 1.6; }
+
+/* Tables: focusable scrolling region, unbroken headings/dates/actions. */
+.area-manager-dashboard .table-wrap { overflow: auto; }
+.area-manager-dashboard .table-wrap:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
+.area-manager-dashboard th { white-space: nowrap; color: #555; font-size: var(--area-meta-size); font-weight: 600; letter-spacing: .025em; line-height: 1.5; }
+.area-manager-dashboard td { font-size: var(--area-label-size); line-height: 1.55; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.area-manager-dashboard td:first-child strong { font-size: var(--area-label-size); display: block; }
+.area-manager-dashboard td:first-child span { font-size: var(--area-meta-size); color: #555; }
+.area-manager-dashboard td:not(:first-child) { white-space: nowrap; }
+.area-manager-dashboard td:first-child { min-width: 180px; max-width: 320px; }
+.area-manager-dashboard td:last-child { width: 1%; }
+.area-manager-dashboard :is(.review-btn, .panel-heading button, .text-btn) { white-space: nowrap; min-height: 44px; font-size: var(--area-label-size); }
+.area-manager-dashboard .table-wrap .review-btn { width: max-content; }
+.area-manager-dashboard :is(.priority, .table-status, .status) { white-space: nowrap; }
+
+/* Branch identity stays legible in ranking/comparison lists. */
+.area-manager-dashboard .branch-row { gap: 12px; }
+.area-manager-dashboard .branch-name { min-width: 0; overflow-wrap: anywhere; }
+.area-manager-dashboard .branch-name span { color: #555; }
+.area-manager-dashboard .timeline-item > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Reports navigation: filters, period help, and export actions. */
+.area-manager-dashboard .area-report-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 24px 0; }
+.area-manager-dashboard .area-report-filters label { min-width: 0; font-size: var(--area-label-size); display: flex; flex-direction: column; gap: 8px; }
+.area-manager-dashboard .area-report-filters :is(input, select) { min-height: 44px; font-size: 1rem; }
+.area-manager-dashboard .area-report-period-help { padding: 12px 24px 0; font-size: var(--area-label-size); color: #555; }
+.area-manager-dashboard .area-report-actions { display: flex; flex-wrap: wrap; gap: 12px; padding: 24px; }
+.area-manager-dashboard .area-report-actions button { min-height: 44px; width: auto; font-size: var(--area-label-size); }
+.area-manager-dashboard #areaReportError { color: var(--red); padding: 0 24px 24px; font-size: var(--area-label-size); }
+.area-manager-dashboard #areaReportError:empty { display: none; }
+
+/* Modal: visible focus, wrapped long content, no narrow controls. */
+.area-manager-dashboard .modal-card :is(input, select, textarea) { font-size: 1rem; }
+.area-manager-dashboard .modal-card label { font-size: var(--area-label-size); }
+.area-manager-dashboard #modalError { color: var(--red); margin-block: 16px; font-size: var(--area-label-size); line-height: 1.5; }
+.area-manager-dashboard #modalError:empty { display: none; }
+.area-manager-dashboard .area-detail-summary :is(strong, span) { overflow-wrap: anywhere; }
+.area-manager-dashboard .modal-actions { flex-wrap: wrap; }
+.area-manager-dashboard #saveReview { width: auto; white-space: normal; }
+.area-manager-dashboard :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+
+@media (max-width: 1200px) {
+    .area-manager-dashboard .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1100px) {
+    .area-manager-dashboard .focus-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+    .area-manager-dashboard { --area-section-gap: 20px; }
+    .area-manager-dashboard .welcome-row h1 { font-size: 1.625rem; }
+    .area-manager-dashboard .focus-grid, .area-manager-dashboard .area-report-filters { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .area-manager-dashboard .panel-heading { padding: 16px; }
+    .area-manager-dashboard .area-report-actions { padding: 16px; }
+    .area-manager-dashboard .area-report-period-help { padding: 12px 16px 0; }
+    .area-manager-dashboard #areaReportError { padding: 0 16px 16px; }
+    .area-manager-dashboard .stat-card { flex-basis: 150px; padding: 12px; gap: 10px; }
+    .area-manager-dashboard .stat-icon { width: 30px; height: 30px; }
+}

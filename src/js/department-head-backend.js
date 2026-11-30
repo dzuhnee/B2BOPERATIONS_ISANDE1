@@ -22,8 +22,13 @@ function mapApplication(application){
     const workflow = application.workflowStatus || {};
     const monthlyRent = Number(application.monthlyRent) || 0;
 
+    // Looks for a page-scoped window.<Department>Provenance.isFixture() (e.g. EngineeringProvenance,
+    // OperationsProvenance) -- only pages that load such a module tag/hide committed demo fixtures;
+    // this is a no-op for every other department-head page.
+    const provenance = department && window[`${department[0].toUpperCase()}${department.slice(1)}Provenance`];
     return {
         ...application.departmentProposal,
+        unchangedFixture:Boolean(provenance?.isFixture(application)),
         id:application.id,
         site,
         // Real figures Business Development already collects, surfaced here so

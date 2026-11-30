@@ -18,6 +18,12 @@
  */
 window.B2BDepartmentHead = (() => {
     const VALID_DEPARTMENTS = ['Operations', 'Legal', 'Finance', 'Engineering'];
+    // Departments whose backend reports load failure/latency distinctly (watchCollection +
+    // setLoadError) get honest "—" / "Loading…" states instead of a momentary false zero.
+    const HONEST_LOADING_DEPARTMENTS = ['Finance', 'Legal', 'Engineering'];
+    // Departments whose attention cards use the refined status-dot badge and
+    // "Review Item" button copy (Finance's original pattern, now shared with Legal and Engineering).
+    const REFINED_ATTENTION_DEPARTMENTS = ['Finance', 'Legal', 'Engineering'];
     const CHECKLIST_OPTIONS = ['Not Reviewed', 'Satisfied', 'Needs Clarification', 'Incomplete', 'Not Applicable'];
     const BLOCKING_CHECKLIST_VALUES = ['Not Reviewed', 'Needs Clarification', 'Incomplete'];
     const money = value => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -88,7 +94,7 @@ window.B2BDepartmentHead = (() => {
             /** Re-renders the current section, except Settings (it may hold unsaved input). */
             refresh() {
                 if (activeSection === 'settings') return;
-                const filters = ['tableSearch', 'statusFilter', 'locationFilter', 'sortFilter', 'financeReportType', 'financeReportFrom', 'financeReportTo']
+                const filters = ['tableSearch', 'statusFilter', 'locationFilter', 'sortFilter', 'financeReportType', 'financeReportFrom', 'financeReportTo', 'legalReportType', 'legalReportFrom', 'legalReportTo', 'engineeringReportType', 'engineeringReportFrom', 'engineeringReportTo']
                     .map(id => [id, document.getElementById(id)?.value]);
                 renderSection(activeSection);
                 filters.forEach(([id, value]) => {
@@ -103,7 +109,10 @@ window.B2BDepartmentHead = (() => {
                 loadError = '';
                 const excludedIds = new Set(roleConfig.excludedProposalIds || []);
                 const locationNamedIds = new Set(roleConfig.locationNamedProposalIds || []);
-                sourceApplications = applications.filter(proposal => !excludedIds.has(proposal.id)).map(proposal => {
+                // unchangedFixture (set by department-head-backend.js via window.<Department>Provenance,
+                // when that global exists) hides only committed demo seed records that were never
+                // edited -- any genuine submission or edited fixture keeps showing normally.
+                sourceApplications = applications.filter(proposal => !excludedIds.has(proposal.id) && !proposal.unchangedFixture).map(proposal => {
                     const locationOverride = roleConfig.proposalLocationOverrides?.[proposal.id];
                     if (locationOverride) return {...proposal, ...locationOverride};
                     if (!locationNamedIds.has(proposal.id)) return proposal;
@@ -144,9 +153,17 @@ window.B2BDepartmentHead = (() => {
             if (f.projectedInvestment > 0 && f.annualNetReturn / f.projectedInvestment * 100 < f.hurdleRate) return `Expected annual ROI is below the required ${f.hurdleRate}%.`;
             return '';
         }
+        /** Mirrors financeAttention() for Engineering: unresolved requirements on an undecided review. */
+        function engineeringAttention(proposal) {
+            if (department !== 'Engineering' || ['Approved', 'Rejected', 'Revision Requested'].includes(proposal.status)) return '';
+            const checklist = proposal.checklists?.Engineering || {};
+            const open = roleRequirements.filter(requirement => BLOCKING_CHECKLIST_VALUES.includes(checklist[requirement] || 'Not Reviewed'));
+            if (!open.length) return '';
+            return `Technical evidence is incomplete. Resolve: ${open.join(', ')}.`;
+        }
         function getAttentionItems() {
             return data.proposals.filter(proposal =>
-                proposal.status === 'Revision Requested' || isOverdue(proposal) || financeAttention(proposal));
+                proposal.status === 'Revision Requested' || isOverdue(proposal) || financeAttention(proposal) || engineeringAttention(proposal));
         }
 
         function updateSidebarCounts() {
@@ -219,8 +236,8 @@ window.B2BDepartmentHead = (() => {
                             </div>
                             <div>
                                 <span>${stat.label}</span>
-                                <strong>${department === 'Finance' && (!dataLoaded || loadError) ? '—' : stat.value}</strong>
-                                ${department === 'Finance' ? ((!dataLoaded || loadError) ? `<small>${loadError ? 'Reviews unavailable' : 'Loading reviews…'}</small>` : '') : `<small>${stat.caption}</small>`}
+                                <strong>${HONEST_LOADING_DEPARTMENTS.includes(department) && (!dataLoaded || loadError) ? '—' : stat.value}</strong>
+                                ${HONEST_LOADING_DEPARTMENTS.includes(department) ? ((!dataLoaded || loadError) ? `<small>${loadError ? 'Reviews unavailable' : 'Loading reviews…'}</small>` : '') : `<small>${stat.caption}</small>`}
                             </div>
                         </article>
                     `).join('')}
@@ -311,8 +328,8 @@ window.B2BDepartmentHead = (() => {
                     </div>
 
                     <div class="empty-state" id="proposalEmpty">
-                        <strong>${loadError || (dataLoaded ? (department === 'Finance' && !data.proposals.length ? 'No finance reviews assigned' : 'No proposals match these filters') : 'Loading your assigned reviews…')}</strong>
-                        <p>${loadError ? 'Check your connection. Proposals will update automatically when connectivity returns.' : dataLoaded ? (department === 'Finance' && !data.proposals.length ? 'Assigned proposals will appear here when they are available for finance review.' : 'Change your search or filters to see more proposals.') : 'Your reviews will appear when loading is complete.'}</p>
+                        <strong>${loadError || (dataLoaded ? (!data.proposals.length ? `No ${department.toLowerCase()} reviews assigned` : 'No proposals match these filters') : 'Loading your assigned reviews…')}</strong>
+                        <p>${loadError ? 'Check your connection. Proposals will update automatically when connectivity returns.' : dataLoaded ? (!data.proposals.length ? `Assigned proposals will appear here when they are available for ${department.toLowerCase()} review.` : 'Change your search or filters to see more proposals.') : 'Your reviews will appear when loading is complete.'}</p>
                     </div>
                 </section>
             `;
@@ -397,6 +414,7 @@ window.B2BDepartmentHead = (() => {
                 return { description: `Deadline was ${escapeHtml(proposal.deadline)} and this is still ${proposal.status.toLowerCase()}.`, tone: 'danger' };
             }
             if (financeAttention(proposal)) return { description: escapeHtml(financeAttention(proposal)), tone: 'warning' };
+            if (engineeringAttention(proposal)) return { description: escapeHtml(engineeringAttention(proposal)), tone: 'warning' };
             return { description: `${department} requested a revision; awaiting updated evidence from Business Development.`, tone: 'warning' };
         }
 
@@ -410,22 +428,22 @@ window.B2BDepartmentHead = (() => {
                             <h2>${profile.focusTitle}</h2>
                             <p>${profile.focusSubtitle}</p>
                         </div>
-                        <span class="focus-count">${department === 'Finance' && (!dataLoaded || loadError) ? 'Not yet available' : `${items.length} open item${items.length === 1 ? '' : 's'}`}</span>
+                        <span class="focus-count">${HONEST_LOADING_DEPARTMENTS.includes(department) && (!dataLoaded || loadError) ? 'Not yet available' : `${items.length} open item${items.length === 1 ? '' : 's'}`}</span>
                     </div>
 
                     <div class="attention-grid focus-grid">
-                        ${department === 'Finance' && (!dataLoaded || loadError) ? `<div class="list-empty"><strong>${loadError ? 'Could not check reviews needing attention' : 'Checking reviews needing attention…'}</strong><p>${loadError ? 'Check your connection. This list will update when reviews are available.' : 'We need your assigned reviews before checking deadlines and financial evidence.'}</p></div>` : items.length ? items.map(proposal => {
+                        ${HONEST_LOADING_DEPARTMENTS.includes(department) && (!dataLoaded || loadError) ? `<div class="list-empty"><strong>${loadError ? 'Could not check reviews needing attention' : 'Checking reviews needing attention…'}</strong><p>${loadError ? 'Check your connection. This list will update when reviews are available.' : 'We need your assigned reviews before checking deadlines and financial evidence.'}</p></div>` : items.length ? items.map(proposal => {
                             const { description, tone } = describeAttention(proposal);
                             return `
                                 <article class="attention-card ${tone}">
                                     <div class="focus-card-top">
                                         <i data-lucide="${getAttentionIcon()}"></i>
-                                        ${department === 'Finance' ? `<span class="status-badge finance-attention-status ${isOverdue(proposal) ? 'overdue' : proposal.status === 'Revision Requested' ? 'revision' : 'pending'}">${escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status)}</span>` : B2B.badge(escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status))}
+                                        ${REFINED_ATTENTION_DEPARTMENTS.includes(department) ? `<span class="status-badge ${department.toLowerCase()}-attention-status ${isOverdue(proposal) ? 'overdue' : proposal.status === 'Revision Requested' ? 'revision' : 'pending'}">${escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status)}</span>` : B2B.badge(escapeHtml(isOverdue(proposal) ? 'Overdue' : proposal.status))}
                                     </div>
                                     <h3>${escapeHtml(proposal.site)}</h3>
                                     <p>${description}</p>
                                     <button class="review-btn proposal-review" data-id="${escapeHtml(proposal.id)}">
-                                        ${department === 'Finance' ? '<i data-lucide="eye"></i> Review Item' : 'Open review <i data-lucide="arrow-up-right"></i>'}
+                                        ${REFINED_ATTENTION_DEPARTMENTS.includes(department) ? '<i data-lucide="eye"></i> Review Item' : 'Open review <i data-lucide="arrow-up-right"></i>'}
                                     </button>
                                 </article>
                             `;
@@ -536,7 +554,7 @@ window.B2BDepartmentHead = (() => {
                         <div class="alert-banner">
                             <div class="alert-icon"><i data-lucide="triangle-alert"></i></div>
                             <div>
-                                <strong>${department === 'Finance' && (!dataLoaded || loadError) ? (loadError ? 'Finance reviews are unavailable' : 'Loading finance reviews…') : `${getAttentionItems().length} ${department.toLowerCase()} item${getAttentionItems().length === 1 ? '' : 's'} ${getAttentionItems().length === 1 ? 'requires' : 'require'} attention`}</strong>
+                                <strong>${HONEST_LOADING_DEPARTMENTS.includes(department) && (!dataLoaded || loadError) ? (loadError ? `${department} reviews are unavailable` : `Loading ${department.toLowerCase()} reviews…`) : `${getAttentionItems().length} ${department.toLowerCase()} item${getAttentionItems().length === 1 ? '' : 's'} ${getAttentionItems().length === 1 ? 'requires' : 'require'} attention`}</strong>
                                 <span>${profile.focusSubtitle}</span>
                             </div>
                             <button data-section-jump="attention">
@@ -546,7 +564,7 @@ window.B2BDepartmentHead = (() => {
                         ${renderStatCards()}
                     ` : ''}
                     ${renderProposalTable()}
-                    ${section === 'overview' ? `${department === 'Finance' ? '' : '<div style="height:22px"></div>'}${renderAttentionItems()}` : ''}
+                    ${section === 'overview' ? `${HONEST_LOADING_DEPARTMENTS.includes(department) ? '' : '<div style="height:22px"></div>'}${renderAttentionItems()}` : ''}
                 `;
             } else if (section === 'reports' && department === 'Finance') {
                 html = `<div class="welcome-row"><div><h1>Finance reports</h1><p>Download assigned review data or export a report for printing or saving as PDF.</p></div></div>
@@ -562,6 +580,36 @@ window.B2BDepartmentHead = (() => {
                             <button class="primary-btn" type="button" id="exportPrintableReport">Export report</button>
                         </div>
                         <p class="finance-report-note" id="financeReportError" role="alert"></p>
+                    </section>`;
+            } else if (section === 'reports' && department === 'Legal') {
+                html = `<div class="welcome-row"><div><h1>Legal reports</h1><p>Download assigned review data or export a report for printing or saving as PDF.</p></div></div>
+                    <section class="panel legal-reports" aria-label="Legal report exports">
+                        <div class="panel-heading"><div><h2>Assigned legal reviews</h2><p>Exports include all loaded assigned reviews, regardless of search filters. The period below uses each proposal's submitted date.</p></div></div>
+                        <div class="legal-report-filters">
+                            <label for="legalReportType">Report Type<select id="legalReportType"><option value="register">Legal Review Register</option><option value="compliance">Legal Requirements &amp; Compliance Summary</option></select></label>
+                            <label for="legalReportFrom">Period from<input id="legalReportFrom" type="date"></label>
+                            <label for="legalReportTo">Period to<input id="legalReportTo" type="date"></label>
+                        </div>
+                        <div class="legal-report-actions">
+                            <button class="secondary-btn" type="button" id="exportLegalReport">Download legal CSV</button>
+                            <button class="primary-btn" type="button" id="exportLegalPrintableReport">Export report</button>
+                        </div>
+                        <p class="legal-report-note" id="legalReportError" role="alert"></p>
+                    </section>`;
+            } else if (section === 'reports' && department === 'Engineering') {
+                html = `<div class="welcome-row"><div><h1>Engineering reports</h1><p>Download assigned review data or export a report for printing or saving as PDF.</p></div></div>
+                    <section class="panel engineering-reports" aria-label="Engineering report exports">
+                        <div class="panel-heading"><div><h2>Assigned engineering reviews</h2><p>Exports include all loaded assigned reviews, regardless of search filters. The period below uses each proposal's submitted date.</p></div></div>
+                        <div class="engineering-report-filters">
+                            <label for="engineeringReportType">Report Type<select id="engineeringReportType"><option value="review-register">Engineering Review Register</option><option value="readiness-summary">Technical Readiness Summary</option></select></label>
+                            <label for="engineeringReportFrom">Period from<input id="engineeringReportFrom" type="date"></label>
+                            <label for="engineeringReportTo">Period to<input id="engineeringReportTo" type="date"></label>
+                        </div>
+                        <div class="engineering-report-actions">
+                            <button class="secondary-btn" type="button" id="exportEngineeringReport">Download engineering CSV</button>
+                            <button class="primary-btn" type="button" id="exportPrintableEngineeringReport">Export report</button>
+                        </div>
+                        <p class="engineering-report-note" id="engineeringReportError" role="alert"></p>
                     </section>`;
             } else if (section === 'progress') {
                 html = renderApprovalProgress();
@@ -593,7 +641,9 @@ window.B2BDepartmentHead = (() => {
             `;
 
             document.getElementById('proposalDetail').innerHTML = renderProposalDetail();
-            if (department === 'Finance') {
+            // Legal's modal keeps its original (uncollapsed) layout; only Finance and
+            // Engineering have been redesigned to collapse these into disclosures.
+            if (department === 'Finance' || department === 'Engineering') {
                 document.querySelectorAll('#proposalDetail .detail-section').forEach(section => {
                     if (!['Proposal Overview', 'Approval Progress', 'Previous Comments & Approval History'].includes(section.querySelector('h3')?.textContent)) return;
                     const details = document.createElement('details');

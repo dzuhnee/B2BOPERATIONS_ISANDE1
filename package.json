@@ -9,6 +9,10 @@
   "scripts": {
     "test:hr": "node --test scripts/tests/hr-review.cjs",
     "test:finance": "node --test scripts/tests/finance-review.cjs",
+    "test:legal": "node --test scripts/tests/legal-review.cjs",
+    "test:store-manager": "node --test scripts/tests/store-manager-review.cjs",
+    "test:supply-chain": "node --test scripts/tests/supply-chain-review.cjs",
+    "test:engineering": "node --test scripts/tests/engineering-review.cjs",
     "test:finance:firestore": "firebase emulators:exec --only firestore --project demo-b2b-operations 'node --test scripts/tests/finance-firestore.cjs'"
   }
 }
