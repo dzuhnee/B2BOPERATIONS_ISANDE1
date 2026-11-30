@@ -18,7 +18,9 @@ import {
     requiredText,
     optionalText,
     wholeNumber,
-    describeError
+    describeError,
+    createWithSequence,
+    highestNumber
 } from "./role-backend.js";
 
 const COLLECTIONS = {
@@ -183,16 +185,51 @@ function isUnchangedFixture(record, key) {
         && Object.entries(fixture).every(([field, value]) => JSON.stringify(record[field]) === JSON.stringify(value));
 }
 
-async function createUnique(collectionName, id, data) {
-    return runTransaction(db, async transaction => {
-        const reference = doc(db, collectionName, id);
-        if ((await transaction.get(reference)).exists()) throw new Error('This record already exists. Review the existing item.');
-        transaction.set(reference, {...data, createdAt:new Date().toISOString(), createdBy:currentUser.email,
-            updatedAt:serverTimestamp(), updatedBy:currentUser.email});
-        return id;
-    });
+// Sequential, human-readable record ids (ASM-0001, COA-0001, ...), matching
+// the convention every other persona already uses (INC-, RDY-, DEL-, ...).
+// Assessments/coaching used to be keyed by an encodeURIComponent'd, pipe-
+// joined identity|batch|type string -- unreadable (and occasionally
+// nonsensical, e.g. a blank batch or a long employeeId makes it worse) once
+// shown as a "Record ID" in the UI or a report.
+const ID_SEQUENCES = {
+    assessments: {counter:'trainingAssessments', pattern:/^ASM-(\d+)$/, format:n=>`ASM-${String(n).padStart(4,'0')}`},
+    coaching: {counter:'trainingCoaching', pattern:/^COA-(\d+)$/, format:n=>`COA-${String(n).padStart(4,'0')}`}
+};
+function nextSequentialId(key){
+    const {pattern,format} = ID_SEQUENCES[key];
+    return format(highestNumber(records[key], pattern) + 1);
 }
-function stableId(parts) { return encodeURIComponent(parts.map(value => String(value).trim().toLowerCase()).join('|')); }
+// True only for an id produced by the old scheme (a literal "%" from
+// encodeURIComponent, or the even older "hr-" prefix) -- never for a clean
+// ASM-/COA- id or a legitimate seed/fixture id.
+const isLegacyId = id => /%|^hr-/.test(String(id));
+const migratedIds = new Set();
+// Rewrites one already-persisted legacy-id record under a fresh sequential
+// id, in a single transaction (so it's never visible as both at once),
+// preserving every original field -- including createdAt/createdBy -- so
+// the audit trail isn't rewritten to look like it was just created.
+async function migrateLegacyId(key, legacyRecord) {
+    if (migratedIds.has(legacyRecord.id)) return;
+    migratedIds.add(legacyRecord.id);
+    const collectionName = COLLECTIONS[key];
+    const {oldId, rest} = (({id, ...rest}) => ({oldId:id, rest}))(legacyRecord);
+    try {
+        const {pattern,format,counter} = ID_SEQUENCES[key];
+        await runTransaction(db, async transaction => {
+            const counterRef = doc(db, "counters", counter);
+            const counterSnap = await transaction.get(counterRef);
+            const stored = counterSnap.exists() ? Number(counterSnap.data().value) + 1 : 0;
+            const next = Math.max(Number.isFinite(stored) ? stored : 0, highestNumber(records[key], pattern) + 1);
+            const newId = format(next);
+            transaction.set(counterRef, {value:next, updatedAt:serverTimestamp(), updatedBy:currentUser.email});
+            transaction.set(doc(db, collectionName, newId), {...rest, id:newId, migratedFromId:oldId, updatedAt:serverTimestamp(), updatedBy:currentUser.email});
+            transaction.delete(doc(db, collectionName, oldId));
+        });
+    } catch (error) {
+        migratedIds.delete(legacyRecord.id);
+        console.error(`Could not clean up legacy ${collectionName} record id "${oldId}":`, error);
+    }
+}
 
 /* ---------- Backend initialization ---------- */
 
@@ -206,6 +243,7 @@ async function start() {
             records[key] = snapshot.docs.map(item => ({...item.data(), id:item.id}))
                 .filter(item => !isUnchangedFixture(item, key));
             if (key === 'batches' || key === 'sessions' || key === 'assessments') syncAssignedTrainees();
+            if (ID_SEQUENCES[key]) records[key].filter(record => isLegacyId(record.id)).forEach(record => migrateLegacyId(key, record));
             loaded.add(key);
             failures.delete(key);
             notifyData();
@@ -265,11 +303,14 @@ function syncAssignedTrainees() {
         const hrRosterNames = [...new Set(names)];
         return {...session, batchId: batch.id, hrRosterNames, roster: [...new Set([...manualRoster, ...hrRosterNames])], totalTrainees: Math.max(Number(session.totalTrainees)||0, names.length)};
     });
-    // Key and id both match createAssessment()'s own convention exactly
-    // (identity, batch NAME, training type) -- not batch id -- so a
+    // The dedup key matches createAssessment()'s own duplicate check exactly
+    // (identity, batch NAME -- not batch id -- training type), so a
     // manually-created assessment and this auto-synced placeholder can
-    // never both exist for the same trainee/batch/type, and every
-    // assessment's Record ID (manual or auto-synced) looks uniform.
+    // never both exist for the same trainee/batch/type. The placeholder's
+    // id itself is never the final record: it's shown only while the
+    // assessment is still virtual (not yet in Firestore), and saveAssessment
+    // mints a real ASM-#### id for it the moment it's actually scored --
+    // so it stays short and readable instead of an encoded identity|batch|type string.
     const currentKeys = new Set(records.assessments.map(item => `${item.employeeId || item.traineeName}|${item.batchName || ''}|${item.trainingType || ''}`.toLowerCase()));
     records.hrApplicants.forEach(applicant => {
         const batch = batchesById.get(applicant.batch);
@@ -277,7 +318,7 @@ function syncAssignedTrainees() {
         const key = `${applicant.employeeId || applicant.name}|${batch.name}|General`.toLowerCase();
         if (currentKeys.has(key)) return;
         records.assessments.push({
-            id: stableId([applicant.employeeId || applicant.name, batch.name, 'General']),
+            id: `PND-${applicant.employeeId || applicant.id}`,
             applicantId: applicant.id, employeeId: applicant.employeeId, traineeName: applicant.name,
             crewRole: applicant.position || '', batchId: batch.id, batchName: batch.name,
             trainingType: 'General', score: null, result: 'Not Assessed', status: 'Pending', remarks: ''
@@ -444,7 +485,7 @@ async function createAssessment({
     };
 
     if (records.assessments.some(item => (item.employeeId || item.traineeName).trim().toLowerCase() === (data.employeeId || data.traineeName).trim().toLowerCase() && item.batchName === data.batchName && item.trainingType === data.trainingType)) throw new Error('An assessment for this trainee, batch and training type already exists. Review the existing item.');
-    const id = await createUnique(COLLECTIONS.assessments, stableId([data.employeeId || data.traineeName, data.batchName, data.trainingType]), data);
+    const id = await createWithSequence('trainingAssessments', {counter:ID_SEQUENCES.assessments.counter, start:highestNumber(records.assessments, ID_SEQUENCES.assessments.pattern)+1, format:ID_SEQUENCES.assessments.format}, data, currentUser);
 
     await recordActivity(
         "Assessment created",
@@ -494,7 +535,16 @@ async function saveAssessment({
     };
 
     const previous = await getDoc(doc(db, COLLECTIONS.assessments, assessmentId));
-    if (!previous.exists()) throw new Error('The assessment no longer exists. Reopen the assessment list.');
+    if (!previous.exists()) {
+        // assessmentId was only ever a locally computed placeholder for an
+        // HR-assigned trainee who hadn't been formally assessed yet -- it
+        // was never written to Firestore. This is that trainee's first real
+        // assessment record, so it gets a real, sequential id now, same as
+        // one created up front through "New Assessment".
+        const newId = await createWithSequence('trainingAssessments', {counter:ID_SEQUENCES.assessments.counter, start:highestNumber(records.assessments, ID_SEQUENCES.assessments.pattern)+1, format:ID_SEQUENCES.assessments.format}, data, currentUser);
+        await recordActivity("Assessment submitted", `${data.traineeName}: ${cleanScore}% — ${result}`);
+        return {score: cleanScore, result, id: newId};
+    }
     const old = previous.data();
     if (old.status === 'Completed' && old.score === cleanScore && (old.remarks || '') === data.remarks) return {score:cleanScore,result};
     await saveRecord(
@@ -609,7 +659,7 @@ async function assignCoaching({
     };
 
     if (records.coaching.some(item => (item.employeeId || item.traineeName) === (data.employeeId || data.traineeName) && item.batchName === data.batchName && item.status !== 'Completed')) throw new Error('An active retraining plan already exists. Review that plan.');
-    const id = await createUnique(COLLECTIONS.coaching, stableId([data.employeeId || data.traineeName, data.batchName]), data);
+    const id = await createWithSequence('trainingCoaching', {counter:ID_SEQUENCES.coaching.counter, start:highestNumber(records.coaching, ID_SEQUENCES.coaching.pattern)+1, format:ID_SEQUENCES.coaching.format}, data, currentUser);
 
     await recordActivity(
         "Coaching assigned",
