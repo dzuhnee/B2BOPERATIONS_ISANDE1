@@ -183,6 +183,69 @@ service cloud.firestore {
       allow update, delete: if false; // append-only audit trail
     }
 
+    // ---------- Store Manager ----------
+    match /storeReadiness/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('requirement', 160) && shortText('evidence', 200) && shortText('remarks', 1000)
+        && request.resource.data.status in ['Pending', 'In Progress', 'Complete'];
+    }
+
+    match /storeTasks/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('task', 160) && shortText('owner', 80)
+        && request.resource.data.priority in ['Low', 'Medium', 'High']
+        && request.resource.data.status in ['Pending', 'In Progress', 'Complete'];
+    }
+
+    match /storeIssues/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('title', 160) && shortText('owner', 80) && shortText('details', 1000)
+        && request.resource.data.priority in ['Medium', 'High', 'Critical']
+        && request.resource.data.status in ['Open', 'In Progress', 'Resolved'];
+    }
+
+    match /storeIncidents/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('title', 160) && shortText('owner', 80) && shortText('details', 1000)
+        && request.resource.data.priority in ['Medium', 'High', 'Critical']
+        && request.resource.data.status in ['Open', 'In Progress', 'Resolved'];
+    }
+
+    match /storeCorrectiveActions/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('issue', 1000) && shortText('action', 1000) && shortText('responsible', 80) && shortText('remarks', 1000)
+        && request.resource.data.priority in ['Low', 'Medium', 'High', 'Critical']
+        && request.resource.data.status in ['Open', 'In Progress', 'Monitoring', 'Completed'];
+    }
+
+    match /storeClearance/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('remarks', 500)
+        && request.resource.data.status in ['Conditional Clearance', 'Full Clearance Requested'];
+    }
+
+    match /storeDailyReports/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('branch', 120) && shortText('salesSummary', 60) && shortText('managerNote', 1000)
+        && request.resource.data.salesStatus in ['Above Target', 'On Target', 'Below Target']
+        && request.resource.data.attendancePresent is int && request.resource.data.attendancePresent >= 0
+        && request.resource.data.attendanceScheduled is int && request.resource.data.attendanceScheduled >= 0;
+    }
+
+    match /storeOperationalLogs/{id} {
+      allow read: if isStoreManager() || isAreaManager() || isExecutive();
+      allow write: if isStoreManager() && stamped()
+        && shortText('activity', 500) && shortText('evidence', 80)
+        && request.resource.data.status in ['Complete', 'Normal', 'Resolved', 'Compliant', 'Action Required'];
+    }
+
     // ---------- HR Specialist ----------
     match /hrApplicants/{id} {
       allow read: if isHrSpecialist();
@@ -232,7 +295,8 @@ service cloud.firestore {
     match /counters/{name} {
       allow read, write: if (name in ['areaIncidents', 'areaCorrectiveActions'] && isAreaManager())
         || (name == 'supplyDeliveries' && isSupplyChain())
-        || (name in ['trainingBatches', 'trainingSessions'] && isStoreTrainer());
+        || (name in ['trainingBatches', 'trainingSessions'] && isStoreTrainer())
+        || (name in ['storeReadiness', 'storeTasks', 'storeIssues', 'storeIncidents'] && isStoreManager());
     }
 
     match /userSettings/{uid} {

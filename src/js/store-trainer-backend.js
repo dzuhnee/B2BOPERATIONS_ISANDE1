@@ -4,8 +4,7 @@ import { db } from "./firebase.js";
 import {
     doc,
     collection,
-    getDoc,
-    getDocs
+    getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 import {
@@ -82,93 +81,107 @@ async function createRecord(collectionName, data) {
     return reference.id;
 }
 
-/* ---------- Backend initialization ---------- */
+/* ---------- Seed data ----------
+   Seeds the trainer's six collections the first time each is empty, so the
+   dashboard never opens to a blank state. Once seeded, every row below is a
+   real Firestore document the trainer can edit like any other record. */
 
-/**
- * Starts the Store Trainer backend after verifying
- * the authenticated Firebase account.
- *
- * Empty arrays are intentional.
- * This prevents automatic creation of demo records.
- */
-async function ensureInitialAssessments() {
-    const snapshot = await getDocs(collection(db, COLLECTIONS.assessments));
+const batchSeed = [
+    { id: "TRN-2607-A", name: "Pulilan New Hire Batch A", location: "Pulilan, Bulacan", traineeCount: 12, periodLabel: "July 15–29, 2026", progress: 75, status: "Ongoing", notes: [] },
+    { id: "TRN-2607-B", name: "Pulilan New Hire Batch B", location: "Pulilan, Bulacan", traineeCount: 12, periodLabel: "July 18–August 1, 2026", progress: 60, status: "In Progress", notes: [] },
+    { id: "TRN-2607-C", name: "Pulilan New Hire Batch C", location: "Pulilan, Bulacan", traineeCount: 11, periodLabel: "July 16–30, 2026", progress: 45, status: "Needs Attention", notes: [] },
+    { id: "TRN-2606-P", name: "Pulilan Certified Batch", location: "Pulilan, Bulacan", traineeCount: 10, periodLabel: "June 25–July 10, 2026", progress: 100, status: "Completed", notes: [] }
+];
 
-    // Migrate the four existing dashboard examples only when the collection is empty.
-    // Once real assessment records exist, this migration will never overwrite them.
-    if (!snapshot.empty) return;
-
-    const initialAssessments = [
-        {
-            id: "assessment-ella-santos",
-            traineeName: "Ella Santos",
-            employeeId: "EMP-26124",
-            crewRole: "Service Crew",
-            batchName: "Pulilan New Hire Batch B",
-            trainingType: "Customer Service",
-            score: null,
-            result: "Not Assessed",
-            status: "Pending",
-            remarks: ""
-        },
-        {
-            id: "assessment-andrea-reyes",
-            traineeName: "Andrea Reyes",
-            employeeId: "EMP-26121",
-            crewRole: "Service Crew",
-            batchName: "Pulilan New Hire Batch B",
-            trainingType: "Register",
-            score: 88,
-            result: "Passed",
-            status: "Completed",
-            remarks: ""
-        },
-        {
-            id: "assessment-joshua-lim",
-            traineeName: "Joshua Lim",
-            employeeId: "EMP-26127",
-            crewRole: "Kitchen Crew",
-            batchName: "Pulilan New Hire Batch A",
-            trainingType: "Food Preparation",
-            score: 86,
-            result: "Passed",
-            status: "Completed",
-            remarks: ""
-        },
-        {
-            id: "assessment-carlo-mendoza",
-            traineeName: "Carlo Mendoza",
-            employeeId: "EMP-26118",
-            crewRole: "Kitchen Crew",
-            batchName: "Pulilan New Hire Batch B",
-            trainingType: "Dining",
-            score: 91,
-            result: "Passed",
-            status: "Completed",
-            remarks: ""
-        }
-    ];
-
-    for (const assessment of initialAssessments) {
-        const { id, ...data } = assessment;
-        await saveRecord(COLLECTIONS.assessments, id, {
-            ...data,
-            createdAt: new Date().toISOString(),
-            createdBy: currentUser.email
-        }, currentUser);
+const sessionSeed = [
+    {
+        id: "SES-2607-018",
+        name: "Kitchen Operations",
+        batchName: "Pulilan New Hire Batch A",
+        scheduleLabel: "Today, 9:00 AM",
+        status: "Completed",
+        totalTrainees: 12,
+        presentCount: 11,
+        absentCount: 1,
+        attendance: [
+            { traineeName: "Nicole Garcia", status: "Present" },
+            { traineeName: "Joshua Lim", status: "Present" },
+            { traineeName: "Paolo Cruz", status: "Absent" },
+            { traineeName: "Miguel Santos", status: "Present" },
+            { traineeName: "Bea Fernandez", status: "Present" },
+            { traineeName: "Ramon Torres", status: "Present" },
+            { traineeName: "Ella Bautista", status: "Present" },
+            { traineeName: "Kevin Aquino", status: "Present" },
+            { traineeName: "Grace Villanueva", status: "Present" },
+            { traineeName: "Mark Ramos", status: "Present" },
+            { traineeName: "Jasmine Cruz", status: "Present" },
+            { traineeName: "Louie Domingo", status: "Present" }
+        ],
+        trainerNotes: ""
+    },
+    {
+        id: "SES-2607-019",
+        name: "Customer Service Simulation",
+        batchName: "Pulilan New Hire Batch B",
+        scheduleLabel: "Today, 2:00 PM",
+        status: "Scheduled",
+        totalTrainees: 12,
+        roster: ["Andrea Reyes", "Carlo Mendoza", "Patricia Gomez", "Julian Reyes", "Samantha Lopez", "Enzo Marquez", "Faith Navarro", "Rico Salazar", "Dianne Castillo", "Aldrin Pascual", "Kristine Ocampo", "Noel Rivera"]
+    },
+    {
+        id: "SES-2607-020",
+        name: "Food Safety and Cleanliness",
+        batchName: "Pulilan New Hire Batch C",
+        scheduleLabel: "July 22, 2026, 10:00 AM",
+        status: "Upcoming",
+        totalTrainees: 11,
+        roster: ["Trisha Manalo", "Kyle Espino", "Angela Ferrer", "Vince Alonzo", "Camille Sarmiento", "Renz Buenaventura", "Joy Delos Santos", "Arnel Tolentino", "Michelle Uy", "Paul Beltran", "Ivy Cabrera"]
     }
-}
+];
+
+const assessmentSeed = [
+    { id: "assessment-ella-santos", traineeName: "Ella Santos", employeeId: "EMP-26124", crewRole: "Service Crew", batchName: "Pulilan New Hire Batch B", trainingType: "Customer Service", score: 79, result: "Reassessment Required", status: "Completed", remarks: "" },
+    { id: "assessment-andrea-reyes", traineeName: "Andrea Reyes", employeeId: "EMP-26121", crewRole: "Service Crew", batchName: "Pulilan New Hire Batch B", trainingType: "Register", score: 88, result: "Passed", status: "Completed", remarks: "" },
+    { id: "assessment-joshua-lim", traineeName: "Joshua Lim", employeeId: "EMP-26127", crewRole: "Kitchen Crew", batchName: "Pulilan New Hire Batch A", trainingType: "Food Preparation", score: 86, result: "Passed", status: "Completed", remarks: "" },
+    { id: "assessment-carlo-mendoza", traineeName: "Carlo Mendoza", employeeId: "EMP-26118", crewRole: "Kitchen Crew", batchName: "Pulilan New Hire Batch B", trainingType: "Dining", score: 91, result: "Passed", status: "Completed", remarks: "" },
+    { id: "assessment-paolo-cruz", traineeName: "Paolo Cruz", employeeId: "EMP-26125", crewRole: "Kitchen Crew", batchName: "Pulilan New Hire Batch A", trainingType: "Food Safety", score: null, result: "Not Assessed", status: "Pending", remarks: "" }
+];
+
+const certificationSeed = [
+    { id: "EMP-26118", employeeId: "EMP-26118", traineeName: "Carlo Mendoza", batchName: "Pulilan New Hire Batch B", assessmentScore: 91, crewRole: "Kitchen Crew", certificationStatus: "Certified", deploymentStatus: "Ready for Deployment" }
+];
+
+const coachingSeed = [
+    { id: "coaching-paolo-cruz", employeeId: "EMP-26125", traineeName: "Paolo Cruz", batchName: "Pulilan New Hire Batch A", plan: "Missed the Kitchen Operations session; schedule a makeup walkthrough and verify food-safety competency before batch completion.", dueDate: "2026-07-28", status: "Assigned" }
+];
+
+const activitySeed = [
+    { id: "activity-seed-1", action: "Session attendance recorded", details: "Pulilan New Hire Batch A: 11/12 present.", role: "Store Trainer" },
+    { id: "activity-seed-2", action: "Assessment submitted", details: "Andrea Reyes: 88% — Passed.", role: "Store Trainer" },
+    { id: "activity-seed-3", action: "Employee certified", details: "Carlo Mendoza is ready for deployment.", role: "Store Trainer" },
+    { id: "activity-seed-4", action: "Assessment submitted", details: "Ella Santos: 79% — Reassessment Required.", role: "Store Trainer" }
+];
+
+const SEEDS = {
+    batches: batchSeed,
+    sessions: sessionSeed,
+    assessments: assessmentSeed,
+    certifications: certificationSeed,
+    coaching: coachingSeed,
+    activities: activitySeed
+};
+
+/* ---------- Backend initialization ---------- */
 
 async function start() {
     if (started) return currentUser;
 
     currentUser = await requireRole("Store Trainer");
-    await ensureInitialAssessments();
 
     Object.entries(COLLECTIONS).forEach(([key, collectionName]) => {
         const unsubscribe = watchCollection(
             collectionName,
-            [],
+            SEEDS[key] || [],
             data => {
                 records[key] = data;
                 notifyData();
