@@ -34,7 +34,7 @@ async function saveSiteProposal(application){
             if (existing.data().submissionToken === application.submissionToken && existing.data().createdBy === auth.currentUser.uid) {
                 const persisted=existing.data();
                 const changed=Object.keys(application).filter(key=>!['workflowStatus','submittedAt','submittedDate'].includes(key)).some(key=>JSON.stringify(persisted[key])!==JSON.stringify(application[key]));
-                if(changed)throw new Error('This application was already saved with different details. Refresh applications to inspect the saved version. Your current draft is retained.');
+                if(changed)throw new Error('This application was already saved with different details. Reload the page to inspect the saved version. Your current draft is retained.');
                 return {isNew:false,application:{...persisted,id:application.id}};
             }
             throw new Error('This application ID is already in use. Your draft has been retained.');

@@ -88,17 +88,7 @@
         } else status?.remove();
     };
     search?.addEventListener('input',()=>{filterTerm=search.value.trim().toLowerCase();applyFilter();});
-    const addRefresh=()=>{
-        if(!['overview','applications','archives','recommendations'].includes(window.bdCurrentSection) || document.getElementById('bdRefreshApplications'))return;
-        const header=document.querySelector('#pageContent .page-header');if(!header)return;
-        const button=Object.assign(document.createElement('button'),{id:'bdRefreshApplications',type:'button',className:'secondary-btn',textContent:'Refresh applications'});
-        button.onclick=async()=>{
-            button.disabled=true;button.textContent='Refreshing…';
-            try{await window.bdBackend.reload();handleNavigation(window.bdCurrentSection);document.getElementById('applicationCount').textContent=businessDevelopmentData.applications.length;document.getElementById('bdArchiveCount').textContent=businessDevelopmentData.archives.length;}
-            catch(error){const message=Object.assign(document.createElement('p'),{className:'bd-error',textContent:'Refresh failed. The previous snapshot remains visible. Retry refresh before submitting or exporting.'});message.setAttribute('role','alert');header.after(message);button.disabled=false;button.textContent='Retry refresh';}
-        };header.append(button);
-    };
-    const contentObserver=new MutationObserver(()=>{contentObserver.disconnect();applyFilter();addRefresh();contentObserver.observe(document.getElementById('pageContent'),{childList:true});});
+    const contentObserver=new MutationObserver(()=>{contentObserver.disconnect();applyFilter();contentObserver.observe(document.getElementById('pageContent'),{childList:true});});
     contentObserver.observe(document.getElementById('pageContent'),{childList:true});
     document.addEventListener('click',event=>{
         if(window.bdSubmitting && (event.target.matches('.modal') || event.target.closest('[data-close-modal]'))){event.preventDefault();event.stopImmediatePropagation();}
