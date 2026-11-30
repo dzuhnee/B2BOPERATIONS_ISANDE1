@@ -69,8 +69,8 @@
 .bd-dashboard .site-card-insight { border:1px solid #dedede; background:#fafafa; }
 .bd-dashboard .site-photo-placeholder { background:#f4f4f3; color:#626262; }
 .bd-dashboard .review-btn { border-color:#7c2438; color:#7c2438; font:500 .875rem 'Poppins',sans-serif; padding:10px 14px; }
-.bd-dashboard .sidebar { background:#7c2438; }
-.bd-dashboard .nav-item em { color:#fff; background:#ffffff26; }
+/* Keep the left navigation identical to every other dashboard page. */
+.bd-dashboard .sidebar { background:linear-gradient(180deg,var(--sidebar) 0%,var(--sidebar-dark) 100%); }
 .bd-dashboard .viability-score-ring { padding:8px; }
 .bd-close-navigation { display:none; }
 @media(max-width:800px) {
