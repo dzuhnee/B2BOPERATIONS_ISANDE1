@@ -814,7 +814,7 @@ td:first-child span {
     padding:0
 }
 #workflowModal .modal-card.severity-high {
-    border-top:4px solid var(--red)
+    border:2px solid var(--red)
 }
 #workflowModal .modal-card.severity-high .modal-icon {
     background:var(--red);
