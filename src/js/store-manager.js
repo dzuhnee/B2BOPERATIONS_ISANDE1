@@ -139,7 +139,7 @@ function updateBadges(){
   const attentionBadge = document.getElementById('attentionBadge');
   if(attentionBadge) attentionBadge.textContent = loaded() ? attentionItems().length : '—';
 }
-function header(title, description, action=''){ return `<div class="welcome-row"><div><h1>${title}</h1><p>${description}</p></div>${action}</div>`; }
+function header(title, description, action='', singleLine=false){ return `<div class="welcome-row"><div><h1>${title}</h1><p${singleLine?' class="single-line"':''}>${description}</p></div>${action}</div>`; }
 function rerender(){ renderSection(activeSection); }
 
 /* Loading / error / empty-state rows, shared by every table and list so no
@@ -178,7 +178,7 @@ function overviewTemplate(){
     ['Opening clearance', clearance().status]
   ] : [];
   const banner = connectionBanner() || `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${incompleteCount} launch requirement${incompleteCount===1?'':'s'} still need${incompleteCount===1?'s':''} attention</strong><span>Complete all mandatory requirements and resolve critical issues before requesting opening clearance.</span></div><button data-open-section="readiness">Review readiness ${icon('arrow-right')}</button></div>`;
-  return `${header(`Good day, ${escapeStoreHtml(accountFirstName)}!`,`${myBranch.branchName} • ${myBranch.stage === 'post-launch' ? 'operating branch.' : 'launch preparation.'} Monitor readiness, resolve launch issues, and prepare the store for opening.`,'<div class="date-control">'+icon('calendar-days')+`<span>${todayLabel()}</span></div>`)}
+  return `${header(`Store Manager's Overview`,`Monitor readiness, resolve launch issues, and prepare the store for opening.`,'<div class="date-control">'+icon('calendar-days')+`<span>${todayLabel()}</span></div>`)}
   ${banner}
   <div class="stats-grid store">
     <article class="stat-card"><div class="stat-icon green">${icon('clipboard-check')}</div><div><span>Launch Readiness</span><strong>${loaded()&&percent!==null?`${percent}%`:'—'}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} complete`:'Not yet available'}</small></div></article>
@@ -240,7 +240,7 @@ function attentionItems(){
 }
 function attentionTemplate(){
   const list = loaded() ? attentionItems() : [];
-  return `${header('Needs Attention',`Unresolved issues, incidents, staffing gaps, and incomplete operational requirements for ${escapeStoreHtml(myBranch.branchName)}.`,'')}
+  return `${header('Needs Attention','Unresolved issues, incidents, staffing gaps, and incomplete operational requirements.','')}
   <section class="panel focus-panel"><div class="panel-heading"><div><h2>Items needing attention</h2><p>Launch issues, incidents, readiness gaps, and open post-launch requirements</p></div><span class="focus-count">${loaded()?`${list.length} open item${list.length===1?'':'s'}`:'Not yet available'}</span></div>
   <div class="attention-grid focus-grid">${
     !loaded()
@@ -261,7 +261,7 @@ function clearanceTemplate(){
     : (current.reviewUpdatedAt?'Update Conditional Review':'Save Conditional Clearance Review');
   const categoryPercent=(categories)=>{ const inCategory=readinessItems.filter(i=>categories.includes(i.category)); return inCategory.length ? Math.round(inCategory.filter(i=>i.status==='Complete').length/inCategory.length*100) : null; };
   const pct = categories => loaded() && categoryPercent(categories)!==null ? `${categoryPercent(categories)}%` : '—';
-  return `${header('Opening Clearance',`Review the ${escapeStoreHtml(myBranch.branchName)} readiness summary, record the Store Manager assessment, and submit the appropriate clearance state.`,'')}
+  return `${header('Opening Clearance','Review the readiness summary, record the Store Manager assessment, and submit the appropriate clearance state.','')}
   <div class="stats-grid store">
     <article class="stat-card"><div class="stat-icon green">${icon('wrench')}</div><div><span>Equipment & Systems</span><strong>${pct(['Equipment','Systems'])}</strong><small>Installation and testing</small></div></article>
     <article class="stat-card"><div class="stat-icon yellow">${icon('building-2')}</div><div><span>Facility</span><strong>${pct(['Facility'])}</strong><small>Signage is non-mandatory</small></div></article>
@@ -309,7 +309,7 @@ function postLaunchTemplate(){
     {title:'Corrective Actions',description:action.issue?`${escapeStoreHtml(action.issue)} • ${escapeStoreHtml(action.responsible)} • ${action.status}`:'Record the issue, corrective response, owner, target date, priority, and progress evidence.',icon:'clipboard-check',button:action.issue?'Edit':'Open'}
   ];
 
-  return `${header('Post-Launch Reports','Submit operational information required by the Area Manager without duplicating POS or ERP functions.','')}
+  return `${header('Post-Launch Reports','Submit operational information required by the Area Manager without duplicating POS or ERP functions.','',true)}
     ${unlocked?'':`<div class="alert-banner"><div class="alert-icon">${icon('lock-keyhole')}</div><div><strong>Post-launch reporting is currently locked</strong><span>${!ready?'Connecting to Firestore…':`This section becomes available once ${escapeStoreHtml(myBranch.branchName)} receives full opening clearance.`}</span></div>${ready?`<button data-open-section="clearance">Review clearance ${icon('arrow-right')}</button>`:''}</div>`}
     <div class="stats-grid store">
       <article class="stat-card"><div class="stat-icon green">${icon('file-text')}</div><div><span>Daily Operations Report</span><strong>${!ready?'—':unlocked?(report.id?'Updated':'Draft'):'Locked'}</strong><small>${!ready?'Not yet available':report.id||'Not yet submitted'}</small></div></article>
@@ -323,7 +323,7 @@ function postLaunchTemplate(){
 }
 
 function reportsTemplate(){
-  return `${header('Branch Reports','Download branch records or export a report for printing or saving as PDF. Reports cover only your assigned branch.','')}
+  return `${header('Branch Reports','Download branch records or export a report for printing or saving as PDF. Reports cover only your assigned branch.','',true)}
   <section class="panel store-reports"><div class="panel-heading"><div><h2>${escapeStoreHtml(myBranch.branchName)} reporting</h2><p>Reports include loaded records for ${escapeStoreHtml(myBranch.branchId)} within the selected period.</p></div></div>
   <div class="store-report-filters">
     <label for="storeReportType">Report Type<select id="storeReportType">

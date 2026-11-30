@@ -31,6 +31,7 @@
 .store-manager-dashboard :is(h1, h2, h3) { text-wrap: balance; overflow-wrap: anywhere; }
 .store-manager-dashboard .welcome-row h1 { font-size: var(--store-type-title); font-weight: 600; letter-spacing: -.025em; line-height: 1.25; }
 .store-manager-dashboard .welcome-row p { font-size: var(--store-type-body); line-height: 1.65; max-width: 72ch; text-wrap: pretty; }
+.store-manager-dashboard .welcome-row p.single-line { max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .store-manager-dashboard :is(.panel-heading h2, .attention-card h3, .detail-section > h3) { font-size: var(--store-type-heading); line-height: 1.4; font-weight: 600; letter-spacing: -.01em; }
 .store-manager-dashboard :is(.panel-heading p, .attention-card p) { font-size: var(--store-type-label); line-height: 1.6; color: #65564c; max-width: 70ch; text-wrap: pretty; }
 .store-manager-dashboard th { font-size: var(--store-type-meta); font-weight: 600; letter-spacing: .025em; color: #65564c; white-space: nowrap; }

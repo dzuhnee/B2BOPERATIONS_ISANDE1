@@ -23,7 +23,7 @@
   const style = document.createElement('link');
   style.rel = 'stylesheet'; style.href = 'css/product-tour.css'; document.head.append(style);
   const trigger = document.createElement('button');
-  trigger.type = 'button'; trigger.className = 'tour-launcher'; trigger.innerHTML = '<span aria-hidden="true">✦</span> Take a tour'; trigger.setAttribute('aria-label', `Take the ${role} dashboard tour`);
+  trigger.type = 'button'; trigger.className = 'tour-launcher'; trigger.textContent = 'Take a tour'; trigger.setAttribute('aria-label', `Take the ${role} dashboard tour`);
   document.querySelector('.topbar-actions')?.prepend(trigger);
   const layer = document.createElement('div');
   layer.className = 'tour-layer'; layer.hidden = true;
