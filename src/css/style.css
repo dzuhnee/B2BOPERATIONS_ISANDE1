@@ -25,6 +25,15 @@ body{
     --light:#F0ECE6;
     --shadow:0 10px 30px rgba(46,46,46,.06);
 
+    /* Neutral action palette: deep gray replaces solid red actions, light gray
+       marks secondary exports such as Download CSV. */
+    --btn-deep-gray:#42464a;
+    --btn-deep-gray-hover:#30343a;
+    --btn-light-gray:#ececec;
+    --btn-light-gray-hover:#dedede;
+    --btn-light-gray-border:#d4d4d4;
+    --btn-light-gray-text:#333333;
+
 }
 
 button{

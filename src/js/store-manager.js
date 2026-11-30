@@ -323,7 +323,7 @@ function reportsTemplate(){
   </div>
   <p class="store-report-period-help">Branch Operations Summary uses the operational log date. Incident &amp; Compliance Register uses the incident/issue reported date. Both dates are inclusive, and the branch scope is always ${escapeStoreHtml(myBranch.branchId)} only.</p>
   <div class="store-report-actions">
-    <button class="secondary-btn" id="downloadStoreCSV" type="button" ${loaded()?'':'disabled'}>Download CSV</button>
+    <button class="csv-download-btn" id="downloadStoreCSV" type="button" ${loaded()?'':'disabled'}>Download CSV</button>
     <button class="primary-btn" id="exportStoreReport" type="button" ${loaded()?'':'disabled'}>Export report</button>
   </div>
   <p id="storeReportError" role="alert">${!loaded()?(loadMessage()?escapeStoreHtml(loadMessage())+' Reload to retry.':'Loading branch records…'):''}</p>

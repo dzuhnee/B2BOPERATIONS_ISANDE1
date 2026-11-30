@@ -60,7 +60,8 @@
 .trainer-dashboard .score { flex:none; }
 @media(max-width:800px) { .trainer-dashboard .sidebar:not(.open) { visibility:hidden; } .trainer-dashboard .sidebar.open { visibility:visible; } }
 .trainer-dashboard .trainer-report-actions button { padding:10px 18px; border:1px solid #ccc; border-radius:8px; font:inherit; }
-.trainer-dashboard .trainer-report-actions .primary-btn { background:var(--red); border-color:var(--red); color:white; }
+.trainer-dashboard .trainer-report-actions .primary-btn { background:var(--btn-deep-gray); border-color:var(--btn-deep-gray); color:white; }
+.trainer-dashboard .trainer-report-actions .primary-btn:hover { background:var(--btn-deep-gray-hover); border-color:var(--btn-deep-gray-hover); }
 .trainer-dashboard .trainer-report-actions .secondary-btn { background:white; color:#555; }
 .trainer-dashboard .trainer-report-actions button:disabled { opacity:.55; cursor:not-allowed; }
 @media(max-width:800px) { .trainer-dashboard .date-control { display:flex; } .trainer-dashboard .alert-banner span { display:block; } .trainer-dashboard .branch-row .score { display:block; } }

@@ -204,7 +204,8 @@
       .report-footer span:nth-child(2) { text-align: center; }
       .report-footer span:last-child { text-align: right; }
       .page-number::after { content: "1"; }
-      .no-print { position: fixed; top: 12px; right: 12px; padding: 10px 16px; border: 0; border-radius: 7px; color: #fff; background: #7B1D1D; font-weight: 700; cursor: pointer; box-shadow: 0 3px 12px #999; }
+      .no-print { position: fixed; top: 12px; right: 12px; padding: 10px 16px; border: 0; border-radius: 7px; color: #fff; background: #42464a; font-weight: 700; cursor: pointer; box-shadow: 0 3px 12px #999; }
+      .no-print:hover { background: #30343a; }
       @media screen { body { background: #e8e8e8; padding: 12mm; } .report { width: ${orientation === 'landscape' ? '297mm' : '210mm'}; min-height: ${orientation === 'landscape' ? '210mm' : '297mm'}; margin: 0 auto; padding: 13mm 12mm 15mm; background: white; box-shadow: 0 2px 14px #bbb; } .report-footer { left: 12mm; right: 12mm; bottom: 12mm; } }
       @media print { .no-print { display: none; } .page-number::after { content: counter(page); } }
     `;

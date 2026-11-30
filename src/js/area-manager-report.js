@@ -77,7 +77,7 @@ window.AreaReports = (() => {
             </div>
             <p class="area-report-period-help">Both dates are inclusive, in Asia/Manila. The Operations Summary uses the daily report date. The Visit &amp; Follow-up Register uses the incident creation date and the corrective action due date -- see the printed report for the full definition.</p>
             <div class="area-report-actions">
-                <button class="secondary-btn" type="button" id="areaReportCSV">Download CSV</button>
+                <button class="csv-download-btn" type="button" id="areaReportCSV">Download CSV</button>
                 <button class="primary-btn" type="button" id="areaReportPrint">Print / Save as PDF</button>
             </div>
             <p id="areaReportError" role="alert" aria-live="assertive"></p>

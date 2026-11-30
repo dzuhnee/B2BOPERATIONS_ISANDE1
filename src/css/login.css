@@ -37,9 +37,9 @@
 .forgot-password{padding:0;border:0;background:none;color:#861f27;text-decoration:underline;text-underline-offset:2px;font:500 17px Poppins,sans-serif;white-space:nowrap;cursor:pointer}
 .forgot-password:hover{color:#ac2631}
 .login-message{min-height:24px;margin:10px 0 8px;color:#8b1c24;font-size:13px;line-height:1.35}
-.sign-in-button{display:flex;align-items:center;justify-content:center;gap:18px;width:100%;height:68px;border:0;border-radius:15px;background:linear-gradient(105deg,#940e20,#8b151c);color:#fff;font:600 24px Poppins,sans-serif;cursor:pointer}
+.sign-in-button{display:flex;align-items:center;justify-content:center;gap:18px;width:100%;height:68px;border:0;border-radius:15px;background:linear-gradient(105deg,#4a4e52,#363a3e);color:#fff;font:600 24px Poppins,sans-serif;cursor:pointer}
 .sign-in-button svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sign-in-button:hover{background:#76111c}
+.sign-in-button:hover{background:#30343a}
 .sign-in-button:disabled,.google-sign-in:disabled{opacity:.65;cursor:wait}
 .google-sign-in{display:flex;align-items:center;justify-content:center;gap:10px;align-self:center;margin-top:15px;padding:9px 18px;border:1px solid rgba(122,36,41,.2);border-radius:12px;background:rgba(255,255,255,.7);color:#63333a;font:500 14px Poppins,sans-serif;cursor:pointer;box-shadow:0 6px 20px rgba(96,41,45,.04)}
 .google-sign-in:hover{background:#fff}

@@ -1453,7 +1453,7 @@ td:first-child span {
     color:#555
 }
 .primary-btn {
-    background:var(--red);
+    background:var(--btn-deep-gray);
     color:white
 }
 .toast {
@@ -1760,7 +1760,7 @@ td:first-child span {
     padding:11px 16px;
     border-radius:10px;
     font-size:12px;
-    background:var(--red);
+    background:var(--btn-deep-gray);
     color:#fff
 }
 .settings-grid {
@@ -3527,7 +3527,7 @@ table td:nth-child(4)>span {
 
 /* BUTTONS (business dev) */
 .primary-btn {
-    background:var(--red);
+    background:var(--btn-deep-gray);
     color:white;
     border:none;
     padding:12px 20px;
@@ -3537,7 +3537,7 @@ table td:nth-child(4)>span {
     font-size:13px;
 }
 .primary-btn:hover {
-    background:var(--sidebar-dark);
+    background:var(--btn-deep-gray-hover);
 }
 .text-btn {
     background:none;
@@ -3854,16 +3854,16 @@ table td:nth-child(4)>span {
     gap:8px;
     min-height:40px;
     padding:9px 14px;
-    border:1px solid #7B1D1D;
+    border:1px solid var(--btn-deep-gray);
     border-radius:9px;
-    background:#7B1D1D;
+    background:var(--btn-deep-gray);
     color:#fff;
     font:600 .82rem/1 Poppins, sans-serif;
     white-space:nowrap;
     cursor:pointer;
-    box-shadow:0 4px 12px rgba(123,29,29,.18);
+    box-shadow:0 4px 12px rgba(46,46,46,.18);
 }
-.report-export-btn:hover { background:#c9132d; }
+.report-export-btn:hover { background:var(--btn-deep-gray-hover); }
 .report-export-btn span:first-child { font-size:1.15rem; line-height:.7; }
 .report-export-dialog {
     position:fixed;
@@ -4013,3 +4013,49 @@ table td:nth-child(4)>span {
     cursor: pointer;
 }
 .finance-dashboard #exportFinanceReport:hover { background: #e5dcd5; }
+
+/* Neutral export button used by every Download CSV control. */
+.csv-download-btn {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:44px;
+    padding:10px 18px;
+    border:1px solid var(--btn-light-gray-border);
+    border-radius:10px;
+    background:var(--btn-light-gray);
+    color:var(--btn-light-gray-text);
+    font:600 13px/1.2 Poppins, Arial, sans-serif;
+    white-space:nowrap;
+    cursor:pointer;
+    transition:background .2s ease, border-color .2s ease;
+}
+.csv-download-btn:hover {
+    background:var(--btn-light-gray-hover);
+    border-color:#c8c8c8;
+}
+.csv-download-btn:active { background:#d6d6d6; }
+.csv-download-btn:disabled { opacity:.55; cursor:not-allowed; }
+
+/* Page-specific action rows still need to honour the neutral CSV treatment. */
+.trainer-dashboard .trainer-report-actions .csv-download-btn {
+    padding:10px 18px;
+    border:1px solid var(--btn-light-gray-border);
+    border-radius:10px;
+    background:var(--btn-light-gray);
+    color:var(--btn-light-gray-text);
+}
+.trainer-dashboard .trainer-report-actions .csv-download-btn:hover { background:var(--btn-light-gray-hover); }
+.finance-dashboard #exportFinanceReport.csv-download-btn,
+.operations-dashboard #exportFinanceReport.csv-download-btn {
+    min-height:44px;
+    margin:0;
+    padding:10px 18px;
+    border:1px solid var(--btn-light-gray-border);
+    border-radius:10px;
+    background:var(--btn-light-gray);
+    color:var(--btn-light-gray-text);
+    font:600 13px/1.2 Poppins, Arial, sans-serif;
+}
+.finance-dashboard #exportFinanceReport.csv-download-btn:hover,
+.operations-dashboard #exportFinanceReport.csv-download-btn:hover { background:var(--btn-light-gray-hover); }

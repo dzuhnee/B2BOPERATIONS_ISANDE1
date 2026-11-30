@@ -576,7 +576,7 @@ window.B2BDepartmentHead = (() => {
                             <label for="financeReportTo">Period to<input id="financeReportTo" type="date"></label>
                         </div>
                         <div class="finance-report-actions">
-                            <button class="secondary-btn" type="button" id="exportFinanceReport">Download finance CSV</button>
+                            <button class="csv-download-btn" type="button" id="exportFinanceReport">Download finance CSV</button>
                             <button class="primary-btn" type="button" id="exportPrintableReport">Export report</button>
                         </div>
                         <p class="finance-report-note" id="financeReportError" role="alert"></p>
@@ -591,7 +591,7 @@ window.B2BDepartmentHead = (() => {
                             <label for="legalReportTo">Period to<input id="legalReportTo" type="date"></label>
                         </div>
                         <div class="legal-report-actions">
-                            <button class="secondary-btn" type="button" id="exportLegalReport">Download legal CSV</button>
+                            <button class="csv-download-btn" type="button" id="exportLegalReport">Download legal CSV</button>
                             <button class="primary-btn" type="button" id="exportLegalPrintableReport">Export report</button>
                         </div>
                         <p class="legal-report-note" id="legalReportError" role="alert"></p>
@@ -606,7 +606,7 @@ window.B2BDepartmentHead = (() => {
                             <label for="engineeringReportTo">Period to<input id="engineeringReportTo" type="date"></label>
                         </div>
                         <div class="engineering-report-actions">
-                            <button class="secondary-btn" type="button" id="exportEngineeringReport">Download engineering CSV</button>
+                            <button class="csv-download-btn" type="button" id="exportEngineeringReport">Download engineering CSV</button>
                             <button class="primary-btn" type="button" id="exportPrintableEngineeringReport">Export report</button>
                         </div>
                         <p class="engineering-report-note" id="engineeringReportError" role="alert"></p>
