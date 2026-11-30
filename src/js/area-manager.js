@@ -11,6 +11,8 @@ import {
   highestNumber, isoDate, loadSettings, logActivity, oneOf, optionalText, readSettingsForm,
   requireRole, requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
+import { db } from './firebase.js';
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const sidebar = document.getElementById('sidebar');
 const modal = document.getElementById('reviewModal');
@@ -370,8 +372,8 @@ function openDialog(kind,id){
     fields=fieldGrid(`<label>Branch<select id="areaBranch" required>${branchOptions('BR-001')}</select></label><label class="full">Area Manager Note<textarea id="areaNote" rows="5" required placeholder="Enter the observation, instruction, or follow-up..."></textarea></label>`);
   }
   if(kind==='branch-detail'){
-    const branch=branches.find(item=>item.id===id); title=branch.name; description=`${branch.id} • ${branch.region} branch overview`; saveButton.textContent='Save Branch Note';
-    fields=`<div class="area-detail-summary"><div><span>Branch Manager</span><strong>${escapeHtml(branch.manager)}</strong></div><div><span>Daily Report</span><strong>${escapeHtml(branch.report)}</strong></div><div><span>Performance</span><strong>${branch.score}%</strong></div><div><span>Status</span><strong>${escapeHtml(branch.status)}</strong></div></div><label>Area Manager Note<textarea id="areaNote" rows="5" placeholder="Add a coaching note or follow-up instruction...">${escapeHtml(branch.note)}</textarea></label>`;
+    const branch=branches.find(item=>item.id===id); title=branch.name; description=`${branch.id} • Update the branch roster details and add a management note.`; saveButton.textContent='Save Branch Details';
+    fields=fieldGrid(`<label>Branch Name<input id="areaBranchName" value="${escapeHtml(branch.name)}" required></label><label>Region<input id="areaBranchRegion" value="${escapeHtml(branch.region)}" required></label><label>Branch Manager<input id="areaBranchManager" value="${escapeHtml(branch.manager)}" required></label><label>Daily Report<input id="areaBranchReport" value="${escapeHtml(branch.report)}" required></label><label>Performance Score<input id="areaBranchScore" type="number" min="0" max="100" value="${branch.score}" required></label><label>Status<select id="areaBranchStatus"><option ${branch.status==='Strong'?'selected':''}>Strong</option><option ${branch.status==='Good'?'selected':''}>Good</option><option ${branch.status==='Needs Attention'?'selected':''}>Needs Attention</option></select></label><label class="full">Area Manager Note<textarea id="areaNote" rows="4" placeholder="Add a coaching note or follow-up instruction...">${escapeHtml(branch.note)}</textarea></label>`);
   }
   if(kind==='report-date'){
     title='Select Reporting Date'; description='Choose the operating date displayed in Daily Reports.'; saveButton.textContent='Apply Date';
@@ -477,9 +479,18 @@ async function persistWorkflow(kind,id){
     return 'Branch note saved successfully.';
   }
   if(kind==='branch-detail'){
-    const branch=findRecord(branches,id,'Branch'); const note=optionalText(value('areaNote'),'Area Manager note');
-    await saveRecord('areaBranches',branch.id,{note},session);
-    recordActivity('Branch note updated',`${branch.name} received a management note.`);
+    const branch=findRecord(branches,id,'Branch');
+    const update={
+      name:requiredText(value('areaBranchName'),'Branch name',120),
+      region:requiredText(value('areaBranchRegion'),'Region',120),
+      manager:requiredText(value('areaBranchManager'),'Branch manager',80),
+      report:requiredText(value('areaBranchReport'),'Daily report',80),
+      score:wholeNumber(value('areaBranchScore'),'Performance score',0,100),
+      status:oneOf(value('areaBranchStatus'),['Strong','Good','Needs Attention'],'Status'),
+      note:optionalText(value('areaNote'),'Area Manager note')
+    };
+    await saveRecord('areaBranches',branch.id,update,session);
+    recordActivity('Branch details updated',`${update.name} details were updated.`);
     return 'Branch details updated successfully.';
   }
   if(kind==='report-review'){
@@ -646,8 +657,51 @@ document.getElementById('logoutBtn').addEventListener('click',()=>{ localStorage
 renderSection('overview',{scroll:false});
 updateBadges();
 
+// A site application counts as a live branch once every department has approved it.
+// Business Development's workflow never writes a single top-level "Approved" field --
+// the only real signal is all four workflowStatus entries reading 'Approved'.
+const APPROVAL_DEPTS=['legal','engineering','finance','operations'];
+const isFullyApprovedSite=app=>APPROVAL_DEPTS.every(dept=>app.workflowStatus?.[dept]==='Approved');
+
+/** Creates areaBranches/{id} the first time a site clears full approval. Leaves an
+ * already-synced branch untouched so an Area Manager's edits are never overwritten. */
+async function ensureBranchFromApprovedSite(app){
+  const ref=doc(db,'areaBranches',app.id);
+  try{
+    const created=await runTransaction(db,async transaction=>{
+      const existing=await transaction.get(ref);
+      if(existing.exists()) return false;
+      transaction.set(ref,{
+        id:app.id,
+        name:app.siteName||app.location||app.id,
+        region:app.municipality||app.province||'',
+        manager:'Unassigned',
+        report:'Pending',
+        score:0,
+        status:'Needs Attention',
+        note:`Synced automatically from approved site application ${app.id}. Add the branch manager and performance details.`,
+        order:-Date.now(),
+        createdAt:serverTimestamp(),
+        createdBy:session.email,
+        updatedAt:serverTimestamp(),
+        updatedBy:session.email
+      });
+      return true;
+    });
+    if(created) recordActivity('New branch added',`${app.siteName||app.location||app.id} was added after clearing full department approval.`,'green');
+  }catch(error){
+    console.error(`Could not sync branch for approved site ${app.id}:`,error);
+  }
+}
+function watchApprovedSites(){
+  onSnapshot(collection(db,'siteApplications'),snapshot=>{
+    snapshot.docs.map(item=>({...item.data(),id:item.id})).filter(isFullyApprovedSite).forEach(ensureBranchFromApprovedSite);
+  },error=>console.error('Could not watch site applications for branch sync:',error));
+}
+
 async function connectBackend(){
   session=await requireRole('Area Manager');
+  watchApprovedSites();
   if(currentSection!=='settings') rerender(); // greeting and profile use the signed-in name
   loadSettings(session).then(settings=>{ savedSettings=settings; if(currentSection==='settings') rerender(); })
     .catch(error=>console.error('Could not load settings:',error));
