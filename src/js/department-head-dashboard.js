@@ -468,7 +468,7 @@ window.B2BDepartmentHead = (() => {
                             <p>Current stage for every assigned proposal</p>
                         </div>
                     </div>
-                    <div class="table-wrap" tabindex="0" role="region" aria-label="Proposal review table">
+                    <div class="table-wrap approval-progress-table" tabindex="0" role="region" aria-label="Proposal review table">
                         <table>
                             <thead>
                                 <tr>

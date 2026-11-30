@@ -103,6 +103,8 @@
 .area-manager-dashboard .table-wrap { overflow: auto; }
 .area-manager-dashboard .table-wrap:focus-visible { outline: 3px solid var(--red); outline-offset: -3px; }
 .area-manager-dashboard th { white-space: nowrap; color: #555; font-size: var(--area-meta-size); font-weight: 600; letter-spacing: .025em; line-height: 1.5; }
+.area-manager-dashboard .table-wrap[aria-label="Open incidents table"] th:nth-child(-n+5),
+.area-manager-dashboard .table-wrap[aria-label="Incident register table"] th:nth-child(-n+5) { text-align: center; }
 .area-manager-dashboard td { font-size: var(--area-label-size); line-height: 1.55; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .area-manager-dashboard td:first-child strong { font-size: var(--area-label-size); display: block; }
 .area-manager-dashboard td:first-child span { font-size: var(--area-meta-size); color: #555; }

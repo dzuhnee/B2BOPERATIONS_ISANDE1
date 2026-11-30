@@ -12,8 +12,9 @@
     overflow-wrap: normal;
 }
 .operations-dashboard .table-wrap .review-btn {
-    width: max-content;
+    width: 150px;
     min-height: 44px;
+    text-align: center;
     white-space: nowrap;
     overflow-wrap: normal;
     word-break: normal;

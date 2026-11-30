@@ -454,10 +454,9 @@ window.B2BDepartmentHead = (() => {
                     <div class="panel-heading">
                         <div>
                             <h2>Cross-Department Approval Progress</h2>
-                            <p>Recorded department decisions for loaded proposals. Operations approval is not overall approval or launch readiness.</p>
                         </div>
                     </div>
-                    <div class="table-wrap" tabindex="0" role="region" aria-label="Proposal review table">
+                    <div class="table-wrap approval-progress-table" tabindex="0" role="region" aria-label="Proposal review table">
                         <table>
                             <thead>
                                 <tr>
