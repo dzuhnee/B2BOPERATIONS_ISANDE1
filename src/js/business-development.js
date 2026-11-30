@@ -1576,10 +1576,10 @@ async function calculateViability(lat,lng){
 
     const user = signedInUser || businessDevelopmentData.user;
 
-    content.innerHTML = `<div class="page-header"><div><h1>Settings</h1><p class="subtitle">Manage your Business Development account and alert preferences.</p></div></div>
+    content.innerHTML = `<div class="page-header"><div><h1>Settings</h1><p class="subtitle">Manage ${user.name ? `${escapeProposalHtml(user.name)}’s` : 'your'} Business Development dashboard preferences.</p></div></div>
       <div class="settings-grid bd-settings-grid">
         <section class="panel settings-card" aria-labelledby="bdProfileTitle">
-          <div class="panel-heading"><div><h2 id="bdProfileTitle">Account Profile</h2><p>Your details in this dashboard</p></div></div>
+          <div class="panel-heading"><div><h2 id="bdProfileTitle">Profile Information</h2><p>Displayed in site applications and recommendations</p></div></div>
           <div class="settings-form">
             <label>Full Name<input type="text" autocomplete="name" value="${escapeProposalHtml(user.name || '')}"></label>
             <label>Role<input type="text" value="Business Development" disabled></label>
@@ -1589,7 +1589,7 @@ async function calculateViability(lat,lng){
           </div>
         </section>
         <section class="panel settings-card" aria-labelledby="bdNotificationsTitle">
-          <div class="panel-heading"><div><h2 id="bdNotificationsTitle">Notification Preferences</h2><p>Choose the Business Development updates you want to track</p></div></div>
+          <div class="panel-heading"><div><h2 id="bdNotificationsTitle">Notifications</h2><p>Select the expansion updates you want to track</p></div></div>
           <div class="settings-form toggles">
             <label><input type="checkbox" checked> New site application alerts</label>
             <label><input type="checkbox" checked> Viability analysis updates</label>

@@ -52,7 +52,7 @@
 .bd-dashboard .bd-settings-grid .settings-form.toggles > label { flex-direction:row; align-items:center; gap:12px; padding:12px 0; margin:0; font-weight:400; }
 .bd-dashboard .bd-settings-grid .settings-form.toggles input[type=checkbox] { flex:none; width:18px; height:18px; min-height:18px; margin:0; accent-color:var(--red); }
 .bd-dashboard .bd-settings-grid .bd-settings-note { margin:0; color:#626262; font-size:.8125rem; line-height:1.6; }
-.bd-dashboard .bd-settings-grid .save-settings { align-self:flex-start; margin-top:auto; min-width:150px; background:var(--red); color:#fff; font:600 .875rem Poppins,sans-serif; }
+.bd-dashboard .bd-settings-grid .save-settings { align-self:flex-start; margin-top:auto; min-width:150px; background:var(--btn-deep-gray); color:#fff; font:600 .875rem Poppins,sans-serif; }
 @media(max-width:900px) { .bd-dashboard .bd-settings-grid { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:700px) { .bd-dashboard .bd-settings-grid .settings-form,.bd-dashboard .bd-settings-grid .panel-heading { padding:18px; } .bd-dashboard .bd-settings-grid .save-settings { width:100%; } }
 .bd-report-controls label { display:flex; flex-direction:column; gap:6px; flex:1 1 170px; font-size:.875rem; }
