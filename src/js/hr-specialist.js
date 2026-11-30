@@ -176,7 +176,7 @@ document.getElementById('workflowForm').addEventListener('submit',async e=>{
     selected.status='Rejected';selected.history.push({event:'Rejected',date:HRUI.timestamp(),note:form.get('remarks')});subject=`reject ${selected.name}`;
   }else if(flow==='addApplicant'){
     const name=form.get('name').trim();
-    const applicant={id:`APP-${crypto.randomUUID()}`,name,position:form.get('position').trim(),branch:form.get('branch').trim(),date:form.get('date'),phone:form.get('phone').trim(),email:form.get('email').trim(),status:'New Applicant',documents:'Incomplete',interview:'—',batch:'—',certification:'Not Started',history:[{event:'Application received',date:HRUI.timestamp(),note:`Added by ${identityName()}.`}]};
+    const applicant={id:`APP-${crypto.randomUUID().split('-')[0].toUpperCase()}`,name,position:form.get('position').trim(),branch:form.get('branch').trim(),date:form.get('date'),phone:form.get('phone').trim(),email:form.get('email').trim(),status:'New Applicant',documents:'Incomplete',interview:'—',batch:'—',certification:'Not Started',history:[{event:'Application received',date:HRUI.timestamp(),note:`Added by ${identityName()}.`}]};
     data.applicants.push(applicant);subject=`add ${name} as a new applicant`;
   }else if(flow==='editApplicant'){
     selected.name=form.get('name').trim();selected.position=form.get('position').trim();selected.branch=form.get('branch').trim();selected.date=form.get('date');selected.phone=form.get('phone').trim();selected.email=form.get('email').trim();
@@ -197,7 +197,16 @@ document.getElementById('workflowForm').addEventListener('submit',async e=>{
     const batch=data.batches.find(b=>b.id===workflow.batchId),capacity=Number(form.get('capacity'));if(!batch)return;if(form.get('end')<form.get('start')){setError('End date must be on or after the start date.');return}if(capacity<batch.assigned){B2B.toast(`Capacity cannot be lower than ${batch.assigned}.`);return}
     Object.assign(batch,{name:form.get('name'),trainer:form.get('trainer'),location:form.get('location'),start:form.get('start'),end:form.get('end'),capacity});batch.status=batch.assigned>=capacity?'Full':batch.status==='Full'?'Upcoming':batch.status;subject=`update the ${batch.id} training batch`;
   }
-  await persist(before,subject);
+  const committed=await persist(before,subject);
+  // Withdrawn must persist to Firestore first (the generic commit() diff needs
+  // it still present in data.applicants to write it), then disappear from the
+  // active register immediately -- not just whenever the next snapshot arrives.
+  if(committed&&flow==='withdraw'){
+    const index=data.applicants.indexOf(selected);
+    if(index>-1)data.applicants.splice(index,1);
+    selected=null;
+    render(activeSection);
+  }
 });
 document.addEventListener('click',async e=>{
   if(saving)return;
