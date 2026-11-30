@@ -1236,70 +1236,40 @@ function pinSelectedLocation(lat,lng,address){
 
 async function searchAnalysisLocation(query){
 
+    const summary = document.getElementById("analysisSummary");
+    if(summary) summary.textContent = "Searching map data…";
 
     try{
-    
-    
-    const response =
-    await fetch(
-    
-    `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Bulacan, Philippines")}`
-    
-    );
-    
-    
-    
-    const places =
-    await response.json();
-    
-    
-    
-    if(!places.length){
-    
-    alert("Location not found");
-    
-    return;
-    
+
+        const response = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
+        );
+        if(!response.ok) throw new Error(`Location service returned ${response.status}`);
+
+        const places = await response.json();
+
+        if(!places.length){
+            if(summary) summary.textContent = "Location not found. Try a municipality, landmark, or complete address.";
+            return;
+        }
+
+        // prefer a result inside Bulacan if available, otherwise use the top match
+        const place = places.find(p => p.display_name.includes("Bulacan")) || places[0];
+
+        pinSelectedLocation(
+            parseFloat(place.lat),
+            parseFloat(place.lon),
+            place.display_name
+        );
+
+    }catch(error){
+
+        console.error("Search failed:", error);
+        if(summary) summary.textContent = "Map search is temporarily unavailable. Try again.";
+
     }
-    
-    
-    // pick first result inside Bulacan if available
-    
-    const place =
-    places.find(p =>
-    p.display_name.includes("Bulacan")
-    )
-    ||
-    places[0];
-    
-    
-    
-    pinSelectedLocation(
-    
-    parseFloat(place.lat),
-    
-    parseFloat(place.lon),
-    
-    place.display_name
-    
-    );
-    
-    
-    
-    }
-    
-    
-    catch(error){
-    
-    console.error(
-    "Search failed:",
-    error
-    );
-    
-    }
-    
-    
-    }
+
+}
 
 async function calculateViability(lat,lng){
 
@@ -1606,7 +1576,30 @@ async function calculateViability(lat,lng){
 
     const user = signedInUser || businessDevelopmentData.user;
 
-    content.innerHTML = `<div class="page-header"><div><h1>Account Profile</h1><p class="subtitle">Business Development account information.</p></div></div><section class="dashboard-section"><div class="bd-report-controls"><dl><dt>Name</dt><dd>${escapeProposalHtml(user.name || 'Not available')}</dd><dt>Role</dt><dd>Business Development</dd><dt>Email</dt><dd>${escapeProposalHtml(user.email || 'Not available')}</dd></dl><p>Profile editing and notification preferences are not connected to a persistence service in this dashboard. Contact your account administrator for changes.</p></div></section>`;
+    content.innerHTML = `<div class="page-header"><div><h1>Settings</h1><p class="subtitle">Manage your Business Development account and alert preferences.</p></div></div>
+      <div class="settings-grid bd-settings-grid">
+        <section class="panel settings-card" aria-labelledby="bdProfileTitle">
+          <div class="panel-heading"><div><h2 id="bdProfileTitle">Account Profile</h2><p>Your details in this dashboard</p></div></div>
+          <div class="settings-form">
+            <label>Full Name<input type="text" autocomplete="name" value="${escapeProposalHtml(user.name || '')}"></label>
+            <label>Role<input type="text" value="Business Development" disabled></label>
+            <label>Email Address<input type="email" autocomplete="email" value="${escapeProposalHtml(user.email || '')}"></label>
+            <p class="bd-settings-note">Changes to your name and email are saved in this browser. Contact your account administrator to update the central account.</p>
+            <button class="primary-btn compact save-settings" type="button">Save Changes</button>
+          </div>
+        </section>
+        <section class="panel settings-card" aria-labelledby="bdNotificationsTitle">
+          <div class="panel-heading"><div><h2 id="bdNotificationsTitle">Notification Preferences</h2><p>Choose the Business Development updates you want to track</p></div></div>
+          <div class="settings-form toggles">
+            <label><input type="checkbox" checked> New site application alerts</label>
+            <label><input type="checkbox" checked> Viability analysis updates</label>
+            <label><input type="checkbox" checked> Recommendation review reminders</label>
+            <label><input type="checkbox"> Weekly expansion summary</label>
+            <p class="bd-settings-note">Preferences are saved in this browser. Alert delivery is not connected to these controls.</p>
+            <button class="primary-btn compact save-settings" type="button">Update Preferences</button>
+          </div>
+        </section>
+      </div>`;
 
     B2B.icon();
     }

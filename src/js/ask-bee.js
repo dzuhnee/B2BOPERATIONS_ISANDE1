@@ -18,7 +18,7 @@
   const launcher = document.createElement('button');
   launcher.id='beeLauncher'; launcher.className='bee-launcher'; launcher.type='button'; launcher.setAttribute('aria-label','Ask Bee, your dashboard assistant');
   const beeIcon='<svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bee-wing" d="M14 12C9 4 5 7 7 12c1 2 3 3 6 3m5-3c5-8 9-5 7 0-1 2-3 3-6 3"/><path d="M16 12c-4 0-7 3-7 8s3 8 7 8 7-3 7-8-3-8-7-8Z"/><path d="M9.5 18h13m-12.5 5h12M13 11l-2-3m8 3 2-3"/></svg>';
-  launcher.innerHTML=`<span class="bee-launcher-icon">${beeIcon}</span><span>Ask Bee</span>`;
+  launcher.innerHTML=`<span class="bee-launcher-icon">${beeIcon}</span><span>Ask Bee</span><span class="bee-launcher-dot" aria-hidden="true"></span>`;
   const panel=document.createElement('section'); panel.id='beePanel'; panel.className='bee-panel'; panel.hidden=true; panel.setAttribute('aria-label',`${role} conversational assistant`);
   panel.innerHTML=`<header class="bee-header"><div class="bee-avatar" aria-hidden="true">${beeIcon}</div><div class="bee-heading"><strong>Ask Bee</strong><span>${role} assistant <i></i> Ready to help</span></div><button class="bee-close" type="button" aria-label="Close assistant">×</button></header><div class="bee-tour-slot"></div><div class="bee-messages" role="log" aria-live="polite" aria-relevant="additions"></div><div class="bee-suggestions"><button type="button" data-bee-prompt="Where should I start?">Where should I start?</button><button type="button" data-bee-prompt="Show me reports">Find reports</button></div><form class="bee-form"><label class="sr-only" for="beeInput">Ask a question</label><input id="beeInput" type="text" placeholder="Ask where to find something…" autocomplete="off" maxlength="240"><button type="submit" aria-label="Send question"><span>↑</span></button></form><p class="bee-disclaimer">I can guide you around the app. I can’t access live records.</p>`;
   document.body.append(launcher,panel);
@@ -67,7 +67,7 @@
     }
     addMessage(`I’m set up to help you navigate the ${role} dashboard. Try a section name such as “reports,” “attention,” or “${navItems[1]?.innerText.trim().replace(/\s+/g,' ') || 'overview'}.”`);
   }
-  function open(){panel.hidden=false;launcher.setAttribute('aria-expanded','true');input.focus();if(!messages.childElementCount){addMessage(`Hi! I’m Ask Bee, your ${role} guide. Ask where to find a task, or what a dashboard area is for.`);addMessage(roleGuides[role] || 'I can help you find your way around this dashboard.');}}
+  function open(){panel.hidden=false;launcher.setAttribute('aria-expanded','true');input.focus();if(!messages.childElementCount){addMessage(`Hi! I’m Bee, your ${role} guide. Ask where to find a task, or what a dashboard area is for.`);addMessage(roleGuides[role] || 'I can help you find your way around this dashboard.');}}
   function close(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();}
   launcher.setAttribute('aria-expanded','false'); launcher.addEventListener('click',open); panel.querySelector('.bee-close').addEventListener('click',close);
   panel.querySelector('.bee-form').addEventListener('submit',event=>{event.preventDefault();const text=input.value.trim();if(!text)return;addMessage(text,'user');input.value='';answer(text);});

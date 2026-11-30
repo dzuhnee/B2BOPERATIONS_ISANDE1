@@ -4,7 +4,8 @@
   },
   "devDependencies": {
     "firebase-admin": "^14.5.1",
-    "firebase-tools": "^15.37.0"
+    "firebase-tools": "^15.37.0",
+    "vercel": "^68.0.0"
   },
   "scripts": {
     "test:hr": "node --test scripts/tests/hr-review.cjs",
