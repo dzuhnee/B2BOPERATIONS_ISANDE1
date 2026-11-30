@@ -1502,7 +1502,71 @@ async function calculateViability(lat,lng){
     
     
     /* ==========================================================
-       VIABILITY BACKEND
+       INSTANT SITE SCORING
+       Derived entirely from the proposal's own inputs (rent, lot/
+       floor area, frontage, parking, road access, property type).
+       No network call and no wait: the score and every factor's
+       rule are available the moment the form is complete. The live
+       Overpass lookup below is kept only as optional bonus context
+       (nearby counts) and never blocks or changes this score.
+    ========================================================== */
+    function clampScore(value,min=0,max=100){
+        return Math.max(min,Math.min(max,Math.round(value)));
+    }
+
+    function scoreLeaseAffordability(monthlyRent,floorArea){
+        const rentPerSqm=monthlyRent/Math.max(floorArea,1);
+        const score=clampScore(94-rentPerSqm*0.055,45,96);
+        return {score,reason:`₱${Math.round(rentPerSqm).toLocaleString()}/sqm monthly rent`};
+    }
+
+    function scorePropertySuitability(floorArea,frontage,parkingSlots){
+        const score=clampScore(62+Math.min(floorArea/12,18)+Math.min(frontage,12)+Math.min(parkingSlots,8),55,98);
+        return {score,reason:`${floorArea} sqm floor area, ${frontage}m frontage, ${parkingSlots} parking slot(s)`};
+    }
+
+    const ROAD_ACCESS_TIERS={
+        "highway":{base:90,label:"Highway frontage"},
+        "major-road":{base:85,label:"Major road frontage"},
+        "secondary-road":{base:70,label:"Secondary road frontage"},
+        "inner-road":{base:55,label:"Inner road frontage"},
+        "":{base:60,label:"Road access not specified"}
+    };
+    function scoreAccessibility(roadAccess,frontage,parkingSlots){
+        const tier=ROAD_ACCESS_TIERS[roadAccess]||ROAD_ACCESS_TIERS[""];
+        const frontageBonus=Math.min(frontage/5,8);
+        const parkingBonus=Math.min(parkingSlots/2,7);
+        const score=clampScore(tier.base+frontageBonus+parkingBonus);
+        return {score,reason:`${tier.label} (+${Math.round(frontageBonus)} frontage, +${Math.round(parkingBonus)} parking)`};
+    }
+
+    const PROPERTY_TYPE_TIERS={
+        "mall-space":{base:88,label:"Mall space"},
+        "transport-hub":{base:85,label:"Transport hub"},
+        "commercial-strip":{base:78,label:"Commercial strip"},
+        "mixed-use":{base:74,label:"Mixed-use development"},
+        "standalone":{base:62,label:"Standalone building"},
+        "office-building":{base:58,label:"Office building"},
+        "":{base:65,label:"Property type not specified"}
+    };
+    function scoreFootTraffic(propertyType,frontage){
+        const tier=PROPERTY_TYPE_TIERS[propertyType]||PROPERTY_TYPE_TIERS[""];
+        const frontageBonus=Math.min(frontage/6,10);
+        const score=clampScore(tier.base+frontageBonus);
+        return {score,reason:`${tier.label} (+${Math.round(frontageBonus)} from ${frontage}m frontage)`};
+    }
+
+    function computeInstantSiteScore(inputs){
+        const lease=scoreLeaseAffordability(inputs.monthlyRent,inputs.floorArea);
+        const property=scorePropertySuitability(inputs.floorArea,inputs.frontage,inputs.parkingSlots);
+        const accessibility=scoreAccessibility(inputs.roadAccess,inputs.frontage,inputs.parkingSlots);
+        const footTraffic=scoreFootTraffic(inputs.propertyType,inputs.frontage);
+        const score=clampScore(lease.score*0.25+property.score*0.25+accessibility.score*0.25+footTraffic.score*0.25);
+        return {score,lease,property,accessibility,footTraffic};
+    }
+
+    /* ==========================================================
+       LIVE MARKET CONTEXT (optional, best-effort)
     ========================================================== */
 
 
@@ -2150,45 +2214,65 @@ async function runProposalViabilityAssessment(){
     const floor=Number(document.getElementById("floorArea")?.value||1);
     const frontage=Number(document.getElementById("frontage")?.value||0);
     const parking=Number(document.getElementById("parkingSlots")?.value||0);
+    const roadAccess=document.getElementById("roadAccess")?.value||"";
+    const propertyType=document.getElementById("propertyType")?.value||"";
     const lat=Number(document.getElementById("latitude")?.value);
     const lng=Number(document.getElementById("longitude")?.value);
 
-    const stateEl=document.getElementById("analysisState");
-    if(stateEl) stateEl.textContent="Analyzing live location data…";
-
-    let data;
-    try{
-        data=await fetchViability({lat,lng,monthlyRent:rent,floorArea:floor,frontage,parkingSlots:parking});
-        if(!['score','footTraffic','accessibility','competition'].every(key=>typeof data[key]==='number' && Number.isFinite(data[key]) && data[key]>=0 && data[key]<=100) || !['lease','property'].every(key=>data[key]==null || (typeof data[key]==='number' && Number.isFinite(data[key]) && data[key]>=0 && data[key]<=100)) || !data.counts) throw new Error('Assessment returned incomplete data.');
-    }catch(error){
-        console.error("Site viability assessment failed:",error);
-        window.bdAssessing=false;
-        if(stateEl) stateEl.textContent="Assessment failed";
-        window.bdProposalError?.('Site assessment failed. Check your connection and retry assessment.');
-        B2B.toast("Could not load live location data for this site. Try again.");
-        return;
-    }
+    const {score,lease,property,accessibility,footTraffic}=computeInstantSiteScore({monthlyRent:rent,floorArea:floor,frontage,parkingSlots:parking,roadAccess,propertyType});
 
     window.bdAssessing=false;
     if(inputKey!==window.bdAssessmentKey?.()) {window.bdProposalError?.('Site details changed during assessment. Assess the current details again.');return;}
-    const {score,footTraffic,accessibility,competition:competitors,lease=null,property=null,counts}=data;
-    currentProposalAssessment={score,footTraffic,accessibility,competitors,lease,property};
+
+    currentProposalAssessment={score,footTraffic:footTraffic.score,accessibility:accessibility.score,competitors:null,lease:lease.score,property:property.score};
     const status=score>=85?"Highly Viable":score>=70?"Moderate Potential":"Needs Further Review";
 
     const values={
         viabilityScore:score,
         viabilityStatus:status,
-        viabilityExplanation:score>=85?"Strong location and property indicators support expansion.":score>=70?"The site is viable, but selected factors need review.":"Additional validation is recommended before endorsement.",
-        footTrafficScore:`${footTraffic}/100`,accessibilityScore:`${accessibility}/100`,
-        footTrafficBreakdown:`${footTraffic}/100`,accessibilityBreakdown:`${accessibility}/100`,
-        competitorBreakdown:`${competitors}/100`,leaseBreakdown:Number.isFinite(lease)?`${lease}/100`:"—",propertyBreakdown:Number.isFinite(property)?`${property}/100`:"—",
-        competitorCount:counts.competitorCount ?? "—",mallCount:counts.mallCount ?? "—",schoolCount:counts.schoolCount ?? "—",transportCount:counts.transportCount ?? "—",analysisState:lease===null || property===null ? "Location indicators only; lease / property score unavailable" : "Assessment complete"
+        viabilityExplanation:score>=85?"Strong lease, property, and access indicators support expansion.":score>=70?"The site is viable, but selected factors need review.":"Additional validation is recommended before endorsement.",
+        footTrafficScore:`${footTraffic.score}/100`,accessibilityScore:`${accessibility.score}/100`,
+        footTrafficBreakdown:`${footTraffic.score}/100 — ${footTraffic.reason}`,
+        accessibilityBreakdown:`${accessibility.score}/100 — ${accessibility.reason}`,
+        leaseBreakdown:`${lease.score}/100 — ${lease.reason}`,
+        propertyBreakdown:`${property.score}/100 — ${property.reason}`,
+        competitorBreakdown:"Pending live map data (optional)",
+        competitorCount:"—",mallCount:"—",schoolCount:"—",transportCount:"—",
+        analysisState:"Scored instantly from site details"
     };
     Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
 
     const submit=document.getElementById("submitProposalBtn");
     if(submit) submit.disabled=false;
     B2B.toast("Site viability assessment completed.");
+
+    attachLiveMarketContext(lat,lng,inputKey);
+}
+
+// Best-effort only: nearby counts and competitor density from live OSM data,
+// shown as supplementary context. The score above never waits on this and is
+// never changed if it fails, so a flaky public map API can no longer block
+// or fail the assessment.
+async function attachLiveMarketContext(lat,lng,inputKey){
+    if(!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const stateEl=document.getElementById("analysisState");
+    try{
+        const data=await fetchViability({lat,lng});
+        if(inputKey!==window.bdAssessmentKey?.() || !data.counts) return;
+        const values={
+            competitorCount:data.counts.competitorCount ?? "—",
+            mallCount:data.counts.mallCount ?? "—",
+            schoolCount:data.counts.schoolCount ?? "—",
+            transportCount:data.counts.transportCount ?? "—",
+            competitorBreakdown:Number.isFinite(data.competition)?`${data.competition}/100 — live nearby competitor density (context only)`:"Live data unavailable"
+        };
+        Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
+        if(Number.isFinite(data.competition) && currentProposalAssessment) currentProposalAssessment.competitors=data.competition;
+        if(stateEl) stateEl.textContent="Scored instantly from site details • live map context loaded";
+    }catch(error){
+        console.error("Live market context unavailable:",error);
+        if(inputKey===window.bdAssessmentKey?.() && stateEl) stateEl.textContent="Scored instantly from site details • live map context unavailable";
+    }
 }
 
 async function submitNewSiteProposal(event){
