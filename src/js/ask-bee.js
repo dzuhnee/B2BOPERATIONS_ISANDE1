@@ -157,10 +157,10 @@
     const target=findTarget(q);
     if(target){addMessage(`For ${role}, open “${sectionLabel(target)}” to work on that.`, 'bee', target);return;}
     if(/where|start|help|do|find|navigate|what can/.test(q)){
-      const choices=navItems.slice(0,4).map(item=>item.innerText.trim().replace(/\s+/g,' ')).join(', ');
+      const choices=navItems.slice(0,4).map(sectionLabel).join(', ');
       addMessage(`I can help with ${choices || 'your dashboard sections'}, plus the role-specific areas listed in your sidebar. Try asking for a section by name, such as “Where are my reports?”`);return;
     }
-    addMessage(`That’s outside Bee-to-Bee Operations or outside what I know for the ${role} role. I can help you navigate the ${role} dashboard — try a section name such as “reports,” “attention,” or “${navItems[1]?.innerText.trim().replace(/\s+/g,' ') || 'overview'}.”`);
+    addMessage(`That’s outside Bee-to-Bee Operations or outside what I know for the ${role} role. I can help you navigate the ${role} dashboard — try a section name such as “reports,” “attention,” or “${navItems[1]?sectionLabel(navItems[1]):'overview'}.”`);
   }
   function open(){panel.hidden=false;launcher.setAttribute('aria-expanded','true');input.focus();if(!messages.childElementCount){addMessage(`Hi! I’m Bee, your ${role} guide. Ask where to find a task, or what a dashboard area is for.`);addMessage(roleGuides[role] || 'I can help you find your way around this dashboard.');}}
   function close(){panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();}
