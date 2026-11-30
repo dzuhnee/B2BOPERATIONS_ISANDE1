@@ -77,7 +77,11 @@ document.addEventListener('click',e=>{if(saving&&(e.target.closest('[data-close-
 document.addEventListener('keydown',e=>{
  const modal=document.querySelector('#workflowModal.open')||document.querySelector('#applicantModal.open');
  if(!modal)return;
- if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!saving){B2B.closeModal(modal.id);document.querySelector(`.nav-item[data-section="${activeSection}"]`)?.focus()}return}
+ if(e.key==='Escape'){
+   const openCombo=modal.querySelector('.combo-options:not([hidden])');
+   if(openCombo){e.preventDefault();e.stopImmediatePropagation();closeComboLists(null);return}
+   e.preventDefault();e.stopImmediatePropagation();if(!saving){B2B.closeModal(modal.id);document.querySelector(`.nav-item[data-section="${activeSection}"]`)?.focus()}return
+ }
  if(e.key!=='Tab')return;
  const controls=[...modal.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex="0"]')].filter(n=>!n.disabled&&n.offsetParent!==null);
  if(!controls.length)return;
@@ -137,16 +141,15 @@ function openWorkflow(flow,batchId='',payload={}){
     const branches=[...new Set(data.applicants.map(a=>a.branch).filter(Boolean))];
     title.textContent=editing?'Edit Applicant':'Add New Applicant';
     desc.textContent=editing?`Update ${target.name}'s profile information.`:'Record a new candidate into the HR register.';
+    const comboField=(name,value,placeholder,options)=>`<div class="combo-field"><input name="${name}" value="${escapeHtml(value)}" required maxlength="80" placeholder="${placeholder}" autocomplete="off"><button type="button" class="combo-toggle" aria-label="Show suggested ${name === 'position' ? 'positions' : 'branches'}" aria-expanded="false" ${options.length?'':'disabled'}><i data-lucide="chevron-down"></i></button><ul class="combo-options" role="listbox" hidden>${options.map(o=>`<li role="option"><button type="button" class="combo-option">${escapeHtml(o)}</button></li>`).join('')}</ul></div>`;
     fields.innerHTML=`<div class="form-grid">
       <label class="full">Full Name<input name="name" value="${escapeHtml(target.name)}" required maxlength="100" placeholder="e.g., Juan Dela Cruz"></label>
-      <label>Position Applied<input name="position" list="applicantPositionOptions" value="${escapeHtml(target.position)}" required maxlength="80" placeholder="e.g., Service Crew"></label>
-      <label>Preferred Branch<input name="branch" list="applicantBranchOptions" value="${escapeHtml(target.branch)}" required maxlength="80" placeholder="e.g., Pulilan, Bulacan"></label>
+      <label>Position Applied${comboField('position',target.position,'e.g., Service Crew',positions)}</label>
+      <label>Preferred Branch${comboField('branch',target.branch,'e.g., Pulilan, Bulacan',branches)}</label>
       <label>Application Date<input name="date" type="date" max="${today}" value="${escapeHtml(target.date||today)}" required></label>
       <label>Contact Number<input name="phone" type="tel" value="${escapeHtml(target.phone)}" required maxlength="20" placeholder="09XX XXX XXXX"></label>
       <label>Email Address<input name="email" type="email" value="${escapeHtml(target.email)}" required maxlength="100" placeholder="name@email.com"></label>
-    </div>
-    <datalist id="applicantPositionOptions">${positions.map(p=>`<option value="${escapeHtml(p)}">`).join('')}</datalist>
-    <datalist id="applicantBranchOptions">${branches.map(b=>`<option value="${escapeHtml(b)}">`).join('')}</datalist>`;
+    </div>`;
     submit.textContent=editing?'Save Changes':'Add Applicant';
   }else if(flow==='withdraw'){
     if(!selected)return;
@@ -208,7 +211,31 @@ document.getElementById('workflowForm').addEventListener('submit',async e=>{
     render(activeSection);
   }
 });
+function closeComboLists(exceptField){
+  document.querySelectorAll('.combo-field').forEach(field=>{
+    if(field===exceptField)return;
+    field.querySelector('.combo-options')?.setAttribute('hidden','');
+    field.querySelector('.combo-toggle')?.setAttribute('aria-expanded','false');
+  });
+}
 document.addEventListener('click',async e=>{
+  const comboToggle=e.target.closest('.combo-toggle');
+  if(comboToggle){
+    const field=comboToggle.closest('.combo-field'),list=field.querySelector('.combo-options'),willOpen=list.hasAttribute('hidden');
+    closeComboLists(field);
+    if(willOpen){list.removeAttribute('hidden');comboToggle.setAttribute('aria-expanded','true')}
+    else{list.setAttribute('hidden','');comboToggle.setAttribute('aria-expanded','false')}
+    return;
+  }
+  const comboOption=e.target.closest('.combo-option');
+  if(comboOption){
+    const field=comboOption.closest('.combo-field'),input=field.querySelector('input');
+    input.value=comboOption.textContent;
+    closeComboLists(null);
+    input.focus();
+    return;
+  }
+  closeComboLists(null);
   if(saving)return;
   const view=e.target.closest('.applicant-view');if(view)applicantDetail(view.dataset.id);
   const documentButton=e.target.closest('.view-document');if(documentButton)openWorkflow('document','',{name:documentButton.dataset.document,status:documentButton.dataset.status});

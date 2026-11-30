@@ -961,10 +961,10 @@ function handleNavigation(section){
         </div>
 
         <div class="driver-grid">
-            <div class="driver-card"><i data-lucide="coffee"></i><span>Competitors</span><strong id="analysisCompetitorCount">—</strong></div>
-            <div class="driver-card"><i data-lucide="shopping-bag"></i><span>Malls / Retail</span><strong id="analysisMallCount">—</strong></div>
-            <div class="driver-card"><i data-lucide="school"></i><span>Schools</span><strong id="analysisSchoolCount">—</strong></div>
-            <div class="driver-card"><i data-lucide="bus-front"></i><span>Transport</span><strong id="analysisTransportCount">—</strong></div>
+            <div class="driver-card"><i data-lucide="coffee"></i><span>Competitors</span><strong id="analysisCompetitorCount">—</strong><ul class="nearby-places-list" id="analysisCompetitorPlaces"></ul></div>
+            <div class="driver-card"><i data-lucide="shopping-bag"></i><span>Malls / Retail</span><strong id="analysisMallCount">—</strong><ul class="nearby-places-list" id="analysisMallPlaces"></ul></div>
+            <div class="driver-card"><i data-lucide="school"></i><span>Schools</span><strong id="analysisSchoolCount">—</strong><ul class="nearby-places-list" id="analysisSchoolPlaces"></ul></div>
+            <div class="driver-card"><i data-lucide="bus-front"></i><span>Transport</span><strong id="analysisTransportCount">—</strong><ul class="nearby-places-list" id="analysisTransportPlaces"></ul></div>
         </div>
 
         <p class="demo-data-note">Live map data is supplementary context only and does not affect the viability score above.</p>
@@ -1299,6 +1299,17 @@ async function calculateViability(lat,lng){
         return value===null || value===undefined ? "Unavailable" : String(value);
     }
 
+    // `names` is a representative sample (see PLACES_DISPLAY_LIMIT in
+    // api/viability.js), not necessarily every match -- `totalCount` (the
+    // real count the score used) drives the "+N more" line.
+    function renderNearbyPlacesList(listEl,names,totalCount){
+        if(!listEl) return;
+        if(!Array.isArray(names) || names.length===0){ listEl.innerHTML=""; return; }
+        const extra=typeof totalCount==="number" ? totalCount-names.length : 0;
+        listEl.innerHTML=names.map(name=>`<li>${escapeProposalHtml(name)}</li>`).join("")
+            +(extra>0?`<li class="nearby-places-more">+${extra} more</li>`:"");
+    }
+
     function liveContextStateSummary(counts){
         const entries=Object.values(counts);
         const failedCount=entries.filter(v=>v===null||v===undefined).length;
@@ -1344,6 +1355,11 @@ async function calculateViability(lat,lng){
             };
             Object.entries(fields).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
 
+            renderNearbyPlacesList(document.getElementById("analysisCompetitorPlaces"),data.places?.competitorCount,data.counts.competitorCount);
+            renderNearbyPlacesList(document.getElementById("analysisMallPlaces"),data.places?.mallCount,data.counts.mallCount);
+            renderNearbyPlacesList(document.getElementById("analysisSchoolPlaces"),data.places?.schoolCount,data.counts.schoolCount);
+            renderNearbyPlacesList(document.getElementById("analysisTransportPlaces"),data.places?.transportCount,data.counts.transportCount);
+
             const summary=liveContextStateSummary({
                 competitorCount:data.counts.competitorCount,
                 mallCount:data.counts.mallCount,
@@ -1356,6 +1372,9 @@ async function calculateViability(lat,lng){
             if(!isCurrent()) return;
             ["analysisCompetitorCount","analysisMallCount","analysisSchoolCount","analysisTransportCount"].forEach(id=>{
                 const e=document.getElementById(id); if(e) e.textContent="Unavailable";
+            });
+            ["analysisCompetitorPlaces","analysisMallPlaces","analysisSchoolPlaces","analysisTransportPlaces"].forEach(id=>{
+                const e=document.getElementById(id); if(e) e.innerHTML="";
             });
             if(stateEl){ stateEl.textContent="Live map context unavailable — tap to retry"; setLiveStateRetryable(stateEl,true,()=>attachAnalysisLiveContext(lat,lng)); }
         }
@@ -2211,6 +2230,9 @@ async function runProposalViabilityAssessment(){
         analysisState:"Scored instantly from site details"
     };
     Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
+    ["competitorPlaces","mallPlaces","schoolPlaces","transportPlaces"].forEach(id=>{
+        const e=document.getElementById(id); if(e) e.innerHTML="";
+    });
 
     const submit=document.getElementById("submitProposalBtn");
     if(submit) submit.disabled=false;
@@ -2250,6 +2272,11 @@ async function attachLiveMarketContext(lat,lng,inputKey){
         Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
         if(competitorKnown && currentProposalAssessment) currentProposalAssessment.competitors=data.competition;
 
+        renderNearbyPlacesList(document.getElementById("competitorPlaces"),data.places?.competitorCount,data.counts.competitorCount);
+        renderNearbyPlacesList(document.getElementById("mallPlaces"),data.places?.mallCount,data.counts.mallCount);
+        renderNearbyPlacesList(document.getElementById("schoolPlaces"),data.places?.schoolCount,data.counts.schoolCount);
+        renderNearbyPlacesList(document.getElementById("transportPlaces"),data.places?.transportCount,data.counts.transportCount);
+
         const summary=liveContextStateSummary({
             competitorCount:data.counts.competitorCount,
             mallCount:data.counts.mallCount,
@@ -2265,6 +2292,9 @@ async function attachLiveMarketContext(lat,lng,inputKey){
         if(inputKey!==window.bdAssessmentKey?.()) return;
         ["competitorCount","mallCount","schoolCount","transportCount"].forEach(id=>{
             const e=document.getElementById(id); if(e) e.textContent="Unavailable";
+        });
+        ["competitorPlaces","mallPlaces","schoolPlaces","transportPlaces"].forEach(id=>{
+            const e=document.getElementById(id); if(e) e.innerHTML="";
         });
         const breakdownEl=document.getElementById("competitorBreakdown");
         if(breakdownEl) breakdownEl.textContent="Unavailable";

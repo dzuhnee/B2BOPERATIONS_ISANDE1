@@ -9,7 +9,47 @@
 .hr-dashboard .hr-section-actions { display: flex; justify-content: flex-end; }
 .hr-dashboard .hr-section-actions button { width: auto; min-height: 44px; }
 .hr-dashboard .hr-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.hr-dashboard .hr-header-actions button { width: auto; min-height: 44px; white-space: nowrap; }
+.hr-dashboard .hr-header-actions button { width: auto; min-height: 44px; white-space: nowrap; border-radius: 10px; }
+.hr-dashboard .combo-field { position: relative; }
+.hr-dashboard .combo-field input { padding-right: 40px; }
+.hr-dashboard .combo-toggle {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    bottom: 1px;
+    width: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: #777;
+    border-radius: 0 9px 9px 0;
+}
+.hr-dashboard .combo-toggle:hover { background: #f1eeeb; }
+.hr-dashboard .combo-toggle svg { width: 16px; height: 16px; }
+.hr-dashboard .combo-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.hr-dashboard .combo-toggle:disabled { opacity: .35; cursor: not-allowed; }
+.hr-dashboard .combo-toggle:disabled:hover { background: transparent; }
+.hr-dashboard .combo-options {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 220px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    box-shadow: 0 10px 24px rgba(0,0,0,.14);
+}
+.hr-dashboard .combo-options[hidden] { display: none; }
+.hr-dashboard .combo-options li { margin: 0; padding: 0; }
+.hr-dashboard .combo-option { display: block; width: 100%; text-align: left; padding: 9px 10px; border-radius: 7px; background: transparent; color: inherit; font-size: var(--hr-label-size); }
+.hr-dashboard .combo-option:hover, .hr-dashboard .combo-option:focus-visible { background: #f1eeeb; }
 .hr-dashboard :is(.welcome-row, .stats-grid, .alert-banner) { margin: 0; }
 .hr-dashboard .welcome-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
 .hr-dashboard .welcome-row > div:first-child { flex: 1; min-width: 0; }

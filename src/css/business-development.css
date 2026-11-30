@@ -144,4 +144,8 @@
 .bd-dashboard .step-dot.is-done { background:var(--red); animation:none; }
 @keyframes bdDotPulse { 0% { box-shadow:0 0 0 0 rgba(246,183,60,.55); } 70% { box-shadow:0 0 0 6px rgba(246,183,60,0); } 100% { box-shadow:0 0 0 0 rgba(246,183,60,0); } }
 .bd-dashboard .analysis-state.is-retryable { cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.bd-dashboard .nearby-places-list { list-style:none; margin:8px 0 0; padding:0; max-height:140px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+.bd-dashboard .nearby-places-list:empty { display:none; }
+.bd-dashboard .nearby-places-list li { font-size:.75rem; line-height:1.4; color:#555; text-align:left; overflow-wrap:anywhere; }
+.bd-dashboard .nearby-places-list li.nearby-places-more { color:#8a8a8a; font-style:italic; }
 .bd-dashboard .analysis-state.is-retryable:hover { color:var(--red); }

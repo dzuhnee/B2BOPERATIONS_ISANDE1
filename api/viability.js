@@ -41,22 +41,32 @@ function clamp(value, min, max) {
 // A combined query fails (or is slow) as a whole on the public Overpass
 // instances; splitting means a failure for "malls" no longer also blows up
 // "schools", "competitors", etc.
+// The four categories shown in the Live Nearby Context UI fetch full
+// elements ("out body") instead of a bare count, so a name is available for
+// each one when Overpass is used (Geoapify is primary; see
+// queryGeoapifyCategory). roadCount/majorRoadCount are score-only internals
+// never shown in that UI, so they keep the cheaper "out count" form.
 const CATEGORY_QUERIES = {
-    schoolCount: (lat, lng) => `[out:json][timeout:10];node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"];out count;`,
-    mallCount: (lat, lng) => `[out:json][timeout:10];(node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];way(around:800,${lat},${lng})[landuse=retail];);out count;`,
-    competitorCount: (lat, lng) => `[out:json][timeout:10];node(around:500,${lat},${lng})[shop~"^(convenience|supermarket)$"];out count;`,
-    transportCount: (lat, lng) => `[out:json][timeout:10];(node(around:400,${lat},${lng})[highway=bus_stop];node(around:400,${lat},${lng})[railway~"^(station|halt)$"];node(around:400,${lat},${lng})[amenity=bus_station];);out count;`,
+    schoolCount: (lat, lng) => `[out:json][timeout:10];node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"];out body;`,
+    mallCount: (lat, lng) => `[out:json][timeout:10];(node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];way(around:800,${lat},${lng})[landuse=retail];);out body;`,
+    competitorCount: (lat, lng) => `[out:json][timeout:10];node(around:500,${lat},${lng})[shop~"^(convenience|supermarket)$"];out body;`,
+    transportCount: (lat, lng) => `[out:json][timeout:10];(node(around:400,${lat},${lng})[highway=bus_stop];node(around:400,${lat},${lng})[railway~"^(station|halt)$"];node(around:400,${lat},${lng})[amenity=bus_station];);out body;`,
     roadCount: (lat, lng) => `[out:json][timeout:10];way(around:300,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk|residential|unclassified|service)$"];out count;`,
     majorRoadCount: (lat, lng) => `[out:json][timeout:10];way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"];out count;`
 };
 
 const REQUEST_TIMEOUT_MS = 6000;
 
-// Throws on anything that isn't a trustworthy count: a non-2xx status, a
+// Named places are shown in the Live Nearby Context UI as a representative
+// sample, not an exhaustive list -- the count (which always reflects every
+// matching place, not just the ones listed here) is what the score uses.
+const PLACES_DISPLAY_LIMIT = 15;
+
+// Throws on anything that isn't a trustworthy result: a non-2xx status, a
 // body that isn't JSON, an Overpass "remark" error (Overpass returns 200
 // with a remark field when a query fails server-side, e.g. rate limiting or
-// an internal timeout), or a missing/malformed count element. Promise.any
-// below only ever resolves with a real number as a result of this.
+// an internal timeout), or a missing/malformed elements array. Promise.any
+// below only ever resolves with a real {count, places} as a result of this.
 async function queryCategoryAtEndpoint(endpoint, category, lat, lng) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -85,11 +95,22 @@ async function queryCategoryAtEndpoint(endpoint, category, lat, lng) {
         }
 
         if (json.remark) throw new Error(`${endpoint} returned a remark error: ${json.remark}`);
-        if (!Array.isArray(json.elements) || json.elements[0]?.type !== "count" || json.elements[0]?.tags?.total === undefined) {
+        if (!Array.isArray(json.elements)) {
             throw new Error(`${endpoint} returned an unexpected shape: ${JSON.stringify(json).slice(0, 200)}`);
         }
 
-        return Number(json.elements[0].tags.total);
+        // roadCount/majorRoadCount use "out count;" (a single count-type
+        // pseudo-element); the other categories use "out body;" (the real
+        // matching elements, so a name is available for each).
+        if (json.elements[0]?.type === "count") {
+            if (json.elements[0]?.tags?.total === undefined) {
+                throw new Error(`${endpoint} returned an unexpected shape: ${JSON.stringify(json).slice(0, 200)}`);
+            }
+            return { count: Number(json.elements[0].tags.total), places: [] };
+        }
+
+        const places = json.elements.map(element => element.tags?.name).filter(Boolean).slice(0, PLACES_DISPLAY_LIMIT);
+        return { count: json.elements.length, places };
     } catch (error) {
         throw new Error(error.name === "AbortError" ? `${endpoint} timed out after ${REQUEST_TIMEOUT_MS}ms` : error.message);
     } finally {
@@ -133,7 +154,8 @@ async function queryGeoapifyCategory(category, lat, lng) {
         if (!response.ok) throw new Error(`Geoapify responded with ${response.status}`);
         const json = await response.json();
         if (!Array.isArray(json?.features)) throw new Error("Geoapify returned no valid features list");
-        return json.features.length;
+        const places = json.features.map(feature => feature.properties?.name).filter(Boolean).slice(0, PLACES_DISPLAY_LIMIT);
+        return { count: json.features.length, places };
     } catch (error) {
         throw new Error(error.name === "AbortError" ? `Geoapify timed out after ${REQUEST_TIMEOUT_MS}ms` : error.message);
     } finally {
@@ -142,7 +164,10 @@ async function queryGeoapifyCategory(category, lat, lng) {
 }
 
 async function getCategoryCount(cache, category, lat, lng) {
-    const key = `count:${category}:${lat.toFixed(4)}:${lng.toFixed(4)}`;
+    // "v2" because the cached value's shape changed from a bare number to
+    // {count, places} -- a new prefix avoids misreading a stale pre-change
+    // entry during its remaining TTL.
+    const key = `countv2:${category}:${lat.toFixed(4)}:${lng.toFixed(4)}`;
     const cached = await cache.get(key);
     if (cached !== null && cached !== undefined) return cached;
 
@@ -175,13 +200,19 @@ async function fetchNearbyCounts(lat, lng) {
     const categories = Object.keys(CATEGORY_QUERIES);
 
     const values = await Promise.all(categories.map(category => getCategoryCount(cache, category, lat, lng)));
-    const counts = Object.fromEntries(categories.map((category, index) => [category, values[index]]));
+    const counts = {};
+    const places = {};
+    categories.forEach((category, index) => {
+        const value = values[index];
+        counts[category] = value === null ? null : value.count;
+        places[category] = value === null ? null : value.places;
+    });
 
     if (categories.every(category => counts[category] === null)) {
         throw new Error("All categories failed on every Overpass mirror.");
     }
 
-    return counts;
+    return { counts, places };
 }
 
 function scoreLocation(counts) {
@@ -227,7 +258,7 @@ module.exports = async function handler(req, res) {
     }
 
     try {
-        const counts = await fetchNearbyCounts(lat, lng);
+        const { counts, places } = await fetchNearbyCounts(lat, lng);
         // scoreLocation's formula is unchanged; a category that failed on every
         // mirror (null) is treated as 0 for this calculation only, the same way
         // a confirmed zero nearby would be. The raw counts below -- which keep
@@ -259,7 +290,13 @@ module.exports = async function handler(req, res) {
             competition: location.competition,
             lease,
             property,
-            counts
+            counts,
+            places: {
+                schoolCount: places.schoolCount,
+                mallCount: places.mallCount,
+                competitorCount: places.competitorCount,
+                transportCount: places.transportCount
+            }
         });
     } catch (error) {
         console.error("Viability lookup failed:", error);
