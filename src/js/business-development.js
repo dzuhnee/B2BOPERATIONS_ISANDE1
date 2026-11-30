@@ -951,6 +951,13 @@ function handleNavigation(section){
 
     }
 
+// Number("") is 0, not NaN -- reading a blank coordinate field with plain
+// Number(el.value) silently produces a "valid" (0,0) location instead of
+// "no location selected yet". This returns NaN for blank/missing instead.
+function parseCoordinateField(id){
+    const raw=document.getElementById(id)?.value;
+    return raw===undefined || raw===null || raw===""? NaN : Number(raw);
+}
 
 function pinSelectedLocation(lat,lng,address){
 
@@ -1064,8 +1071,8 @@ async function reverseAnalysisLocation(lat,lng){
 
         document.getElementById("calculateAnalysisBtn")?.addEventListener("click",()=>{
             calculateViability(
-                Number(document.getElementById("analysisLatitude")?.value),
-                Number(document.getElementById("analysisLongitude")?.value)
+                parseCoordinateField("analysisLatitude"),
+                parseCoordinateField("analysisLongitude")
             );
         });
     }
@@ -1134,7 +1141,11 @@ function setViabilityStepState(step, state){
     }
 }
 
+let analysisLiveContextToken=0;
+
 async function calculateViability(lat,lng){
+
+    const requestToken=++analysisLiveContextToken;
 
     const scoreElement = document.getElementById("analysisScore");
     const summary = document.getElementById("analysisSummary");
@@ -1193,7 +1204,7 @@ async function calculateViability(lat,lng){
 
     if(progressWrap) setTimeout(()=>{ progressWrap.hidden = true; },500);
 
-    attachAnalysisLiveContext(lat,lng);
+    attachAnalysisLiveContext(lat,lng,requestToken);
     }
     
     
@@ -1250,25 +1261,72 @@ async function calculateViability(lat,lng){
         card.hidden=false;
     }
 
-    async function attachAnalysisLiveContext(lat,lng){
-        if(!Number.isFinite(lat)||!Number.isFinite(lng)) return;
+    // "—" means "never requested". "Unavailable" means the request ran and
+    // that category's live data could not be confirmed. "0" is only ever
+    // shown when Overpass actually returned a confirmed zero.
+    function liveContextCountText(value){
+        return value===null || value===undefined ? "Unavailable" : String(value);
+    }
+
+    function liveContextStateSummary(counts){
+        const entries=Object.values(counts);
+        const failedCount=entries.filter(v=>v===null||v===undefined).length;
+        if(failedCount===0) return {text:"Live map context loaded",retry:false};
+        if(failedCount===entries.length) return {text:"Live map context unavailable — tap to retry",retry:true};
+        return {text:`Live map context partially loaded — ${failedCount} of ${entries.length} categories unavailable, tap to retry`,retry:true};
+    }
+
+    function setLiveStateRetryable(stateEl,retryable,onRetry){
+        if(!stateEl) return;
+        stateEl.classList.toggle("is-retryable",retryable);
+        stateEl.onclick=retryable?onRetry:null;
+        stateEl.tabIndex=retryable?0:-1;
+        stateEl.setAttribute("role",retryable?"button":"status");
+    }
+
+    // requestToken defaults to claiming a fresh token when called directly (e.g.
+    // from the retry click), and is passed explicitly by calculateViability so a
+    // slow, now-stale call can't overwrite a newer one's result (two rapid
+    // Calculate clicks, or a retry fired while an earlier attempt is still in
+    // flight).
+    async function attachAnalysisLiveContext(lat,lng,requestToken=++analysisLiveContextToken){
         const stateEl=document.getElementById("analysisLiveState");
-        if(stateEl) stateEl.textContent="Loading live map context…";
+        const isCurrent=()=>requestToken===analysisLiveContextToken;
+
+        if(!Number.isFinite(lat)||!Number.isFinite(lng)){
+            if(stateEl){ stateEl.textContent="Select a location above to load live map context"; setLiveStateRetryable(stateEl,false); }
+            return;
+        }
+
+        if(stateEl){ stateEl.textContent="Loading live map context…"; setLiveStateRetryable(stateEl,false); }
 
         try{
             const data=await fetchViability({lat,lng});
-            if(!data.counts) return;
+            if(!isCurrent()) return;
+            if(!data.counts) throw new Error("Viability response is missing counts.");
+
             const fields={
-                analysisCompetitorCount:data.counts.competitorCount ?? "—",
-                analysisMallCount:data.counts.mallCount ?? "—",
-                analysisSchoolCount:data.counts.schoolCount ?? "—",
-                analysisTransportCount:data.counts.transportCount ?? "—"
+                analysisCompetitorCount:liveContextCountText(data.counts.competitorCount),
+                analysisMallCount:liveContextCountText(data.counts.mallCount),
+                analysisSchoolCount:liveContextCountText(data.counts.schoolCount),
+                analysisTransportCount:liveContextCountText(data.counts.transportCount)
             };
             Object.entries(fields).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
-            if(stateEl) stateEl.textContent="Live map context loaded";
+
+            const summary=liveContextStateSummary({
+                competitorCount:data.counts.competitorCount,
+                mallCount:data.counts.mallCount,
+                schoolCount:data.counts.schoolCount,
+                transportCount:data.counts.transportCount
+            });
+            if(stateEl){ stateEl.textContent=summary.text; setLiveStateRetryable(stateEl,summary.retry,()=>attachAnalysisLiveContext(lat,lng)); }
         }catch(error){
             console.error("Live market context unavailable:",error);
-            if(stateEl) stateEl.textContent="Live map context unavailable — score above is unaffected";
+            if(!isCurrent()) return;
+            ["analysisCompetitorCount","analysisMallCount","analysisSchoolCount","analysisTransportCount"].forEach(id=>{
+                const e=document.getElementById(id); if(e) e.textContent="Unavailable";
+            });
+            if(stateEl){ stateEl.textContent="Live map context unavailable — tap to retry"; setLiveStateRetryable(stateEl,true,()=>attachAnalysisLiveContext(lat,lng)); }
         }
     }
     
@@ -1991,8 +2049,8 @@ async function runProposalViabilityAssessment(){
     const parking=Number(document.getElementById("parkingSlots")?.value||0);
     const roadAccess=document.getElementById("roadAccess")?.value||"";
     const propertyType=document.getElementById("propertyType")?.value||"";
-    const lat=Number(document.getElementById("latitude")?.value);
-    const lng=Number(document.getElementById("longitude")?.value);
+    const lat=parseCoordinateField("latitude");
+    const lng=parseCoordinateField("longitude");
 
     const {score,lease,property,accessibility,footTraffic}=computeInstantSiteScore({monthlyRent:rent,floorArea:floor,frontage,parkingSlots:parking,roadAccess,propertyType});
 
@@ -2029,24 +2087,53 @@ async function runProposalViabilityAssessment(){
 // never changed if it fails, so a flaky public map API can no longer block
 // or fail the assessment.
 async function attachLiveMarketContext(lat,lng,inputKey){
-    if(!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     const stateEl=document.getElementById("analysisState");
+
+    if(!Number.isFinite(lat) || !Number.isFinite(lng)){
+        if(stateEl) stateEl.textContent="Scored instantly from site details • select a location to load live map context";
+        return;
+    }
+
+    if(stateEl) stateEl.textContent="Scored instantly from site details • loading live map context…";
+
     try{
         const data=await fetchViability({lat,lng});
-        if(inputKey!==window.bdAssessmentKey?.() || !data.counts) return;
+        if(inputKey!==window.bdAssessmentKey?.()) return;
+        if(!data.counts) throw new Error("Viability response is missing counts.");
+
+        const competitorKnown=data.counts.competitorCount!==null && data.counts.competitorCount!==undefined;
         const values={
-            competitorCount:data.counts.competitorCount ?? "—",
-            mallCount:data.counts.mallCount ?? "—",
-            schoolCount:data.counts.schoolCount ?? "—",
-            transportCount:data.counts.transportCount ?? "—",
-            competitorBreakdown:Number.isFinite(data.competition)?`${data.competition}/100 — live nearby competitor density (context only)`:"Live data unavailable"
+            competitorCount:liveContextCountText(data.counts.competitorCount),
+            mallCount:liveContextCountText(data.counts.mallCount),
+            schoolCount:liveContextCountText(data.counts.schoolCount),
+            transportCount:liveContextCountText(data.counts.transportCount),
+            competitorBreakdown:competitorKnown?`${data.competition}/100 — live nearby competitor density (context only)`:"Unavailable"
         };
         Object.entries(values).forEach(([id,value])=>{const e=document.getElementById(id);if(e)e.textContent=value;});
-        if(Number.isFinite(data.competition) && currentProposalAssessment) currentProposalAssessment.competitors=data.competition;
-        if(stateEl) stateEl.textContent="Scored instantly from site details • live map context loaded";
+        if(competitorKnown && currentProposalAssessment) currentProposalAssessment.competitors=data.competition;
+
+        const summary=liveContextStateSummary({
+            competitorCount:data.counts.competitorCount,
+            mallCount:data.counts.mallCount,
+            schoolCount:data.counts.schoolCount,
+            transportCount:data.counts.transportCount
+        });
+        if(stateEl){
+            stateEl.textContent=`Scored instantly from site details • ${summary.text.charAt(0).toLowerCase()}${summary.text.slice(1)}`;
+            setLiveStateRetryable(stateEl,summary.retry,()=>attachLiveMarketContext(lat,lng,inputKey));
+        }
     }catch(error){
         console.error("Live market context unavailable:",error);
-        if(inputKey===window.bdAssessmentKey?.() && stateEl) stateEl.textContent="Scored instantly from site details • live map context unavailable";
+        if(inputKey!==window.bdAssessmentKey?.()) return;
+        ["competitorCount","mallCount","schoolCount","transportCount"].forEach(id=>{
+            const e=document.getElementById(id); if(e) e.textContent="Unavailable";
+        });
+        const breakdownEl=document.getElementById("competitorBreakdown");
+        if(breakdownEl) breakdownEl.textContent="Unavailable";
+        if(stateEl){
+            stateEl.textContent="Scored instantly from site details • live map context unavailable — tap to retry";
+            setLiveStateRetryable(stateEl,true,()=>attachLiveMarketContext(lat,lng,inputKey));
+        }
     }
 }
 

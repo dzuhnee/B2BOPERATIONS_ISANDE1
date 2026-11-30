@@ -140,3 +140,5 @@
 .bd-dashboard .step-dot.is-active { background:#f6b73c; animation:bdDotPulse 1s ease-out infinite; }
 .bd-dashboard .step-dot.is-done { background:var(--red); animation:none; }
 @keyframes bdDotPulse { 0% { box-shadow:0 0 0 0 rgba(246,183,60,.55); } 70% { box-shadow:0 0 0 6px rgba(246,183,60,0); } 100% { box-shadow:0 0 0 0 rgba(246,183,60,0); } }
+.bd-dashboard .analysis-state.is-retryable { cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.bd-dashboard .analysis-state.is-retryable:hover { color:var(--red); }

@@ -13,7 +13,8 @@ const { getCache } = require("@vercel/functions");
 // OSM features near a point change rarely, so a successful lookup is cached
 // for a week keyed by a ~11m-precision grid cell. This makes repeat/retry
 // lookups of the same site instant and shields the app from Overpass's
-// public-instance rate limiting and outages.
+// public-instance rate limiting and outages. Failures are never cached (see
+// getCategoryCount) so a later request gets a fresh chance to succeed.
 const COUNTS_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 const OVERPASS_ENDPOINTS = [
@@ -26,34 +27,27 @@ function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
 
-function buildQuery(lat, lng) {
-    return `
-[out:json][timeout:15];
-node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"]->.schools;
-(
-  node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];
-  way(around:800,${lat},${lng})[landuse=retail];
-)->.malls;
-node(around:500,${lat},${lng})[shop~"^(convenience|supermarket)$"]->.competitors;
-(
-  node(around:400,${lat},${lng})[highway=bus_stop];
-  node(around:400,${lat},${lng})[railway~"^(station|halt)$"];
-  node(around:400,${lat},${lng})[amenity=bus_station];
-)->.transport;
-way(around:300,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk|residential|unclassified|service)$"]->.roads;
-way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"]->.majorroads;
-.schools out count;
-.malls out count;
-.competitors out count;
-.transport out count;
-.roads out count;
-.majorroads out count;
-`.trim();
-}
+// One small, independent query per category instead of one combined query.
+// A combined query fails (or is slow) as a whole on the public Overpass
+// instances; splitting means a failure for "malls" no longer also blows up
+// "schools", "competitors", etc.
+const CATEGORY_QUERIES = {
+    schoolCount: (lat, lng) => `[out:json][timeout:10];node(around:1000,${lat},${lng})[amenity~"^(school|university|college)$"];out count;`,
+    mallCount: (lat, lng) => `[out:json][timeout:10];(node(around:800,${lat},${lng})[shop~"^(mall|supermarket|department_store)$"];way(around:800,${lat},${lng})[landuse=retail];);out count;`,
+    competitorCount: (lat, lng) => `[out:json][timeout:10];node(around:500,${lat},${lng})[shop~"^(convenience|supermarket)$"];out count;`,
+    transportCount: (lat, lng) => `[out:json][timeout:10];(node(around:400,${lat},${lng})[highway=bus_stop];node(around:400,${lat},${lng})[railway~"^(station|halt)$"];node(around:400,${lat},${lng})[amenity=bus_station];);out count;`,
+    roadCount: (lat, lng) => `[out:json][timeout:10];way(around:300,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk|residential|unclassified|service)$"];out count;`,
+    majorRoadCount: (lat, lng) => `[out:json][timeout:10];way(around:150,${lat},${lng})[highway~"^(primary|secondary|tertiary|trunk)$"];out count;`
+};
 
-const REQUEST_TIMEOUT_MS = 8000;
+const REQUEST_TIMEOUT_MS = 6000;
 
-async function queryOverpassEndpoint(endpoint, lat, lng) {
+// Throws on anything that isn't a trustworthy count: a non-2xx status, a
+// body that isn't JSON, an Overpass "remark" error (Overpass returns 200
+// with a remark field when a query fails server-side, e.g. rate limiting or
+// an internal timeout), or a missing/malformed count element. Promise.any
+// below only ever resolves with a real number as a result of this.
+async function queryCategoryAtEndpoint(endpoint, category, lat, lng) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -66,48 +60,78 @@ async function queryOverpassEndpoint(endpoint, lat, lng) {
                 // descriptive User-Agent (406), independent of query correctness.
                 "User-Agent": "BeeToBeeOperations/1.0 (site-viability tool; contact: business-development@5joys.com)"
             },
-            body: `data=${encodeURIComponent(buildQuery(lat, lng))}`,
+            body: `data=${encodeURIComponent(CATEGORY_QUERIES[category](lat, lng))}`,
             signal: controller.signal
         });
 
-        if (!response.ok) throw new Error(`Overpass API responded with ${response.status}`);
-        return response.json();
+        if (!response.ok) throw new Error(`${endpoint} responded with ${response.status}`);
+
+        const text = await response.text();
+        let json;
+        try {
+            json = JSON.parse(text);
+        } catch {
+            throw new Error(`${endpoint} returned a non-JSON body: ${text.slice(0, 200)}`);
+        }
+
+        if (json.remark) throw new Error(`${endpoint} returned a remark error: ${json.remark}`);
+        if (!Array.isArray(json.elements) || json.elements[0]?.type !== "count" || json.elements[0]?.tags?.total === undefined) {
+            throw new Error(`${endpoint} returned an unexpected shape: ${JSON.stringify(json).slice(0, 200)}`);
+        }
+
+        return Number(json.elements[0].tags.total);
     } catch (error) {
-        throw new Error(error.name === "AbortError" ? "Overpass API timed out" : error.message);
+        throw new Error(error.name === "AbortError" ? `${endpoint} timed out after ${REQUEST_TIMEOUT_MS}ms` : error.message);
     } finally {
         clearTimeout(timer);
     }
 }
 
 // Public Overpass instances get rate-limited or go down independently and
-// unpredictably, so all mirrors are queried at once and whichever answers
-// first wins — this bounds the wait to one timeout window instead of the
-// sum of every mirror's timeout when tried one at a time.
-async function queryOverpass(lat, lng) {
+// unpredictably, so all mirrors are queried at once for this one category
+// and whichever answers first with valid data wins.
+async function queryCategory(category, lat, lng) {
     try {
-        return await Promise.any(OVERPASS_ENDPOINTS.map(endpoint => queryOverpassEndpoint(endpoint, lat, lng)));
+        return await Promise.any(OVERPASS_ENDPOINTS.map(endpoint => queryCategoryAtEndpoint(endpoint, category, lat, lng)));
     } catch (error) {
-        throw error.errors?.[error.errors.length - 1] || error;
+        // AggregateError: every mirror failed. Log each mirror's own error so
+        // failures are visible instead of being swallowed into one generic message.
+        const errors = error.errors || [error];
+        errors.forEach((mirrorError, index) => {
+            console.error(`[viability] ${category} failed on mirror ${OVERPASS_ENDPOINTS[index] || "?"}:`, mirrorError.message);
+        });
+        throw error;
+    }
+}
+
+async function getCategoryCount(cache, category, lat, lng) {
+    const key = `count:${category}:${lat.toFixed(4)}:${lng.toFixed(4)}`;
+    const cached = await cache.get(key);
+    if (cached !== null && cached !== undefined) return cached;
+
+    try {
+        const value = await queryCategory(category, lat, lng);
+        await cache.set(key, value, { ttl: COUNTS_CACHE_TTL_SECONDS, tags: ["viability-counts"] });
+        return value;
+    } catch (error) {
+        // Do not cache a failure -- the next request should get a fresh attempt.
+        console.error(`[viability] giving up on ${category} for ${lat},${lng}: all mirrors failed`);
+        return null;
     }
 }
 
 async function fetchNearbyCounts(lat, lng) {
     const cache = getCache({ namespace: "viability" });
-    const key = `counts:${lat.toFixed(4)}:${lng.toFixed(4)}`;
+    const categories = Object.keys(CATEGORY_QUERIES);
 
-    const cached = await cache.get(key);
-    if (cached) return cached;
+    const values = await Promise.all(categories.map(category => getCategoryCount(cache, category, lat, lng)));
+    const counts = Object.fromEntries(categories.map((category, index) => [category, values[index]]));
 
-    const data = await queryOverpass(lat, lng);
-    const counts = data.elements
-        .filter(element => element.type === "count")
-        .map(element => Number(element.tags?.total || 0));
+    if (categories.every(category => counts[category] === null)) {
+        throw new Error("All categories failed on every Overpass mirror.");
+    }
 
-    const [schoolCount, mallCount, competitorCount, transportCount, roadCount, majorRoadCount] = counts;
-    const result = { schoolCount, mallCount, competitorCount, transportCount, roadCount, majorRoadCount };
-
-    await cache.set(key, result, { ttl: COUNTS_CACHE_TTL_SECONDS, tags: ["viability-counts"] });
-    return result;
+    return counts;
 }
 
 function scoreLocation(counts) {
@@ -154,7 +178,19 @@ module.exports = async function handler(req, res) {
 
     try {
         const counts = await fetchNearbyCounts(lat, lng);
-        const location = scoreLocation(counts);
+        // scoreLocation's formula is unchanged; a category that failed on every
+        // mirror (null) is treated as 0 for this calculation only, the same way
+        // a confirmed zero nearby would be. The raw counts below -- which keep
+        // null for a failed category -- are what the client uses to tell
+        // "confirmed zero" apart from "unavailable".
+        const location = scoreLocation({
+            schoolCount: counts.schoolCount ?? 0,
+            mallCount: counts.mallCount ?? 0,
+            competitorCount: counts.competitorCount ?? 0,
+            transportCount: counts.transportCount ?? 0,
+            roadCount: counts.roadCount ?? 0,
+            majorRoadCount: counts.majorRoadCount ?? 0
+        });
 
         const lease = scoreLease(Number(params.monthlyRent), Number(params.floorArea));
         const property = scoreProperty(Number(params.floorArea), Number(params.frontage), Number(params.parkingSlots));
