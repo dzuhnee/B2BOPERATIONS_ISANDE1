@@ -1176,6 +1176,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
         const backend=await getStoreTrainerBackend();
         await backend.completeCoaching(context.id,note.value.trim());
         modalDirty=false; modalBusy=false; closeReview();showToast('Retraining completion saved.');
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:'Retraining completion saved.',icon:'award',section:'progress'});
       } catch(error) {showBackendError(error,'complete retraining');}
       break;
     }
@@ -1196,6 +1197,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
         await backend.addBatchNote(batchId, batchName, noteText);
         modalDirty = false; modalBusy = false; closeReview();
         showToast(`Note added to ${batchName}.`);
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`Note added to ${batchName}.`,icon:'users',section:'batches'});
       } catch (error) {
         showBackendError(error, 'save the batch note');
       }
@@ -1226,15 +1228,16 @@ document.getElementById('saveReview').addEventListener('click', async () => {
           });
 
           modalDirty = false; modalBusy = false; closeReview();
-          showToast(
-            sessionType === 'completed'
+          const attendanceMessage = sessionType === 'completed'
               ? `Attendance updated: ${result.presentCount}/${result.total} present for ${sessionName}.`
-              : `Attendance saved: ${result.presentCount}/${result.total} present for ${sessionName}.`
-          );
+              : `Attendance saved: ${result.presentCount}/${result.total} present for ${sessionName}.`;
+          showToast(attendanceMessage);
+          if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:attendanceMessage,icon:'calendar-check',section:'sessions'});
         } else {
           await backend.saveSessionNotes(sessionId, sessionName, sessionNotes);
           modalDirty = false; modalBusy = false; closeReview();
           showToast(`Preparation notes saved for ${sessionName}.`);
+          if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`Preparation notes saved for ${sessionName}.`,icon:'calendar-check',section:'sessions'});
         }
       } catch (error) {
         showBackendError(error, 'save the training session');
@@ -1259,6 +1262,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
         });
         modalDirty = false; modalBusy = false; closeReview();
         showToast(`Coaching plan assigned to ${context.name}. They'll stay off the certification list until it's completed.`);
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`Coaching plan assigned to ${context.name}.`,icon:'graduation-cap',section:'progress'});
       } catch (error) {
         showBackendError(error, 'assign this coaching plan');
       }
@@ -1281,6 +1285,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
         showToast(ok
           ? `${context.name} certified. Their certificate downloaded — deployment is now unblocked.`
           : `${context.name} is certified, but the certificate file didn't download. Try "Download Certificate" from the Certifications tab.`);
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`${context.name} certified.`,icon:'badge-check',section:'certifications'});
       } catch (error) {
         showBackendError(error, 'certify this employee');
       }
@@ -1306,6 +1311,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
           notes: note.value.trim() });
         modalDirty = false; modalBusy = false; closeReview();
         showToast(`Assessment created for ${traineeName}.`);
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`Assessment created for ${traineeName}.`,icon:'clipboard-list',section:'assessments'});
       } catch (error) {
         showBackendError(error, 'create the assessment');
       }
@@ -1342,6 +1348,7 @@ document.getElementById('saveReview').addEventListener('click', async () => {
 
         modalDirty = false; modalBusy = false; closeReview();
         showToast(`${context.name} recorded at ${saved.score}% — ${saved.result}.`);
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`${context.name} recorded at ${saved.score}% — ${saved.result}.`,icon:'clipboard-list',section:'assessments'});
       } catch (error) {
         showBackendError(error, 'save the assessment');
       }

@@ -647,8 +647,21 @@ function setBusy(button,busy,label='Saving…'){
 }
 function ensureConnected(){ if(session) return true; showToast('Still connecting to Firebase. Try again in a moment.'); return false; }
 
+// Icon/section shown in the notification bell for each modal type, once its
+// save has actually succeeded (see saveModal() below).
+const MODAL_NOTIFY = {
+  readiness:{icon:'clipboard-check',section:'readiness'},
+  task:{icon:'list-checks',section:'tasks'},
+  issue:{icon:'triangle-alert',section:'issues'},
+  incident:{icon:'shield-alert',section:'postlaunch'},
+  'daily-report':{icon:'file-up',section:'postlaunch'},
+  'operational-log':{icon:'notebook-pen',section:'postlaunch'},
+  'corrective-action':{icon:'clipboard-list',section:'postlaunch'}
+};
+
 async function saveModal(){
   if(!activeModal||saveButton.disabled||!ensureConnected()) return;
+  const modalType=activeModal.type;
   const inlineError=document.getElementById('modalError');
   inlineError.textContent='';
   savingModal=true;
@@ -657,6 +670,8 @@ async function saveModal(){
     const message=await persistModal();
     closeModal(true);
     showToast(message);
+    const meta=MODAL_NOTIFY[modalType]||{};
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:message,icon:meta.icon,section:meta.section});
   }catch(error){
     if(!(error instanceof ValidationError)) console.error('Could not save store update:',error);
     const message=describeError(error,'save this update');
@@ -739,7 +754,9 @@ document.addEventListener('click',event=>{
         await saveRecord('storeClearance',myBranch.branchId,{branchId:myBranch.branchId,status,remarks,proposedOpeningDate,reviewUpdatedAt:status==='Full Clearance Requested'?'':formatWhen({toDate:()=>new Date()})},session);
         renderSection('clearance');
         sectionDraftBaseline=sectionDraftSnapshot();
-        showToast(status==='Full Clearance Requested'?`Full opening clearance request submitted for ${myBranch.branchName}.`:'Conditional Clearance review saved with Store Manager remarks.');
+        const clearanceMessage=status==='Full Clearance Requested'?`Full opening clearance request submitted for ${myBranch.branchName}.`:'Conditional Clearance review saved with Store Manager remarks.';
+        showToast(clearanceMessage);
+        if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:clearanceMessage,icon:'badge-check',section:'clearance'});
       }catch(error){
         if(!(error instanceof ValidationError)) console.error('Could not save clearance review:',error);
         const message=describeError(error,'save this clearance review');

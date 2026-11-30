@@ -1035,7 +1035,9 @@ window.B2BDepartmentHead = (() => {
 
             B2B.closeModal('confirmModal');
             B2B.closeModal('proposalModal');
-            B2B.toast((result?.message || `Proposal ${pendingDecision.status.toLowerCase()} successfully.`) + (department === 'Finance' && Number.isFinite(pendingDecision.financialAssessment.projectedInvestment) ? ` Investment: ${money(pendingDecision.financialAssessment.projectedInvestment)}.` : ''));
+            const decisionMessage = (result?.message || `Proposal ${pendingDecision.status.toLowerCase()} successfully.`) + (department === 'Finance' && Number.isFinite(pendingDecision.financialAssessment.projectedInvestment) ? ` Investment: ${money(pendingDecision.financialAssessment.projectedInvestment)}.` : '');
+            B2B.toast(decisionMessage);
+            if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({ title: decisionMessage, icon: 'badge-check', section: 'proposals' });
             pendingDecision = null;
             // The backend's live listener calls refresh() with the saved state.
         }

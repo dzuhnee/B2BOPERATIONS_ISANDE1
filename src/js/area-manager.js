@@ -566,6 +566,8 @@ async function saveDialog(){
     saving=false;
     closeDialog();
     showToast(message);
+    const notifySection={'branch-note':'branches','branch-detail':'branches','report-review':'reports','incident-create':'incidents','incident-review':'incidents','action-create':'actions','action-edit':'actions'}[kind];
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:message,icon:'clipboard-check',section:notifySection});
   }catch(error){
     if(!(error instanceof ValidationError)) console.error(`Could not save ${kind}:`,error);
     // The dialog stays open with the entered values intact so a failed save can be retried.
@@ -587,6 +589,7 @@ async function sendReminder(button){
     await saveRecord('areaDailyReports',report.id,{reminderSent:true},session);
     recordActivity('Report reminder sent',`${report.branch} was reminded to submit ${report.id}.`,'yellow');
     showToast(`Reminder sent to ${report.branch}.`);
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`Reminder sent to ${report.branch}.`,icon:'file-clock',section:'reports'});
   }catch(error){
     console.error('Could not record reminder:',error);
     showToast(describeError(error,'send this reminder'),'error');

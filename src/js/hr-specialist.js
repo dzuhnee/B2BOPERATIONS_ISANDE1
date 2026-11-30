@@ -10,11 +10,17 @@ const setError=message=>{document.getElementById('workflowError').textContent=me
 const identityName=()=>window.hrBackend?.session?.name||document.getElementById('userName').textContent;
 
 const snapshot=()=>({applicants:structuredClone(data.applicants),batches:structuredClone(data.batches)});
+const WORKFLOW_NOTIFY_SECTION={scheduleAny:'applicants',interview:'applicants',result:'applicants',hire:'applicants',reject:'applicants',assign:'certification',create:'batches',editBatch:'batches',release:'deployment'};
 async function persist(before,subject='save this HR change'){
   const button=document.getElementById('workflowSubmit'),label=button.textContent;
   const locked=[...document.querySelectorAll('#workflowFields input, #workflowFields select, #workflowFields textarea')].map(node=>[node,node.disabled]);locked.forEach(([node])=>node.disabled=true);
   saving=true;window.hrSaving=true;button.disabled=true;button.textContent='Saving…';document.getElementById('workflowModal').setAttribute('aria-busy','true');setError('');
-  try{await window.hrBackend.commit(before);B2B.closeModal('workflowModal');render(activeSection);B2B.toast('HR change saved.');return true}
+  try{
+    await window.hrBackend.commit(before);B2B.closeModal('workflowModal');render(activeSection);B2B.toast('HR change saved.');
+    const subjectLine=subject.charAt(0).toUpperCase()+subject.slice(1)+(/[.!?]$/.test(subject)?'':'.');
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:subjectLine,icon:'user-round-search',section:WORKFLOW_NOTIFY_SECTION[workflow?.flow]||'applicants'});
+    return true;
+  }
   catch(error){data.applicants=before.applicants;data.batches=before.batches;if(selected)selected=data.applicants.find(a=>a.id===selected.id);setError(window.hrBackend.describeError(error,subject));return false}
   finally{locked.forEach(([node,disabled])=>node.disabled=disabled);saving=false;window.hrSaving=false;window.hrBackend?.flushUpdates?.();button.disabled=false;button.textContent=label;document.getElementById('workflowModal').setAttribute('aria-busy','false')}
 }

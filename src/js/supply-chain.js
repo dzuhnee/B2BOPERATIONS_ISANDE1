@@ -457,6 +457,7 @@ async function saveDelivery(){
       data.status === 'Received' ? 'package-check' : exception ? 'package-x' : 'calendar-clock'
     );
     show(`${savedId} saved — ${data.received} of ${data.expected} received.`, exception ? 'warning' : 'success');
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:`${savedId} saved — ${data.received} of ${data.expected} received.`,icon:'truck',section:'deliveries'});
   } catch (error){
     // The draft stays in the form (modal does not close) so the user can fix and retry.
     console.error('Could not save delivery:', error);
@@ -503,6 +504,7 @@ async function confirmLaunch(button){
     }, session);
     recordActivity('Full supply readiness confirmed', `Pulilan, Bulacan is ${state.overall}% supply-ready; the Store Manager notification was recorded.`, 'green', 'badge-check');
     show('Full supply readiness confirmed and Store Manager notification recorded.');
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:'Full supply readiness confirmed.',icon:'store',section:'launch'});
   } catch (error){
     console.error('Could not confirm launch readiness:', error);
     show(describeError(error, 'confirm supply readiness'),'error');

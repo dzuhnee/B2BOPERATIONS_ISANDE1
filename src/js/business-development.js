@@ -2078,6 +2078,7 @@ async function runProposalViabilityAssessment(){
     const submit=document.getElementById("submitProposalBtn");
     if(submit) submit.disabled=false;
     B2B.toast("Site viability assessment completed.");
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:"Site viability assessment completed.",icon:"map-pin-check",section:"analysis"});
 
     attachLiveMarketContext(lat,lng,inputKey);
 }
@@ -2257,6 +2258,7 @@ async function submitNewSiteProposal(event){
     document.getElementById("submittedViabilityStatus").textContent=status;
 
     B2B.openModal("proposalSuccessModal");
+    if(typeof window!=='undefined'&&window.B2BNotify)window.B2BNotify({title:isNew?`Site proposal ${generatedId} submitted.`:`Site proposal ${generatedId} updated.`,icon:"map-pin-check",section:"applications"});
     window.bdDraftId=null;
     window.bdDraftSubmittedAt=null;
     window.bdUploadedDraft=null;
