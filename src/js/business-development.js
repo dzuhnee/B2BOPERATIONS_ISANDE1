@@ -1514,10 +1514,17 @@ async function calculateViability(lat,lng){
     ========================================================== */
 
 
-    async function fetchViability(){
-        // The site score is computed locally above. Demo mode does not query
-        // the viability API or claim verified competitor counts.
-        return {counts:{competitorCount:null,mallCount:null,schoolCount:null,transportCount:null},places:{},competition:null};
+    async function fetchViability(params){
+        const query = new URLSearchParams(
+            Object.entries(params).filter(([,value])=>value!==undefined && value!==null && value!=="" && Number.isFinite(value))
+        ).toString();
+
+        const response = await fetch(`/api/viability?${query}`);
+        if(!response.ok){
+            const body = await response.json().catch(()=>({}));
+            throw new Error(body.error || "Viability request failed.");
+        }
+        return response.json();
     }
     
     

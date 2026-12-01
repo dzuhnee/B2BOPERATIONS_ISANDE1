@@ -115,7 +115,10 @@ function ensureHydrated(name) {
   }
   return hydrated.get(name);
 }
-const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(DB_NAME) : null;
+// Guarded on `window` too: Node exposes a global BroadcastChannel (since v15.4)
+// with no browser, and an open channel keeps the process alive forever --
+// which otherwise hangs `node --test` for every file that imports this module.
+const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(DB_NAME) : null;
 const broadcast = name => channel?.postMessage(name);
 if (channel) {
   channel.onmessage = event => {

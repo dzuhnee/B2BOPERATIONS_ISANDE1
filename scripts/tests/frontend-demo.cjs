@@ -64,7 +64,10 @@ test('demo collection edits stay in memory and notify subscribers', async () => 
   const db={};const collection=local.collection(db,'storeTasks');
   let latest;
   const unsubscribe=local.onSnapshot(collection,snapshot=>{latest=snapshot.size});
-  await new Promise(resolve=>queueMicrotask(resolve));
+  // The initial snapshot now resolves through an async IndexedDB-hydration
+  // check (a real async hop, not a single microtask), so poll instead of
+  // assuming a fixed number of microtask ticks.
+  await new Promise(resolve=>{const check=()=>latest!==undefined?resolve():setTimeout(check,0);check();});
   assert.equal(latest,160);
   const row=(await local.getDocs(collection)).docs[0];
   await local.updateDoc(local.doc(db,'storeTasks',row.id),{status:'Complete'});
