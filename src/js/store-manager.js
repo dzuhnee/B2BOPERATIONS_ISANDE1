@@ -32,6 +32,10 @@ const toast = document.getElementById('toast');
 // firestore.rules. Each account runs its own real branch at its own real
 // lifecycle stage -- this is the only place that fact is encoded, replacing
 // the old scattered `email === 'ruth.torres@5joys.com'` checks.
+// The pre-launch account's branch is provisional: once Business Development's
+// data loads, connectBackend() repoints it at whichever site application was
+// most recently created there, since that is the site actually being opened.
+// The post-launch account already runs an established branch and never moves.
 const BRANCH_BY_EMAIL = {
   'ruth.reyes@5joys.com': { branchId:'BR-001', branchName:'Pulilan, Bulacan', stage:'pre-launch', name:'Ruth Reyes' },
   'ruth.torres@5joys.com': { branchId:'BR-006', branchName:'Mexico, Pampanga', stage:'post-launch', name:'Ruth Torres' }
@@ -40,7 +44,7 @@ const DEFAULT_BRANCH = { branchId:'BR-001', branchName:'Pulilan, Bulacan', stage
 
 let signedInAccount = {};
 try{ signedInAccount = JSON.parse(localStorage.getItem('loggedInUser') || '{}'); }catch{ /* ignore */ }
-const myBranch = BRANCH_BY_EMAIL[(signedInAccount.email || '').toLowerCase()] || DEFAULT_BRANCH;
+let myBranch = BRANCH_BY_EMAIL[(signedInAccount.email || '').toLowerCase()] || DEFAULT_BRANCH;
 const accountDisplayName = signedInAccount.name || myBranch.name;
 const accountFirstName = accountDisplayName.split(' ')[0];
 const todayIso = () => {
@@ -72,6 +76,17 @@ const STORES = {
   storeDailyReports:{records:[]},
   storeOperationalLogs:{records:[]}
 };
+
+// The last unfiltered snapshot received for each store, kept so a later
+// myBranch change (pre-launch accounts follow Business Development's most
+// recently created site -- see connectBackend()) can re-filter without
+// waiting for the collection to emit again.
+const rawStoreRecords = {};
+function applyBranchFilter(name){
+  const raw = rawStoreRecords[name];
+  if(!raw) return;
+  STORES[name].records.splice(0, STORES[name].records.length, ...raw.filter(record=>record.branchId===myBranch.branchId && !isUnchangedStoreFixture(name,record)));
+}
 
 const readinessItems = STORES.storeReadiness.records;
 const tasks = STORES.storeTasks.records;
@@ -886,7 +901,8 @@ async function connectBackend(){
 
   Object.entries(STORES).forEach(([name,store])=>{
     watchCollection(name,[],records=>{
-      store.records.splice(0,store.records.length,...records.filter(record=>record.branchId===myBranch.branchId && !isUnchangedStoreFixture(name,record)));
+      rawStoreRecords[name]=records;
+      applyBranchFilter(name);
       loadState[name]=true;
       delete loadState.errors[name];
       updateBadges();
@@ -898,6 +914,24 @@ async function connectBackend(){
       if(activeSection!=='settings' && !(activeSection==='clearance' && savingClearance)) rerender();
     });
   });
+
+  // Pre-launch accounts don't run a fixed branch -- the branch being opened
+  // is whichever site application Business Development most recently
+  // created. Re-point myBranch there and re-filter every store above by the
+  // new branchId (post-launch accounts keep their fixed, established branch).
+  if(myBranch.stage==='pre-launch'){
+    watchCollection('siteApplications',[],records=>{
+      const sortKey=record=>record.createdAt||record.submittedAt||record.submittedDate||'';
+      const latest=[...records].sort((a,b)=>sortKey(b).localeCompare(sortKey(a)))[0];
+      if(latest){
+        const branchName=[latest.municipality,latest.province].filter(Boolean).join(', ') || latest.formattedAddress || latest.siteName || latest.location || latest.id;
+        myBranch={...myBranch,branchId:latest.id,branchName,siteName:latest.siteName||latest.location||''};
+      }
+      Object.keys(STORES).forEach(applyBranchFilter);
+      updateBadges();
+      if(activeSection!=='settings' && !(activeSection==='clearance' && savingClearance)) rerender();
+    },error=>console.error('Firestore siteApplications listener failed:',error));
+  }
 
   // Supply Chain owns supplyDeliveries/supplyLaunchConfirmations; Store
   // Manager only reads them (no write access, see firestore.rules). This is

@@ -10,6 +10,11 @@ const first=['Alma','Belen','Cora','Dina','Elena','Faye','Gina','Hazel','Iris','
 const last=['Abad','Bautista','Cruz','Dizon','Estrada','Flores','Garcia','Herrera','Ignacio','Javier','Lorenzo','Mendoza','Navarro','Ocampo','Pascual','Ramos','Santos','Torres','Valdez','Yap'];
 const name=i=>`${first[i%first.length]} ${last[Math.floor(i/first.length)%last.length]}`;
 const date=i=>new Date(Date.UTC(2026,5,1+i)).toISOString().slice(0,10);
+// Spreads branch submission times across a realistic morning reporting window
+// (7:30-10:15) instead of every branch reporting at the exact same minute.
+const reportMinutes=i=>7*60+30+(i*23)%165;
+const reportTime12=i=>{const m=reportMinutes(i),h24=Math.floor(m/60),mm=m%60,period=h24>=12?'PM':'AM',h12=h24%12===0?12:h24%12;return `${h12}:${String(mm).padStart(2,'0')} ${period}`;};
+const reportTime24=i=>{const m=reportMinutes(i);return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;};
 const trainingDate=i=>new Date(Date.UTC(2026,10,1+i)).toISOString().slice(0,10);
 const id=(prefix,i)=>`${prefix}-${String(i+1).padStart(3,'0')}`;
 const branch=i=>({id:i%2?'BR-006':'BR-001',name:i%2?places[1][0]:places[0][0]});
@@ -19,12 +24,12 @@ const issue=['Equipment calibration','Delayed delivery','Inventory count varianc
 const rows=(prefix,make,count=80)=>Array.from({length:count},(_,i)=>({id:id(prefix,i),_demo:true,demoLabel:'Sample data — fictional',...make(i)}));
 const branchLocations=['Town Center','Public Market','North Junction','South Road','Riverside','Transport Hub','West Commercial','East Commercial'];
 const branchName=i=>{const [town,province]=places[i%10][0].split(', ');return `${town} ${branchLocations[Math.floor(i/10)]}, ${province}`;};
-const branches=rows('BRANCH',i=>({name:branchName(i),region:places[i%10][0].split(', ')[1],manager:name(i),latitude:places[i%10][1]+Math.floor(i/10)*0.001,longitude:places[i%10][2]+Math.floor(i/10)*0.001,report:'Submitted 9:00 AM',score:75+i%25,status:i%5?'Good':'Needs Attention',note:''}));
+const branches=rows('BRANCH',i=>({name:branchName(i),region:places[i%10][0].split(', ')[1],manager:name(i),latitude:places[i%10][1]+Math.floor(i/10)*0.001,longitude:places[i%10][2]+Math.floor(i/10)*0.001,report:`Submitted ${reportTime12(i)}`,score:75+i%25,status:i%5?'Good':'Needs Attention',note:''}));
 branches[0].id='BR-001';branches[0].name=places[0][0];branches[0].manager='Ruth Reyes';
 branches[1].id='BR-006';branches[1].name=places[1][0];branches[1].manager='Ruth Torres';
 const collections={
  areaBranches:branches,
- areaDailyReports:rows('AREA-REPORT',i=>({branch:branches[i].name,date:'2026-12-01',submitted:'9:00 AM',sales:i%3?'On target':'Above target',operations:i%6?'No issues':'Equipment follow-up',status:i%4?'Reviewed':'For Review',note:'Fictional operations summary.',managerNote:''})),
+ areaDailyReports:rows('AREA-REPORT',i=>({branch:branches[i].name,date:'2026-12-01',submitted:reportTime12(i),sales:i%3?'On target':'Above target',operations:i%6?'No issues':'Equipment follow-up',status:i%4?'Reviewed':'For Review',note:'Fictional operations summary.',managerNote:''})),
  areaIncidents:rows('AREA-INCIDENT',i=>({title:issue[i%issue.length],branch:branches[i].name,reported:date(i),priority:['Low','Medium','High'][i%3],status:['Monitoring','Resolved','Action Required'][i%3],owner:name(i),note:''})),
  areaCorrectiveActions:rows('AREA-ACTION',i=>({title:`Resolve ${issue[i%issue.length].toLowerCase()}`,branch:branches[i].name,owner:name(i),due:date(i+5),progress:(i%5)*25,status:['In Progress','Monitoring','Overdue','Completed'][i%4],note:''})),
  areaPerformance:branches.map((b,i)=>({id:b.id,branch:b.name,summary:'Sample branch performance',score:b.score,status:b.status,reports:`${5+i%3} / 7`,incidents:i%4,compliance:`${80+i%20}%`,trend:i%2?'Stable':'Improving',note:'',_demo:true,demoLabel:'Sample data — fictional'})),
@@ -34,7 +39,7 @@ const collections={
  storeIssues:rows('ISSUE',i=>({branchId:branch(i).id,title:issue[i%6],category:'Operations',owner:name(i),priority:['Medium','High','Critical'][i%3],status:['Open','In Progress','Resolved'][i%3],reported:date(i),details:'Fictional issue detail.'}),160),
  storeIncidents:rows('INCIDENT',i=>({branchId:branch(i).id,title:issue[i%6],owner:name(i),priority:'High',status:i%2?'Reported':'Acknowledged',reported:date(i),details:'Fictional incident detail.'}),70),
  storeOperationalLogs:rows('LOG',i=>({branchId:branch(i).id,date:date(i),time:'09:00',type:['Opening','Inventory','Maintenance'][i%3],title:`Daily log ${i+1}`,details:'Fictional branch log.'}),160),
- storeDailyReports:rows('DAILY',i=>({branchId:branch(i).id,branch:`${branch(i).id} — ${branch(i).name}`,reportingDate:new Date(Date.UTC(2026,11,1-Math.floor(i/2))).toISOString().slice(0,10),submissionTime:'09:00 AM',salesStatus:'On target',salesSummary:'Sample sales narrative',attendancePresent:12,attendanceScheduled:13,checklistComplete:'Yes',managerNote:'Sample daily report.'}),160),
+ storeDailyReports:rows('DAILY',i=>({branchId:branch(i).id,branch:`${branch(i).id} — ${branch(i).name}`,reportingDate:new Date(Date.UTC(2026,11,1-Math.floor(i/2))).toISOString().slice(0,10),submissionTime:reportTime24(i),salesStatus:'On target',salesSummary:'Sample sales narrative',attendancePresent:12,attendanceScheduled:13,checklistComplete:'Yes',managerNote:'Sample daily report.'}),160),
  storeCorrectiveActions:rows('CORRECTIVE',i=>({branchId:branch(i).id,issue:issue[i%6],action:'Review and resolve',responsible:name(i),targetDate:new Date(Date.UTC(2026,11,2+Math.floor(i/4))).toISOString().slice(0,10),priority:['Low','Medium','High'][i%3],status:['Open','In Progress','Completed'][i%3],remarks:'Sample action.'}),160)
 };
 // Keep the first Store Manager incident complete across its register and the
