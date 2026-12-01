@@ -666,7 +666,7 @@ function renderSessions() {
 /* ---------- Certifications tab ---------- */
 
 function renderCertifications() {
-  const lifecycle = buildTrainingLifecycle().filter(item => item.lifecycle !== 'pending');
+  const lifecycle = buildTrainingLifecycle();
   const certified = new Set(lifecycle.filter(i => i.lifecycle === 'certified').map(i=>i.employeeId || i.traineeName)).size;
   const forCertification = lifecycle.filter(i => i.lifecycle === 'for-certification').length;
   const needsCoaching = lifecycle.filter(i => i.lifecycle === 'needs-coaching').length;
@@ -679,7 +679,7 @@ function renderCertifications() {
       ${lifecycle.map(item => {
         const deployment = item.lifecycle === 'certified' ? 'Ready for Deployment' : item.lifecycle === 'for-certification' ? 'Not Yet Eligible' : 'Not Eligible';
         return `<tr data-search="${escapeHtml(`${item.traineeName} ${item.batchName} ${item.lifecycle}`.toLowerCase())}"><td><strong>${escapeHtml(item.traineeName)}</strong><span>${escapeHtml(item.employeeId || '')} • ${escapeHtml(item.crewRole || '')}</span></td><td>${escapeHtml(item.batchName || '—')}</td><td>${item.score != null ? escapeHtml(`${item.score}%`) : '—'}</td><td>${lifecycleStatusBadge(item)}</td><td class="deployment-cell">${escapeHtml(deployment)}</td><td>${lifecycleActionButton(item)}</td></tr>`;
-      }).join('') || '<tr><td colspan="6">No assessed trainees yet — scores appear here once assessments are submitted.</td></tr>'}
+      }).join('') || '<tr><td colspan="6">No trainees yet — assigned employees appear here once HR assigns them to a batch.</td></tr>'}
     </tbody></table></div></section>`;
 
   renderStatsGrid(document.getElementById('certificationsStats'), [
