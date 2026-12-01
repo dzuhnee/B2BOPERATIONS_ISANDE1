@@ -59,10 +59,8 @@ window.B2BDepartmentHead = (() => {
         const roleRequirements = typeof roleConfig === 'string'
             ? data.requirements[department]
             : roleConfig.requirements;
-        // The bundled fixture in department-head-data.js is a design-time sample only.
-        // Business Development's backend already guarantees siteApplications is seeded
-        // with real documents, so the live list fully replaces it below -- it never
-        // ships to a reviewer merged permanently alongside real proposals.
+        // The bundled layout fixtures are replaced by Firestore proposals and
+        // page-local read-only samples when the backend publishes its first snapshot.
         data.proposals.length = 0;
 
         let activeSection = 'overview';
@@ -76,7 +74,7 @@ window.B2BDepartmentHead = (() => {
         let sourceApplications = [];
         function mergeReviews() {
             data.proposals.splice(0, data.proposals.length, ...sourceApplications.map(proposal => {
-                const review = savedReviews.get(proposal.id);
+                const review = proposal._sample ? null : savedReviews.get(proposal.id);
                 return review ? {...proposal, status: review.status, financialAssessment: review.financialAssessment || proposal.financialAssessment, checklists: {[department]: review.checklist}, history: [...(proposal.history || []), ...(review.history || []).map(item => [department, item.reviewer, item.status, item.remarks + (item.financialAssessment ? ` | Investment: ${Number.isFinite(item.financialAssessment.projectedInvestment) ? money(item.financialAssessment.projectedInvestment) : 'Not provided'}. Source: ${item.financialAssessment.evidence || 'Not provided'}` : ''), new Date(item.decidedAt).toLocaleString('en-PH')])]} : {...proposal};
             }));
         }
@@ -669,6 +667,11 @@ window.B2BDepartmentHead = (() => {
         function updateApproveGate() {
             const approveButton = document.querySelector('#proposalDetail .approve-btn');
             if (!approveButton) return;
+            if (selectedProposal?._sample) {
+                document.querySelectorAll('#proposalDetail input, #proposalDetail textarea, #proposalDetail select, #proposalDetail .decision').forEach(control => control.disabled = true);
+                document.getElementById('approvalHint').textContent = 'Sample proposal for viewing only.';
+                return;
+            }
             const selects = document.querySelectorAll('#proposalDetail select[data-requirement]');
             let blocked = false;
             selects.forEach(select => {
@@ -689,6 +692,7 @@ window.B2BDepartmentHead = (() => {
         async function loadUploadedDocuments(proposalId) {
             const container = document.getElementById('uploadedDocuments');
             if (!container) return;
+            if (selectedProposal?._sample) { container.innerHTML = '<p class="uploaded-documents-note">No files were uploaded with this sample proposal.</p>'; return; }
             const store = window.siteDocuments;
             if (!store) {
                 container.innerHTML = '<p class="uploaded-documents-note">Uploaded documents are unavailable on this page.</p>';
@@ -955,6 +959,7 @@ window.B2BDepartmentHead = (() => {
 
         function beginDecision(decision) {
             if (savingDecision) return;
+            if (selectedProposal?._sample) { B2B.toast('Sample proposals are read-only.'); return; }
             if (decision === 'Approved') {
                 updateApproveGate();
                 if (document.querySelector('#proposalDetail .approve-btn').disabled) { document.getElementById('approvalHint').scrollIntoView({block: 'center'}); return; }
@@ -994,6 +999,7 @@ window.B2BDepartmentHead = (() => {
 
         async function saveDecisionToBackend() {
             if (savingDecision) return;
+            if (selectedProposal?._sample) { B2B.toast('Sample proposals are read-only.'); return; }
             const backend = roleConfig.backend;
             if (!backend) {
                 B2B.toast('Loading sample proposals. Try again in a moment.');

@@ -14,6 +14,7 @@ const blocking = ['Not Reviewed', 'Needs Clarification', 'Incomplete'];
 async function saveDecision({proposal, department:source, requirements, status, remarks, checklist, financialAssessment}) {
   if (!session) throw new ValidationError('Loading records. Try again in a moment.');
   if (source !== department || !proposal?.id) throw new ValidationError('Invalid proposal decision.');
+  if (proposal._sample) throw new ValidationError('Sample proposals are read-only.');
   oneOf(status, ['Approved','Revision Requested','Rejected'], 'Decision');
   const note = requiredText(remarks,'Remarks',1000);
   const checked = {};

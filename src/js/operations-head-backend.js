@@ -1,6 +1,7 @@
 import { requireRole } from "./role-backend.js";
 import { auth, firestoreDb as db } from "./firebase.js?v=20261201-firestore";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { demoRows } from './demo-data.js';
 
 // Waits for Firebase's persisted session to finish rehydrating before reading
 // auth.currentUser, instead of trusting the first onAuthStateChanged callback
@@ -25,6 +26,7 @@ function mapApplication(application){
 
     return {
         ...application.departmentProposal,
+        _sample:Boolean(application._sample),
         unchangedFixture:window.OperationsProvenance.isFixture(application),
         hasUploadedEvidence:evidenceUnknown || evidenceIds.has(application.id),
         id:application.id,
@@ -83,7 +85,11 @@ async function initialize(){
         publish();
     }, error=>{evidenceIds = new Set(); evidenceUnknown = true; publish();}));
     unsubscribers.push(onSnapshot(collection(db,"siteApplications"), snapshot=>{
-        latest = snapshot.docs.map(item=>({...item.data(),id:item.id}));
+        const live=snapshot.docs.map(item=>({...item.data(),id:item.id}))
+            .filter(item=>!item._demo || item.updatedBy || item.createdBy);
+        const liveIds=new Set(live.map(item=>item.id));
+        latest=[...live,...demoRows('siteApplications').filter(item=>!liveIds.has(item.id))
+            .map(item=>({...structuredClone(item),_sample:true}))];
         publish();
     }, error=>window.departmentHeadController?.setLoadError("Could not load Operations proposals. Retry loading reviews.")));
 

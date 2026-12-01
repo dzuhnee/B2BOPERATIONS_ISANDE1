@@ -98,7 +98,7 @@ window.B2BDepartmentHead = (() => {
         }
         function mergeReviews() {
             data.proposals.splice(0, data.proposals.length, ...sourceApplications.filter(p => !p.unchangedFixture || p.hasUploadedEvidence || savedReviews.has(p.id)).map(proposal => {
-                const review = savedReviews.get(proposal.id);
+                const review = proposal._sample ? null : savedReviews.get(proposal.id);
                 return review ? {...proposal, status: review.status, financialAssessment: review.financialAssessment || proposal.financialAssessment, checklists: {[department]: review.checklist}, history: [...(proposal.history || []), ...(review.history || []).map(item => [department, item.reviewer, item.status, item.remarks + (item.financialAssessment ? ` | Investment: ${Number.isFinite(item.financialAssessment.projectedInvestment) ? money(item.financialAssessment.projectedInvestment) : 'Not provided'}. Source: ${item.financialAssessment.evidence || 'Not provided'}` : ''), new Date(item.decidedAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'})])]} : {...proposal};
             }));
         }
@@ -637,6 +637,11 @@ window.B2BDepartmentHead = (() => {
         function updateApproveGate() {
             const approveButton = document.querySelector('#proposalDetail .approve-btn');
             if (!approveButton) return;
+            if (selectedProposal?._sample) {
+                document.querySelectorAll('#proposalDetail input, #proposalDetail textarea, #proposalDetail select, #proposalDetail .decision').forEach(control => control.disabled = true);
+                document.getElementById('approvalHint').textContent = 'Sample proposal for viewing only.';
+                return;
+            }
             const selects = document.querySelectorAll('#proposalDetail select[data-requirement]');
             let blocked = false;
             selects.forEach(select => {
@@ -657,6 +662,7 @@ window.B2BDepartmentHead = (() => {
         async function loadUploadedDocuments(proposalId) {
             const container = document.getElementById('uploadedDocuments');
             if (!container) return;
+            if (selectedProposal?._sample) { container.innerHTML = '<p class="uploaded-documents-note">No files were uploaded with this sample proposal.</p>'; return; }
             const store = window.siteDocuments;
             if (!store) {
                 container.innerHTML = '<p class="uploaded-documents-note">Uploaded documents are unavailable on this page.</p>';
@@ -921,6 +927,7 @@ window.B2BDepartmentHead = (() => {
 
         function beginDecision(decision) {
             if (savingDecision) return;
+            if (selectedProposal?._sample) { B2B.toast('Sample proposals are read-only.'); return; }
             if (!dataLoaded || loadError) {document.getElementById('decisionError').textContent = 'Reviews are unavailable or still loading. Retry loading before recording a decision. Your entries are preserved.'; return;}
             if (decision === 'Approved') {
                 updateApproveGate();
@@ -964,6 +971,7 @@ window.B2BDepartmentHead = (() => {
 
         async function saveDecisionToBackend() {
             if (savingDecision) return;
+            if (selectedProposal?._sample) { B2B.toast('Sample proposals are read-only.'); return; }
             const backend = roleConfig.backend;
             if (!backend) {
                 document.getElementById('confirmError').textContent = 'Still connecting. Your decision has not been saved. Try again.';

@@ -64,6 +64,7 @@ function formatDecisionTime(iso){
 function applyReviews(reviews){
     const byId = new Map(reviews.map(review=>[review.id, review]));
     proposals.forEach(proposal=>{
+        if(proposal._sample) return;
         const seed = seedState.get(proposal.id) || {
             status:proposal.status || "Pending Review",
             history:proposal.history || []
@@ -87,6 +88,7 @@ function applyReviews(reviews){
 
 function validateDecision({ proposal, department, requirements, status, remarks, checklist }){
     if(department !== "Engineering") throw new ValidationError("Only Engineering decisions can be saved from this dashboard.");
+    if(proposal?._sample) throw new ValidationError('Sample proposals are read-only.');
     if(!proposals.some(item=>item.id === proposal?.id)) throw new ValidationError("This proposal no longer exists.");
     oneOf(status, DECISIONS, "Decision");
     const cleanRemarks = requiredText(remarks, "Remarks", 1000);

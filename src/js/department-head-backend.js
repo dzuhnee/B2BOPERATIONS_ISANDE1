@@ -1,5 +1,6 @@
 import { auth, firestoreDb as db } from "./firebase.js?v=20261201-firestore";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { demoRows } from './demo-data.js';
 
 // Waits for Firebase's persisted session to finish rehydrating before reading
 // auth.currentUser, instead of trusting the first onAuthStateChanged callback
@@ -28,6 +29,7 @@ function mapApplication(application){
     const provenance = department && window[`${department[0].toUpperCase()}${department.slice(1)}Provenance`];
     return {
         ...application.departmentProposal,
+        _sample:Boolean(application._sample),
         unchangedFixture:Boolean(provenance?.isFixture(application)),
         id:application.id,
         site,
@@ -81,8 +83,13 @@ async function initialize(){
     }
 
     onSnapshot(collection(db, "siteApplications"), snapshot=>{
-        const applications = snapshot.docs
-            .map(item=>mapApplication({ ...item.data(), id:item.id }))
+        const live=snapshot.docs.map(item=>({...item.data(),id:item.id}))
+            .filter(item=>!item._demo || item.updatedBy || item.createdBy);
+        const liveIds=new Set(live.map(item=>item.id));
+        const samples=demoRows('siteApplications').filter(item=>!liveIds.has(item.id))
+            .map(item=>({...structuredClone(item),_sample:true}));
+        const applications = [...live,...samples]
+            .map(mapApplication)
             .sort((left, right)=>right.submitted.localeCompare(left.submitted));
         window.departmentHeadController?.setApplications(applications);
     }, error=>{
