@@ -2,6 +2,7 @@
    when every field matches the bundled source and no uploaded evidence exists. */
 import { auth, db } from './firebase.js?v=20261201-firestore';
 import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { demoRows } from './demo-data.js';
 const fixtures = structuredClone(window.businessDevelopmentData);
 const localData = window.businessDevelopmentData;
 Object.assign(localData,{applications:[],archives:[],stats:{},alerts:[],recommendations:{},aiInsights:[],locationDatabase:[]});
@@ -20,7 +21,8 @@ async function loadBusinessDevelopmentData(){
     const liveArchives=filter(archives,fixtures.archives || []);
     const samples=(kind,live)=>{
         const liveIds=new Set(live.map(record=>record.id));
-        return (fixtures[kind] || []).filter(record=>!liveIds.has(record.id))
+        const generated=demoRows(kind==='applications'?'siteApplications':'siteArchives');
+        return [...(fixtures[kind] || []),...generated].filter(record=>!liveIds.has(record.id))
             .map(record=>({...structuredClone(record),_sample:true}));
     };
     localData.applications=[...liveApplications,...samples('applications',liveApplications)]

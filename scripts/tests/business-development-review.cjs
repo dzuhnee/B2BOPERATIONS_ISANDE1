@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-function helpers(){const context={window:{},Intl,Date,Set};vm.createContext(context);vm.runInContext(fs.readFileSync('src/js/business-development-utils.js','utf8'),context);return context;}
+function helpers(){const context={window:{},Intl,Date,Set,demoRows:()=>[]};vm.createContext(context);vm.runInContext(fs.readFileSync('src/js/business-development-utils.js','utf8'),context);return context;}
 test('Business Development reports use inclusive Manila submission dates for both types',()=>{
  const {window:{BDUI}}=helpers();
  const records=[{id:'before',submittedDate:'2026-10-31'},{id:'start',submittedDate:'November 1, 2026'},{id:'end',submittedAt:'2026-11-30T15:59:59Z',workflowStatus:{legal:'Revision Requested'}},{id:'after',submittedAt:'2026-11-30T16:00:00Z'},{id:'unknown'}];
@@ -62,6 +62,17 @@ test('Business Development displays live and read-only sample sites together wit
  assert.equal(applications[1]._sample,true);
  await assert.rejects(context.window.bdBackend.updateSiteProposal({id:'SAMPLE'}),/read-only/);
  assert.equal(writes,0);
+});
+test('Business Development adds generated sample sites alongside bundled and live sites',async()=>{
+ const context=helpers();
+ context.demoRows=name=>name==='siteApplications'?[{id:'SITE-SAMPLE',siteName:'Generated site',submittedDate:'2026-11-01'}]:[];
+ Object.assign(context,{auth:{currentUser:{email:'sophia.ramirez@5joys.com',uid:'uid'},authStateReady:async()=>{}},db:{},collection:(_,name)=>name,doc:(_,name,id)=>({name,id}),getDoc:async()=>({exists:()=>false}),getDocs:async name=>({docs:name==='siteApplications'?[{id:'LIVE',data:()=>({siteName:'Live',submittedDate:'2026-12-01',createdBy:'uid'})}]:[]}),structuredClone});
+ context.window.businessDevelopmentData={applications:[{id:'BUNDLED',siteName:'Bundled',submittedDate:'2026-10-01'}],archives:[]};
+ vm.runInContext(fs.readFileSync('src/js/business-development-backend.js','utf8').replace(/^import .*;\n/gm,''),context);
+ await context.window.bdBackend.ready;
+ const rows=context.window.businessDevelopmentData.applications;
+ assert.deepEqual(Array.from(rows,r=>r.id),['LIVE','SITE-SAMPLE','BUNDLED']);
+ assert.equal(rows[1]._sample,true);assert.equal(rows[2]._sample,true);
 });
 test('Failed backend reads never fall back to demo applications',async()=>{
  const context=helpers();Object.assign(context,{auth:{currentUser:{email:'sophia.ramirez@5joys.com'},authStateReady:async()=>{}},db:{},collection:(_,name)=>name,doc:()=>({}),getDoc:async()=>({exists:()=>false}),getDocs:async()=>{throw new Error('Permission denied');},structuredClone});

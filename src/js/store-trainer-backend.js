@@ -1,5 +1,6 @@
 
 import { db } from "./firebase.js?v=20261201-firestore";
+import { demoRows } from './demo-data.js';
 
 import {
     doc,
@@ -52,6 +53,14 @@ const records = {
     coaching: [],
     activities: []
 };
+const sampleRows = Object.fromEntries(Object.entries(COLLECTIONS).map(([key, name]) => [key, demoRows(name)]));
+function mergeSamples(key, live) {
+    const liveIds = new Set(live.map(record => record.id));
+    return [...live, ...(sampleRows[key] || []).filter(record => !liveIds.has(record.id)).map(record => ({...structuredClone(record), _sample:true}))];
+}
+function requireLive(key, id) {
+    if (records[key]?.some(record => record.id === id && record._sample)) throw new Error('Sample training records are read-only. Create a new record to save to Firestore.');
+}
 
 /* ---------- Data and error handling ---------- */
 
@@ -240,10 +249,10 @@ async function start() {
 
     Object.entries(COLLECTIONS).forEach(([key, collectionName]) => {
         const unsubscribe = onSnapshot(collection(db, collectionName), snapshot => {
-            records[key] = snapshot.docs.map(item => ({...item.data(), id:item.id}))
-                .filter(item => !isUnchangedFixture(item, key));
+            records[key] = mergeSamples(key, snapshot.docs.map(item => ({...item.data(), id:item.id}))
+                .filter(item => !isUnchangedFixture(item, key)));
             if (key === 'batches' || key === 'sessions' || key === 'assessments') syncAssignedTrainees();
-            if (ID_SEQUENCES[key]) records[key].filter(record => isLegacyId(record.id)).forEach(record => migrateLegacyId(key, record));
+            if (ID_SEQUENCES[key]) records[key].filter(record => !record._sample && isLegacyId(record.id)).forEach(record => migrateLegacyId(key, record));
             loaded.add(key);
             failures.delete(key);
             notifyData();
@@ -331,6 +340,7 @@ function syncAssignedTrainees() {
 
 async function addBatchNote(batchId, batchName, note) {
     batchId = requiredText(batchId, "Batch ID", 100);
+    requireLive('batches', batchId);
 
     const cleanNote = requiredText(note, "Batch note", 1000);
 
@@ -369,6 +379,7 @@ async function saveAttendance({
     notes = ""
 }) {
     sessionId = requiredText(sessionId, "Session ID", 100);
+    requireLive('sessions', sessionId);
 
     if (!Array.isArray(trainees) || trainees.length === 0) {
         throw new Error("The session has no trainee roster to record.");
@@ -434,6 +445,7 @@ async function createTrainingSession({name,batchName,sessionDate,startTime,endTi
     const cleanRoster = roster.map(name => requiredText(name, 'Trainee name', 100));
     const batch = records.batches.find(item => item.name === cleanBatch);
     if (!batch) throw new Error('Select a current training batch.');
+    requireLive('batches', batch.id);
     const trainerName = currentUser.displayName || currentUser.name || currentUser.email;
     const id = await createRecord(COLLECTIONS.sessions, {
         name: cleanName, batchName: cleanBatch, sessionDate, startTime, endTime,
@@ -450,6 +462,7 @@ async function createTrainingSession({name,batchName,sessionDate,startTime,endTi
 
 async function saveSessionNotes(sessionId, sessionName, notes) {
     sessionId = requiredText(sessionId, "Session ID", 100);
+    requireLive('sessions', sessionId);
 
     const cleanNotes = optionalText(notes, "Session notes", 1000);
 
@@ -473,6 +486,7 @@ async function createAssessment({
     trainingType = "",
     notes = ""
 }) {
+    if (records.batches.some(item => item.name === batchName && item._sample)) throw new Error('Sample training batches are read-only. Select a saved batch.');
     const data = {
         traineeName: requiredText(traineeName, "Trainee name", 100),
         employeeId: optionalText(employeeId, "Employee ID", 40),
@@ -509,6 +523,7 @@ async function saveAssessment({
         "Assessment ID",
         100
     );
+    requireLive('assessments', assessmentId);
 
     if (score === null || score === undefined || score === "") throw new Error("Enter a training score.");
     const cleanScore = wholeNumber(
@@ -587,6 +602,9 @@ async function certifyEmployee({
         "Employee ID",
         40
     );
+    requireLive('certifications', id);
+    if (records.certifications.some(item => item._sample && item.employeeId === id)) throw new Error('Sample certifications are read-only.');
+    if (records.assessments.some(item => item._sample && item.employeeId === id && item.batchName === batchName)) throw new Error('Sample assessments cannot be used for certification.');
 
     const data = {
         employeeId: id,
@@ -647,6 +665,7 @@ async function assignCoaching({
     plan,
     dueDate = ""
 }) {
+    if (records.batches.some(item => item.name === batchName && item._sample)) throw new Error('Sample training batches are read-only. Select a saved batch.');
     const data = {
         employeeId: optionalText(employeeId, "Employee ID", 40),
         traineeName: requiredText(traineeName, "Trainee name", 100),
@@ -671,6 +690,7 @@ async function assignCoaching({
 
 async function completeCoaching(coachingId, remarks) {
     const id = requiredText(coachingId, 'Retraining ID', 500);
+    requireLive('coaching', id);
     const note = requiredText(remarks, 'Retraining completion evidence', 1500);
     const reference = doc(db, COLLECTIONS.coaching, id);
     const snapshot = await getDoc(reference);

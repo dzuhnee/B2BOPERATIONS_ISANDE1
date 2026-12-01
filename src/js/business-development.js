@@ -46,7 +46,7 @@ async function initializeDashboard(){
     try {
         // The backend is an ES module. Await its evaluation before treating a
         // missing global as a service failure (slow SDK downloads can defer it).
-        if(!window.bdBackend) await import('./business-development-backend.js?v=20261201-firestore');
+        if(!window.bdBackend) await import('./business-development-backend.js?v=20261201-samples');
         if(!window.bdBackend) throw new Error("Site service could not start. Reload this page.");
         await window.bdBackend.ready;
     } catch(error) {
