@@ -320,7 +320,9 @@ Changes saved.
 <script src="js/department-head-data.js"></script>
 
 <script src="js/department-head.js"></script>
-<script type="module" src="js/department-head-demo.js"></script>
+<script>
+  location.replace(({Operations:'operations-head.html',Legal:'legal-head.html',Finance:'finance-head.html',Engineering:'engineering-head.html'})[localStorage.getItem('b2bDepartment')] || 'operations-head.html');
+</script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 

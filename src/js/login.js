@@ -1,4 +1,4 @@
-import { auth } from './firebase.js';
+import { auth } from './firebase.js?v=20261201-firestore';
 import { GoogleAuthProvider, browserLocalPersistence, browserSessionPersistence, onAuthStateChanged, sendPasswordResetEmail, setPersistence, signInWithEmailAndPassword, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import { accountFor, clearAccount, storeAccount } from './auth-roles.js';
 const form=document.getElementById('loginForm');

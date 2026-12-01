@@ -1,8 +1,9 @@
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=20261201-firestore";
 import {
     collection,
     doc,
-} from "./demo-firestore.js";
+    serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
     requireRole,
     watchCollection,

@@ -1,11 +1,11 @@
 
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=20261201-firestore";
 
 import {
     doc,
     collection,
     getDoc, getDocs, onSnapshot, runTransaction, serverTimestamp
-} from "./demo-firestore.js";
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 import {
     requireRole,

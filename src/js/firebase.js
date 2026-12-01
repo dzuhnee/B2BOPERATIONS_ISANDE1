@@ -15,13 +15,5 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
-// Most dashboard collection reads and writes still use the in-memory/IndexedDB
-// demo adapter. Authentication always uses real Firebase to preserve the
-// existing role gate.
-export const db = Object.freeze({demo:true});
-// The site-proposal pipeline (siteApplications, siteArchives, siteDocuments,
-// businessDevelopment/dashboard) persists to this real Cloud Firestore
-// instance instead, so a proposal Business Development creates is genuinely
-// shared across every role that reads it -- no bundled fixture rows are
-// ever written here; only records created from the browser from now on.
-export const firestoreDb = getFirestore(app);
+export const db = getFirestore(app);
+export const firestoreDb = db;

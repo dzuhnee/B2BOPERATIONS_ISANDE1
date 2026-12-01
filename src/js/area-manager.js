@@ -11,11 +11,9 @@ import {
   highestNumber, isoDate, loadSettings, logActivity, oneOf, optionalText, readSettingsForm,
   requireRole, requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
-import { db, firestoreDb } from './firebase.js';
-import { doc, runTransaction, serverTimestamp } from './demo-firestore.js';
-// siteApplications is the real, shared site-proposal pipeline; areaBranches
-// (created below once a site clears full approval) stays on the local demo
-// store above.
+import { db, firestoreDb } from './firebase.js?v=20261201-firestore';
+import { doc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+// Area branches and site applications share the same Firestore database.
 import { collection as realCollection, onSnapshot as realOnSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const sidebar = document.getElementById('sidebar');
@@ -639,7 +637,7 @@ function setBusy(button,busy,label='Saving…'){
 }
 function ensureConnected(){
   if(session && dataReady()) return true;
-  showToast(session ? 'Still loading Area Manager records. Try again in a moment.' : 'Loading sample records. Try again in a moment.');
+  showToast(session ? 'Still loading Area Manager records. Try again in a moment.' : 'Loading records. Try again in a moment.');
   return false;
 }
 

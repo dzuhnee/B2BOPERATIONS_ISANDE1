@@ -45,8 +45,8 @@ const DEFAULT_BRANCH = { branchId:'BR-001', branchName:'Pulilan, Bulacan', stage
 let signedInAccount = {};
 try{ signedInAccount = JSON.parse(localStorage.getItem('loggedInUser') || '{}'); }catch{ /* ignore */ }
 let myBranch = BRANCH_BY_EMAIL[(signedInAccount.email || '').toLowerCase()] || DEFAULT_BRANCH;
-const accountDisplayName = signedInAccount.name || myBranch.name;
-const accountFirstName = accountDisplayName.split(' ')[0];
+let accountDisplayName = signedInAccount.name || myBranch.name;
+let accountFirstName = accountDisplayName.split(' ')[0];
 const todayIso = () => {
   const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(new Date());
   return `${parts.find(part=>part.type==='year').value}-${parts.find(part=>part.type==='month').value}-${parts.find(part=>part.type==='day').value}`;
@@ -361,7 +361,7 @@ function postLaunchTemplate(){
   ];
 
   return `${header('Post-Launch Reports','Submit operational information required by the Area Manager without duplicating POS or ERP functions.','',true)}
-    ${unlocked?'':`<div class="alert-banner"><div class="alert-icon">${icon('lock-keyhole')}</div><div><strong>Post-launch reporting is currently locked</strong><span>${!ready?'Loading sample records…':`This section becomes available once ${escapeStoreHtml(myBranch.branchName)} receives full opening clearance.`}</span></div>${ready?`<button data-open-section="clearance">Review clearance ${icon('arrow-right')}</button>`:''}</div>`}
+    ${unlocked?'':`<div class="alert-banner"><div class="alert-icon">${icon('lock-keyhole')}</div><div><strong>Post-launch reporting is currently locked</strong><span>${!ready?'Loading branch records…':`This section becomes available once ${escapeStoreHtml(myBranch.branchName)} receives full opening clearance.`}</span></div>${ready?`<button data-open-section="clearance">Review clearance ${icon('arrow-right')}</button>`:''}</div>`}
     <div class="stats-grid store">
       <article class="stat-card"><div class="stat-icon green">${icon('file-text')}</div><div><span>Daily Operations Report</span><strong>${!ready?'—':unlocked?(report.id?'Updated':'Draft'):'Locked'}</strong><small>${!ready?'Not yet available':report.id||'Not yet submitted'}</small></div></article>
       <article class="stat-card"><div class="stat-icon yellow">${icon('notebook-tabs')}</div><div><span>Operational Log</span><strong>${!ready?'—':unlocked?logEntries.length:'—'}</strong><small>Entries recorded today</small></div></article>
@@ -371,7 +371,7 @@ function postLaunchTemplate(){
     <section class="panel"><div class="panel-heading"><div><h2>Reporting Actions</h2><p>Lightweight workflows connected to Area Manager review</p></div></div><div class="branch-list">
       ${actions.map((item,index)=>`<article class="branch-row"><div class="branch-rank">${icon(item.icon)}</div><div class="branch-name"><strong>${item.title}</strong><span>${item.description}</span></div><button class="review-btn" ${item.nav?`data-open-section="${item.nav}"`:`data-post-action="${index}"`} ${unlocked?'':'disabled'}>${item.button}</button></article>`).join('')}
     </div></section>
-    ${unlocked?`<section class="panel"><div class="panel-heading"><div><h2>Corrective Action Register</h2><p>${correctiveRows.length} sample branch actions</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Corrective action register"><table><thead><tr><th>Issue</th><th>Responsible</th><th>Target</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${correctiveRows.map(item=>`<tr data-search="${escapeStoreHtml(`${item.issue} ${item.responsible} ${item.status}`)}"><td><strong>${escapeStoreHtml(item.issue)}</strong><span>${escapeStoreHtml(item.id)}</span></td><td>${escapeStoreHtml(item.responsible)}</td><td>${escapeStoreHtml(item.targetDate)}</td><td>${escapeStoreHtml(item.priority)}</td><td>${escapeStoreHtml(item.status)}</td><td><button class="review-btn" data-edit-corrective="${escapeStoreHtml(item.id)}">Review</button></td></tr>`).join('')}</tbody></table></div></section>`:''}`;
+    ${unlocked?`<section class="panel"><div class="panel-heading"><div><h2>Corrective Action Register</h2><p>${correctiveRows.length} branch actions</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Corrective action register"><table><thead><tr><th>Issue</th><th>Responsible</th><th>Target</th><th>Priority</th><th>Status</th><th></th></tr></thead><tbody>${correctiveRows.map(item=>`<tr data-search="${escapeStoreHtml(`${item.issue} ${item.responsible} ${item.status}`)}"><td><strong>${escapeStoreHtml(item.issue)}</strong><span>${escapeStoreHtml(item.id)}</span></td><td>${escapeStoreHtml(item.responsible)}</td><td>${escapeStoreHtml(item.targetDate)}</td><td>${escapeStoreHtml(item.priority)}</td><td>${escapeStoreHtml(item.status)}</td><td><button class="review-btn" data-edit-corrective="${escapeStoreHtml(item.id)}">Review</button></td></tr>`).join('')}</tbody></table></div></section>`:''}`;
 }
 
 function reportsTemplate(){
@@ -686,7 +686,7 @@ async function persistModal(){
       branchId:myBranch.branchId
     };
     await saveRecord('storeCorrectiveActions',id||myBranch.branchId,fields,session);
-    return 'Sample corrective action updated for this page only.';
+    return 'Corrective action saved successfully.';
   }
   throw new ValidationError('This action cannot be saved.');
 }
@@ -697,7 +697,7 @@ function setBusy(button,busy,label='Saving…'){
   else if(button.dataset.label){ button.textContent=button.dataset.label; }
   button.disabled=busy;
 }
-function ensureConnected(){ if(session) return true; showToast('Loading sample records. Try again in a moment.'); return false; }
+function ensureConnected(){ if(session) return true; showToast('Connecting to Firestore. Try again in a moment.'); return false; }
 
 // Icon/section shown in the notification bell for each modal type, once its
 // save has actually succeeded (see saveModal() below).
@@ -896,6 +896,14 @@ renderSection('overview');
 
 async function connectBackend(){
   session=await requireRole('Store Manager');
+  // Firebase Auth is authoritative; browser storage may belong to a previous
+  // manager on a shared device. Resolve branch before subscribing or saving.
+  myBranch = {...(BRANCH_BY_EMAIL[session.email] || DEFAULT_BRANCH)};
+  accountDisplayName = myBranch.name || session.name;
+  accountFirstName = accountDisplayName.split(' ')[0];
+  const profile = document.querySelector('.user-profile');
+  if(profile?.querySelector('strong')) profile.querySelector('strong').textContent = accountDisplayName;
+  if(profile?.querySelector('.avatar')) profile.querySelector('.avatar').textContent = accountDisplayName.split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join('').toUpperCase() || 'SM';
   rerender();
   loadSettings(session).then(settings=>{ savedSettings=settings; if(activeSection==='settings') rerender(); }).catch(error=>console.error('Could not load settings:',error));
 

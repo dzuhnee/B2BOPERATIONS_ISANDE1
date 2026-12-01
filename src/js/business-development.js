@@ -44,7 +44,10 @@ async function initializeDashboard(){
     const content = document.getElementById("pageContent");
     if(content) content.innerHTML = `<p role="status">Loading site applications…</p>`;
     try {
-        if(!window.bdBackend) throw new Error("Site service is unavailable.");
+        // The backend is an ES module. Await its evaluation before treating a
+        // missing global as a service failure (slow SDK downloads can defer it).
+        if(!window.bdBackend) await import('./business-development-backend.js?v=20261201-firestore');
+        if(!window.bdBackend) throw new Error("Site service could not start. Reload this page.");
         await window.bdBackend.ready;
     } catch(error) {
         window.bdLoadState = 'error';
@@ -201,7 +204,7 @@ function getSiteRecord(siteId){
 // Editable only while every department still shows the default "Pending Review":
 // once a department has acted, the proposal they reviewed must stay exactly as reviewed.
 function canEditApplication(site){
-    if(!site || site.archivedDate) return false;
+    if(!site || site.archivedDate || site._sample) return false;
     const workflow = site.workflowStatus || {};
     return ["legal","engineering","finance","operations"].every(dept=>!workflow[dept] || workflow[dept] === "Pending Review");
 }
@@ -230,7 +233,7 @@ function siteCardTemplate(site,options={}){
             aria-label="View complete details for ${escapeProposalHtml(site.location)}">
             ${siteImageMarkup(site)}
             <div class="card-top">
-                <span class="site-id">${escapeProposalHtml(site.id)}</span>
+                <span class="site-id">${escapeProposalHtml(site.id)}${site._sample?' · Sample (read-only)':''}</span>
                 ${B2B.badge(escapeProposalHtml(status))}
             </div>
             <h3>${escapeProposalHtml(site.siteName || site.location)}</h3>
@@ -368,13 +371,13 @@ function bindSiteCardInteractions(){
         const next=structuredClone(businessDevelopmentData.recommendations||{});
         Object.keys(next).forEach(key=>{next[key]=(next[key]||[]).filter(item=>item.id!==currentDetailSite?.id);});
         next[group]=[...(next[group]||[]),{id:currentDetailSite.id,reason}];
-        try{await window.bdBackend.saveRecommendations(next);renderRecommendations();B2B.toast('Sample recommendation applied for this page only.');}
+        try{await window.bdBackend.saveRecommendations(next);renderRecommendations();B2B.toast('Recommendation saved to Firestore.');}
         catch(error){B2B.toast(error.message||'Could not save recommendation.');}
     });
     document.getElementById('archiveBdSite')?.addEventListener('click',async()=>{
         const reason=document.getElementById('bdRecordReason').value.trim();
         if(!reason){B2B.toast('Enter an archive reason.');return;}
-        try{await window.bdBackend.archiveSite(currentDetailSite.id,reason);B2B.closeModal('siteModal');renderArchives();B2B.toast('Sample site archived for this page only.');}
+        try{await window.bdBackend.archiveSite(currentDetailSite.id,reason);B2B.closeModal('siteModal');renderArchives();B2B.toast('Site archived in Firestore.');}
         catch(error){B2B.toast(error.message||'Could not archive site.');}
     });
 

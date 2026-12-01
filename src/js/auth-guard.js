@@ -1,4 +1,4 @@
-import { auth } from './firebase.js';
+import { auth } from './firebase.js?v=20261201-firestore';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import { accountFor, clearAccount, storeAccount } from './auth-roles.js';
 const expected=document.documentElement.dataset.role;

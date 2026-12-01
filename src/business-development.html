@@ -1943,18 +1943,17 @@ SCRIPTS
 
 <script src="js/business-development-data.js"></script>
 <script src="js/business-development-utils.js"></script>
-<!-- Loads site data from Firestore into window.businessDevelopmentData -->
-<script type="module" src="js/business-development-backend.js"></script>
-<script type="module" src="js/site-documents.js"></script>
+<!-- Business Development loads its Firestore backend when the dashboard starts. -->
+<script type="module" src="js/site-documents.js?v=20261201-firestore"></script>
 
-<script src="js/business-development.js?v=20261130-settings2"></script>
+<script src="js/business-development.js?v=20261201-firestore"></script>
 <script src="js/business-development-report.js"></script>
 <script src="js/business-development-access.js"></script>
 <script src="js/notifications.js"></script>
 <script src="js/account-menu.js"></script>
 
 
-<script type="module" src="js/auth-guard.js"></script>
+<script type="module" src="js/auth-guard.js?v=20261201-firestore"></script>
 <script src="js/product-tour.js"></script>
 <link rel="stylesheet" href="css/ask-bee.css">
 <script src="js/ask-bee-knowledge.js" defer></script>

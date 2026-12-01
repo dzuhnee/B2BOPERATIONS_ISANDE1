@@ -16,7 +16,7 @@
    Exposed as window.siteDocuments for the non-module dashboard scripts.
 ========================================================== */
 
-import { auth, firestoreDb as db } from "./firebase.js";
+import { auth, db } from "./firebase.js?v=20261201-firestore";
 import {
     collection,
     doc,

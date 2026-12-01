@@ -1,5 +1,5 @@
 import { requireRole } from "./role-backend.js";
-import { auth, firestoreDb as db } from "./firebase.js";
+import { auth, firestoreDb as db } from "./firebase.js?v=20261201-firestore";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // Waits for Firebase's persisted session to finish rehydrating before reading

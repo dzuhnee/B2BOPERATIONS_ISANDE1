@@ -15,14 +15,14 @@
    and re-renders whenever it changes.
 ========================================================== */
 
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=20261201-firestore";
 import {
     doc,
     getDoc,
     runTransaction,
     serverTimestamp,
     updateDoc
-} from "./demo-firestore.js";
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
     ValidationError,
     applySettingsForm,
@@ -129,7 +129,7 @@ async function syncSiteApplication(proposal, status){
 }
 
 async function saveDecision(decision){
-    if(!session) throw new ValidationError("Loading sample reviews. Try again in a moment.");
+    if(!session) throw new ValidationError("Loading reviews. Try again in a moment.");
     const { proposal, status } = decision;
     const { remarks, checklist } = validateDecision(decision);
     const entry = {
@@ -172,7 +172,7 @@ async function saveDecision(decision){
 
 async function saveSettingsSection(button){
     if(!session){
-        window.B2B.toast("Loading sample reviews. Try again in a moment.");
+        window.B2B.toast("Loading reviews. Try again in a moment.");
         return;
     }
     const label = button.textContent;
@@ -216,5 +216,5 @@ async function initialize(){
 
 initialize().catch(error=>{
     console.error("Could not connect the Engineering Head dashboard to Firebase:", error);
-    window.B2B.toast("Could not load sample decisions. Reload this page.");
+    window.B2B.toast("Could not load decisions. Reload this page.");
 });

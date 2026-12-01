@@ -36,7 +36,7 @@ function escapeHtml(value) {
 
 function formatLocalDate(value) {
   if (!value) return '';
-  const date = new Date(value);
+  const date = value?.toDate ? value.toDate() : new Date(value);
   return Number.isNaN(date.getTime())
     ? ''
     : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -1471,7 +1471,7 @@ function enhanceTrainerSection(section) {
     const state = document.createElement('div'); state.className='trainer-load-error'; state.setAttribute('role','status');
     state.innerHTML = Object.keys(trainingErrors).length
       ? `<strong>Training records could not be fully loaded.</strong><p>${escapeHtml(Object.values(trainingErrors).join(' '))}</p><button class="secondary-btn" id="trainerRetry">Retry loading</button>`
-      : '<strong>Loading training records…</strong><p>Metrics and actions are available once every sample register loads.</p>';
+      : '<strong>Loading training records…</strong><p>Metrics and actions are available once every training register loads.</p>';
     pageContent.prepend(state);
     pageContent.querySelectorAll('.stat-card strong').forEach(el=>el.textContent='—');
     pageContent.querySelectorAll('tbody').forEach(body=>body.innerHTML='<tr><td colspan="8">Training records are not available yet.</td></tr>');

@@ -1,5 +1,5 @@
-import { db } from './firebase.js';
-import { collection, doc, onSnapshot, writeBatch, serverTimestamp } from './demo-firestore.js';
+import { db } from './firebase.js?v=20261201-firestore';
+import { collection, doc, onSnapshot, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { requireRole, describeError, loadSettings, saveSettings, readSettingsForm, applySettingsForm } from './role-backend.js';
 const data=window.hrSpecialistData;
 let session, ready=false, settings;
@@ -44,7 +44,9 @@ function publish(kind,snapshot){
   // withdrawn is a soft delete: hrApplicants blocks allow delete in firestore.rules
   // on purpose, so a withdrawn applicant's document is kept (for recovery/audit)
   // but filtered out of the active register here, same as an unchanged demo fixture.
-  data[kind]=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!window.HRUI.isDemo(record,kind)&&!record.withdrawn).map(record=>kind==='applicants'?window.HRUI.normalizeApplicant(record):record);
+  const live=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!window.HRUI.isDemo(record,kind)&&!record.withdrawn);
+  data[kind]=(live.length?live:(window.hrDemoFixtures?.[kind]||[]).map(record=>({...structuredClone(record),_sample:true})))
+    .map(record=>kind==='applicants'?window.HRUI.normalizeApplicant(record):record);
   state[kind]=true;delete state.errors[kind];ready=state.applicants&&state.batches&&!Object.keys(state.errors).length;
   overlayTrainingTruth();
   notify();
@@ -71,6 +73,12 @@ window.hrBackend={
   get session(){return session?{name:session.name,email:session.email}:null},
   async commit(before){
     if(!ready)throw new Error('Still connecting to Firebase. Try again in a moment.');
+    for(const kind of ['applicants','batches']){
+      const old=new Map(before[kind].filter(record=>record._sample).map(record=>[record.id,JSON.stringify(record)]));
+      if([...old].some(([id,value])=>JSON.stringify(data[kind].find(record=>record.id===id))!==value)
+        || data[kind].some(record=>record._sample && !old.has(record.id)))
+        throw new Error('Sample records are read-only. Add a new record to save to Firestore.');
+    }
     for(const applicant of data.applicants){
       if(applicant.deployed && applicant.certification!=='Certified')throw new Error('Only certified employees can be released.');
       if(!['New Applicant','For Screening','Shortlisted','Interview Scheduled','Interview Completed','For Further Review','Hired','Rejected','Assigned to Training'].includes(applicant.status))throw new Error('Invalid applicant status.');
@@ -81,19 +89,19 @@ window.hrBackend={
     const batch=writeBatch(db);
     for(const [name,records,previous] of [['hrApplicants',data.applicants,before.applicants],['hrBatches',data.batches,before.batches]]){
       const old=new Map(previous.map(r=>[r.id,JSON.stringify(r)]));
-      records.filter(r=>JSON.stringify(r)!==old.get(r.id)).forEach(record=>batch.set(doc(db,name,record.id),{...record,updatedAt:serverTimestamp(),updatedBy:session.email}));
+      records.filter(r=>!r._sample && JSON.stringify(r)!==old.get(r.id)).forEach(record=>batch.set(doc(db,name,record.id),{...record,updatedAt:serverTimestamp(),updatedBy:session.email}));
     }
     // Mirror HR batch records and assigned employee identities into the
     // Store Trainer collection. Always write each batch so old HR batches
     // that predate the mirror are repaired on the next HR save.
     const oldBatches=new Map(before.batches.map(r=>[r.id,JSON.stringify(r)]));
     const assignedByBatch=new Map();
-    data.applicants.filter(applicant=>applicant.employeeId && applicant.batch && applicant.batch!=='—' && !applicant.withdrawn).forEach(applicant=>{
+    data.applicants.filter(applicant=>!applicant._sample && applicant.employeeId && applicant.batch && applicant.batch!=='—' && !applicant.withdrawn).forEach(applicant=>{
       const trainees=assignedByBatch.get(applicant.batch)||[];
       trainees.push({applicantId:applicant.id,employeeId:applicant.employeeId,name:applicant.name,position:applicant.position||'',branch:applicant.branch||'',certification:applicant.certification||'In Training'});
       assignedByBatch.set(applicant.batch,trainees);
     });
-    data.batches.forEach(record=>{
+    data.batches.filter(record=>!record._sample).forEach(record=>{
       const trainees=assignedByBatch.get(record.id)||[];
       batch.set(doc(db,'trainingBatches',record.id),{
       ...record, trainees, traineeCount:trainees.length, periodLabel:`${record.start}–${record.end}`,

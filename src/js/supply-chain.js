@@ -410,7 +410,7 @@ function setBusy(button, busy, label = 'Saving…'){
 
 function ensureConnected(){
   if (session) return true;
-  show('Loading sample records. Try again in a moment.');
+  show('Loading records. Try again in a moment.');
   return false;
 }
 

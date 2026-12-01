@@ -15,11 +15,9 @@
    and re-renders whenever it changes.
 ========================================================== */
 
-import { db, firestoreDb } from "./firebase.js";
-import { doc, runTransaction, serverTimestamp } from "./demo-firestore.js";
-// legalReviews stays on the local demo store above; siteApplications is the
-// real, shared site-proposal pipeline, so syncing a decision onto it uses a
-// real Firestore client instead.
+import { db, firestoreDb } from "./firebase.js?v=20261201-firestore";
+import { doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+// Reviews and site applications share the same Firestore database.
 import { doc as realDoc, getDoc as realGetDoc, serverTimestamp as realServerTimestamp, updateDoc as realUpdateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
     ValidationError,
@@ -120,7 +118,7 @@ async function syncSiteApplication(proposal, status){
 }
 
 async function saveDecision(decision){
-    if(!session) throw new ValidationError("Loading sample reviews. Try again in a moment.");
+    if(!session) throw new ValidationError("Loading reviews. Try again in a moment.");
     const { proposal, status } = decision;
     const { remarks, checklist } = validateDecision(decision);
     const entry = {
@@ -163,7 +161,7 @@ async function saveDecision(decision){
 
 async function saveSettingsSection(button){
     if(!session){
-        window.B2B.toast("Loading sample reviews. Try again in a moment.");
+        window.B2B.toast("Loading reviews. Try again in a moment.");
         return;
     }
     const label = button.textContent;
@@ -207,5 +205,5 @@ async function initialize(){
 
 initialize().catch(error=>{
     console.error("Could not connect the Legal Head dashboard to Firebase:", error);
-    window.B2B.toast("Could not load sample decisions. Reload this page.");
+    window.B2B.toast("Could not load decisions. Reload this page.");
 });

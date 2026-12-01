@@ -5,8 +5,7 @@
 
    - requireRole()        confirms the Firebase session belongs to the
                           dashboard's role before any read or write
-   - watchCollection()    live listener; seeds an empty collection once
-                          from the dashboard's bundled demo records
+   - watchCollection()    live listener for persisted records
    - saveRecord()         merge-write stamped with updatedAt / updatedBy
    - createWithSequence() transactional, collision-free record IDs
    - logActivity()        append-only activity feed entries
@@ -16,7 +15,7 @@
    firestore.rules at the repository root.
 ========================================================== */
 
-import { auth, db } from "./firebase.js";
+import { auth, db } from "./firebase.js?v=20261201-firestore";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
     collection,
@@ -25,9 +24,8 @@ import {
     onSnapshot,
     runTransaction,
     serverTimestamp,
-    setDoc,
-    writeBatch
-} from "./demo-firestore.js";
+    setDoc
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 /** Accounts allowed to use each dashboard. Mirror any change in firestore.rules. */
 export const ROLE_ACCOUNTS = {
@@ -124,32 +122,12 @@ export function describeError(error, action = "save this change"){
 
 const byOrder = (left, right)=>(left.order ?? 0) - (right.order ?? 0);
 
-async function seedCollection(name, records){
-    const batch = writeBatch(db);
-    records.forEach((record, index)=>{
-        batch.set(doc(db, name, record.id), { ...record, order:index, seededAt:serverTimestamp() });
-    });
-    await batch.commit();
-    console.info(`Seeded ${name} with ${records.length} records.`);
-}
-
 /**
- * Live-subscribes to a collection. The first time it is empty, it is seeded
- * from `seedRecords` (each needs an `id`). `onData` receives records sorted by
- * `order` (seeded records first in their original order, new records on top).
+ * Live-subscribes to persisted records. The legacy seedRecords argument is
+ * ignored so bundled dashboard fixtures can never enter Firestore.
  */
 export function watchCollection(name, seedRecords, onData, onError){
-    let seedAttempted = false;
-    return onSnapshot(collection(db, name), async snapshot=>{
-        if(snapshot.empty && seedRecords?.length && !seedAttempted){
-            seedAttempted = true;
-            try{
-                await seedCollection(name, seedRecords);
-            }catch(error){
-                onError(error);
-            }
-            return; // the seeded documents arrive in the next snapshot
-        }
+    return onSnapshot(collection(db, name), snapshot=>{
         const records = snapshot.docs
             .map(item=>({ ...item.data({ serverTimestamps:"estimate" }), id:item.id }))
             .sort(byOrder);
