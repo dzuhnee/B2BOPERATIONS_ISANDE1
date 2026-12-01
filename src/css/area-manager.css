@@ -22,6 +22,38 @@
 .area-manager-dashboard :is(input, textarea) { caret-color: var(--red); }
 .area-manager-dashboard .page-content { display: flex; flex-direction: column; gap: var(--area-section-gap); }
 
+/* Keep the primary search legible and easy to use across dashboard widths. */
+.area-manager-dashboard .topbar { gap: 16px; }
+.area-manager-dashboard .search-box {
+    width: min(440px, 100%);
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    background: #fff;
+    border: 1px solid #c9c9c9;
+    border-radius: 10px;
+    padding: 0 14px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.area-manager-dashboard .search-box:hover { border-color: #999; }
+.area-manager-dashboard .search-box:focus-within {
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px #8b1e2d24;
+}
+.area-manager-dashboard .search-box svg { flex: none; width: 18px; height: 18px; color: #666; }
+.area-manager-dashboard .search-box input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 10px 0;
+    color: #292929;
+    font: inherit;
+    font-size: .875rem;
+}
+.area-manager-dashboard .search-box input::placeholder { color: #666; opacity: 1; }
+.area-manager-dashboard .search-box input:focus-visible { outline: none; }
+.area-manager-dashboard .search-box input::-webkit-search-cancel-button { cursor: pointer; }
+
 /* Eyebrow/kicker noise restates the heading directly below it on every section. */
 .area-manager-dashboard :is(.eyebrow, #modalEyebrow) { display: none; }
 
@@ -149,6 +181,9 @@
 }
 @media (max-width: 600px) {
     .area-manager-dashboard { --area-section-gap: 20px; }
+    .area-manager-dashboard .topbar { gap: 8px; padding-inline: 12px; }
+    .area-manager-dashboard .search-box { flex: 1; padding-inline: 12px; }
+    .area-manager-dashboard .search-box input { font-size: 1rem; }
     .area-manager-dashboard .welcome-row h1 { font-size: 1.625rem; }
     .area-manager-dashboard .focus-grid, .area-manager-dashboard .area-report-filters { grid-template-columns: minmax(0, 1fr); padding: 16px; }
     .area-manager-dashboard .panel-heading { padding: 16px; }
