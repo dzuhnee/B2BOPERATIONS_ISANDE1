@@ -194,7 +194,7 @@ function overviewTemplate(){
     ['Opening clearance', clearance().status]
   ] : [];
   const banner = connectionBanner() || `<div class="alert-banner"><div class="alert-icon">${icon('triangle-alert')}</div><div><strong>${incompleteCount} launch requirement${incompleteCount===1?'':'s'} still need${incompleteCount===1?'s':''} attention</strong><span>Complete all mandatory requirements and resolve critical issues before requesting opening clearance.</span></div><button data-open-section="readiness">Review readiness ${icon('arrow-right')}</button></div>`;
-  return `${header(`Store Manager's Overview`,`Monitor readiness, resolve launch issues, and prepare the store for opening.`,'<div class="date-control">'+icon('calendar-days')+`<span>${todayLabel()}</span></div>`)}
+  return `${header(`${myBranch.branchName} Overview`,`${myBranch.branchId} • Monitor readiness, resolve launch issues, and prepare the store for opening.`,'<div class="date-control">'+icon('calendar-days')+`<span>${todayLabel()}</span></div>`)}
   ${banner}
   <div class="stats-grid store">
     <article class="stat-card"><div class="stat-icon green">${icon('clipboard-check')}</div><div><span>Launch Readiness</span><strong>${loaded()&&percent!==null?`${percent}%`:'—'}</strong><small>${loaded()?`${readinessItems.filter(i=>i.status==='Complete').length} of ${readinessItems.length} complete`:'Not yet available'}</small></div></article>

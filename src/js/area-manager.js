@@ -780,7 +780,7 @@ function watchApprovedSites(){
 
 async function connectBackend(){
   session=await requireRole('Area Manager');
-  // Demo registers are local to this page; do not sync approved sites to Firestore.
+  watchApprovedSites(); // sync areaBranches/{id} the moment a site clears full department approval
   if(currentSection!=='settings') rerender(); // greeting and profile use the signed-in name
   loadSettings(session).then(settings=>{ savedSettings=settings; if(currentSection==='settings') rerender(); })
     .catch(error=>console.error('Could not load settings:',error));
