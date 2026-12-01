@@ -13,27 +13,6 @@
 
 ========================================================== */
 
-// Demo map search resolves only sample commercial sites already in the register.
-// No geocoding or viability API request is made for sample records.
-function demoMapFetch(url){
-    const request=new URL(url,location.href);
-    const sites=window.businessDevelopmentData?.applications || [];
-    const asPlace=site=>({
-        lat:String(site.latitude),lon:String(site.longitude),
-        display_name:site.formattedAddress || site.siteName,
-        address:{city:site.municipality,state:site.province,municipality:site.municipality,province:site.province}
-    });
-    let result;
-    if(request.pathname.endsWith('/search')){
-        const term=(request.searchParams.get('q')||'').replace(/,?\s*Philippines\s*$/i,'').toLowerCase().trim();
-        result=sites.filter(site=>`${site.siteName} ${site.municipality} ${site.province}`.toLowerCase().includes(term)).slice(0,5).map(asPlace);
-    }else{
-        const lat=Number(request.searchParams.get('lat')),lon=Number(request.searchParams.get('lon'));
-        const nearest=sites.map(site=>({site,distance:Math.hypot(Number(site.latitude)-lat,Number(site.longitude)-lon)})).sort((a,b)=>a.distance-b.distance)[0];
-        result=nearest?.distance<0.05?asPlace(nearest.site):{};
-    }
-    return Promise.resolve({ok:true,status:200,json:async()=>result});
-}
 
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -1060,7 +1039,7 @@ function pinSelectedLocation(lat,lng,address){
 
 async function reverseAnalysisLocation(lat,lng){
     try{
-        const response=await demoMapFetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
+        const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
         if(!response.ok) throw new Error("Address lookup failed");
         const data=await response.json();
         pinSelectedLocation(lat,lng,data.display_name||`${lat.toFixed(6)}, ${lng.toFixed(6)}`);
@@ -1184,7 +1163,7 @@ async function searchAnalysisLocation(query){
     setAnalysisLocationMessage("Searching map data…","loading");
 
     try{
-        const response=await demoMapFetch(
+        const response=await fetch(
             `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
         );
         if(!response.ok) throw new Error(`Location service returned ${response.status}`);
@@ -1751,7 +1730,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
         setProposalLocationMessage("Searching map data…","loading");
 
         try{
-            const response=await demoMapFetch(
+            const response=await fetch(
                 `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&q=${encodeURIComponent(query + ", Philippines")}`
             );
             if(!response.ok) throw new Error(`Location service returned ${response.status}`);
@@ -1786,7 +1765,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
 
         try{
     
-            const response = await demoMapFetch(
+            const response = await fetch(
                 `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
             );
     
@@ -2135,7 +2114,7 @@ async function reverseProposalLocation(lat,lng){
     const requestKey = `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
     setProposalLocationMessage('Resolving the selected pin. Review the resulting address before assessment.','loading');
     try{
-        const response=await demoMapFetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
+        const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lng}`);
         if(!response.ok) throw new Error('Address lookup failed');
         const data=await response.json();
         if (`${document.getElementById('latitude').value},${document.getElementById('longitude').value}` !== requestKey) return;
