@@ -13,6 +13,7 @@ import {
 } from './role-backend.js';
 import { db } from './firebase.js?v=20261201-firestore';
 import { doc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { demoRows } from './demo-data.js';
 
 const sidebar = document.getElementById('sidebar');
 const modal = document.getElementById('reviewModal');
@@ -105,6 +106,19 @@ const STORES = {
   areaActivity:{records:activityHistory}
 };
 Object.values(STORES).forEach(store=>{ store.seed=structuredClone(store.records); store.records.length=0; });
+function mergeAreaSamples(name,live){
+  const liveIds=new Set(live.map(record=>record.id));
+  const samples=new Map();
+  for(const record of [...STORES[name].seed,...demoRows(name)]){
+    if(!liveIds.has(record.id)) samples.set(record.id,{
+      ...structuredClone(record),
+      ...(name==='areaDailyReports'&&record._demo?{date:todayISO()}:{}),
+      ...(name==='areaPerformance'&&!record.period?{period:todayISO().slice(0,7)}:{}),
+      _sample:true
+    });
+  }
+  return [...live,...samples.values()];
+}
 // The branch roster defines this Area Manager's authorized access scope rather than a
 // "submission" that can be fake vs. genuine, so it is shown as Firestore returns it.
 const DEMO_FILTERED = new Set(['areaDailyReports','areaIncidents','areaCorrectiveActions','areaPerformance','areaActivity']);
@@ -121,7 +135,7 @@ function isDemoFixture(record,fixtures){
  * as before. Never fabricates a branch, sale figure, or incident detail --
  * only Store Manager's own submission is ever shown as the submission. */
 function recomputeMergedViews(){
-  const assignedBranchIds = new Set(branches.map(branch=>branch.id));
+  const assignedBranchIds = new Set(branches.filter(branch=>!branch._sample).map(branch=>branch.id));
   const reviewById = new Map(rawAreaDailyReports.map(record=>[record.id,record]));
   const realReports = rawStoreDailyReports
     .filter(report=>assignedBranchIds.has(report.branchId) && report.reportingDate===reportDate)
@@ -211,7 +225,7 @@ window.areaManagerState = {
 
 const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
 const icon = name => `<i data-lucide="${name}"></i>`;
-const branchOptions = selected => branches.map(branch => `<option value="${branch.id}" ${branch.id===selected?'selected':''}>${escapeHtml(branch.name)}</option>`).join('');
+const branchOptions = selected => branches.map(branch => `<option value="${branch.id}" ${branch.id===selected?'selected':''} ${branch._sample?'disabled':''}>${escapeHtml(branch.name)}</option>`).join('');
 const statusClass = status => ({'Strong':'strong','Good':'good','Needs Attention':'attention'}[status] || 'good');
 const tableStatusClass = status => ['Action Required','Overdue','Pending'].includes(status) ? 'action' : ['Under Investigation','For Review','In Progress'].includes(status) ? 'investigating' : 'monitoring';
 const formatDate = value => new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric'}).format(new Date(`${value}T00:00:00`));
@@ -443,6 +457,7 @@ function openDialog(kind,id){
   modalError.textContent='';
   cancelButton.hidden=false;
   saveButton.textContent='Save Update';
+  saveButton.disabled=false;
   modalEyebrow.textContent='AREA MANAGEMENT';
   let title='Area Management Update';
   let description='Review the record and save your management update.';
@@ -501,6 +516,11 @@ function openDialog(kind,id){
   modalTitle.textContent=title;
   modalDescription.textContent=description;
   modalFields.innerHTML=fields;
+  const sampleSource={'branch-detail':branches,'report-review':dailyReports,'incident-review':incidents,'action-edit':correctiveActions,'performance-detail':performanceRows}[kind];
+  if(sampleSource?.find(record=>record.id===id)?._sample){
+    saveButton.disabled=true;
+    modalFields.querySelectorAll('input,select,textarea').forEach(control=>control.disabled=true);
+  }
   modal.classList.add('open');
   modal.setAttribute('aria-hidden','false');
   initIcons();
@@ -537,11 +557,13 @@ function recordActivity(title,description,tone='green'){
 function selectedBranch(){
   const branch=branches.find(item=>item.id===value('areaBranch'));
   if(!branch) throw new ValidationError('Select one of your assigned branches.');
+  if(branch._sample) throw new ValidationError('Sample branches are read-only. Select a saved branch.');
   return branch;
 }
 function findRecord(records,id,label){
   const record=records.find(item=>item.id===id);
   if(!record) throw new ValidationError(`${label} ${id} no longer exists. Refresh and try again.`);
+  if(record._sample) throw new ValidationError('Sample records are read-only. Create a new record to save to Firestore.');
   return record;
 }
 function actionFields(){
@@ -681,6 +703,7 @@ async function sendReminder(button){
   if(!ensureConnected()||button.disabled) return;
   const report=dailyReports.find(item=>item.id===button.dataset.id);
   if(!report) return;
+  if(report._sample){ showToast('Sample reports are read-only.','error'); return; }
   setBusy(button,true,'Sending…');
   try{
     await saveRecord('areaDailyReports',report.id,{reminderSent:true},session);
@@ -810,7 +833,7 @@ async function connectBackend(){
     // No seed records are passed here: Firestore is never auto-seeded by this dashboard.
     watchCollection(name,[],records=>{
       const incoming=DEMO_FILTERED.has(name)?records.filter(record=>!isDemoFixture(record,store.seed)):records;
-      store.records.splice(0,store.records.length,...incoming);
+      store.records.splice(0,store.records.length,...mergeAreaSamples(name,incoming));
       loadState[name]='loaded';
       delete loadErrors[name];
       if(MERGED_SOURCE.has(name)) recomputeMergedViews();

@@ -72,6 +72,19 @@ test('isDemoFixture only matches a byte-for-byte unchanged bundled record', () =
   assert.equal(context.isDemoFixture({...fixtures[0], note: 'Visited 2026-11-30, coaching plan issued.'}, fixtures), false, 'an edited record is never treated as demo');
   assert.equal(context.isDemoFixture({id: 'BR-NEW', name: 'New Branch', score: 80, status: 'Good', note: ''}, fixtures), false, 'a genuinely new record is never treated as demo');
 });
+test('Area Manager merges local samples with live records and keeps samples read-only', () => {
+  const context={STORES:{areaBranches:{seed:[{id:'BUNDLED',name:'Bundled'}]}},demoRows:()=>[{id:'SAMPLE',name:'Generated'},{id:'LIVE',name:'Shadowed'}],structuredClone,todayISO:()=> '2026-12-01',ValidationError:class extends Error {}};
+  vm.createContext(context);
+  vm.runInContext(slice(AREA_JS,'function mergeAreaSamples','\n// The branch roster'),context);
+  const rows=context.mergeAreaSamples('areaBranches',[{id:'LIVE',name:'Firestore'}]);
+  assert.deepEqual(Array.from(rows,row=>row.id),['LIVE','BUNDLED','SAMPLE']);
+  assert.equal(rows[0]._sample,undefined);
+  assert.equal(rows[1]._sample,true);
+  assert.equal(rows[2]._sample,true);
+  const guard=vm.runInContext(`(function(records,id){${slice(AREA_JS,'function findRecord','\nfunction actionFields')}return findRecord(records,id,'Record')})`,context);
+  assert.throws(()=>guard(rows,'SAMPLE'),/read-only/);
+  assert.equal(guard(rows,'LIVE').name,'Firestore');
+});
 
 test('Area Manager report models period on the correct date field per report type and never invent totals', () => {
   const {operationsSummary, visitRegister, buildModel} = reportApi({
