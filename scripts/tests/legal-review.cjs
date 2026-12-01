@@ -17,17 +17,19 @@ function backend({applicationExists = true, siteMatches = true} = {}) {
     oneOf(value, choices, label) { assert.ok(choices.includes(value), `${label}: "${value}" is not one of ${choices.join(', ')}`); return value; },
     requiredText(value, label) { assert.ok(value && value.trim(), `${label} is required`); return value.trim(); },
     doc: (db, collection, id) => ({collection, id}),
-    db: {},
+    db: {}, firestoreDb: {},
     serverTimestamp: () => 'timestamp',
     runTransaction: async (db, fn) => fn({
       get: async () => ({exists: () => applicationExists, data: () => ({history: []})}),
       set: (ref, value) => writes.push(value)
     }),
-    getDoc: async () => ({
+    realDoc: (db, collection, id) => ({collection, id}),
+    realGetDoc: async () => ({
       exists: () => applicationExists,
       data: () => (siteMatches ? {location: proposals[0].site, municipality: proposals[0].site} : {location: 'A different site', municipality: 'A different site'})
     }),
-    updateDoc: (ref, value) => updates.push({ref, value}),
+    realUpdateDoc: (ref, value) => updates.push({ref, value}),
+    realServerTimestamp: () => 'timestamp',
     describeError: (error, action) => `Could not ${action}.`
   };
   let source = fs.readFileSync('src/js/legal-head-backend.js', 'utf8');

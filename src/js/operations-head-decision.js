@@ -2,12 +2,7 @@ import { db, firestoreDb } from './firebase.js';
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from './demo-firestore.js';
 // operationsReviews stays on the local demo store above; siteApplications is
 // the real, shared site-proposal pipeline.
-import {
-  doc as realDoc,
-  getDoc as realGetDoc,
-  serverTimestamp as realServerTimestamp,
-  updateDoc as realUpdateDoc
-} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { doc as realDoc, getDoc as realGetDoc, serverTimestamp as realServerTimestamp, updateDoc as realUpdateDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
 
 const {config, controller} = window.departmentRole;

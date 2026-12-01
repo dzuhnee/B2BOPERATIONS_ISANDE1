@@ -13,10 +13,12 @@ function backend({exists = true, fail = false} = {}) {
     ValidationError: Error,
     oneOf(value, choices) { if (!choices.includes(value)) throw Error('Invalid choice'); return value; },
     requiredText(value) { if (!String(value).trim() || value.length > 1000) throw Error('Invalid remarks'); return String(value).trim(); },
-    doc: (db, collection, id) => ({collection, id}), db: {}, serverTimestamp: () => 'timestamp',
+    doc: (db, collection, id) => ({collection, id}), db: {}, firestoreDb: {}, serverTimestamp: () => 'timestamp',
     runTransaction: async (db, fn) => { if (fail) throw Error('Offline'); return fn({get: async () => ({exists: () => exists, data: () => ({history: [{reviewer: 'Prior reviewer', status: 'Revision Requested', remarks: 'Earlier decision', decidedAt: '2026-11-01T00:00:00.000Z', decidedBy: 'prior@example.com'}]})}), set: (ref, value) => writes.push(value), update: (ref, value) => updates.push({ref, value})}); },
-    getDoc: async () => ({exists: () => exists}),
-    updateDoc: async (ref, value) => { updates.push({ref, value}); }
+    realDoc: (db, collection, id) => ({collection, id}),
+    realGetDoc: async () => ({exists: () => exists, data: () => ({})}),
+    realUpdateDoc: async (ref, value) => { updates.push({ref, value}); },
+    realServerTimestamp: () => 'timestamp'
   };
   let source = fs.readFileSync('src/js/decision-backend.js', 'utf8').replace(/^import .*;\n/gm, '');
   source = source.slice(0, source.indexOf('async function saveSettingsSection'));
@@ -71,16 +73,14 @@ test('missing remarks, wrong department, and a failed transaction cannot announc
   assert.equal(b.writes.length, 0);
 });
 
-// KNOWN GAP (pre-existing in shared decision-backend.js, not introduced by this change, and
-// equally present for Legal): unlike Finance, the generic (non-Finance) save path does not
-// check that the siteApplications document still exists before writing the department review --
-// it writes engineeringReviews unconditionally, then separately (and non-atomically) tries to
-// mirror workflowStatus.engineering, silently degrading to a "sync failed" message if that proposal
-// is gone. This documents the current behavior rather than silently papering over it.
-test('KNOWN GAP: Engineering still records a review for a removed proposal, but does not sync workflowStatus', async () => {
+// Now that siteApplications lives in real Firestore, every department
+// confirms (via a real read) that the application still exists before
+// writing its own review, instead of writing the review unconditionally and
+// only discovering afterward that the workflow-status sync silently failed.
+test('Engineering rejects a removed proposal before writing a decision', async () => {
   const b = backend({exists: false});
-  await b.save();
-  assert.equal(b.writes.length, 1);
+  await assert.rejects(() => b.save(), /no longer exists/);
+  assert.equal(b.writes.length, 0);
   assert.equal(b.updates.length, 0);
 });
 

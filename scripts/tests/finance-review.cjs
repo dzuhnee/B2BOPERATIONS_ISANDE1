@@ -11,9 +11,10 @@ function backend({applicationExists=true}={}) {
   const context = {window:{departmentRole:{config:{department:'Finance'},controller:{}}}, console,
     ValidationError:Error, oneOf(value, choices) {assert.ok(choices.includes(value)); return value;},
     requiredText(value){assert.ok(value.trim()); return value.trim();},
-    doc:(db,collection,id)=>({collection,id}), db:{}, serverTimestamp:()=> 'timestamp',
+    doc:(db,collection,id)=>({collection,id}), db:{}, firestoreDb:{}, serverTimestamp:()=> 'timestamp',
     runTransaction:async(db,fn)=>fn({get:async()=>({exists:()=>applicationExists,data:()=>({history:[]})}),set:(ref,value)=>writes.push(value),update:(ref,value)=>updates.push({ref,value})}),
-    getDoc:async()=>({exists:()=>false})};
+    realDoc:(db,collection,id)=>({collection,id}), realGetDoc:async()=>({exists:()=>applicationExists,data:()=>({})}),
+    realUpdateDoc:(ref,value)=>updates.push({ref,value}), realServerTimestamp:()=> 'timestamp'};
   let source = fs.readFileSync('src/js/decision-backend.js','utf8').replace(/^import .*;\n/gm,'');
   source = source.slice(0,source.indexOf('async function saveSettingsSection'));
   vm.createContext(context);

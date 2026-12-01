@@ -16,20 +16,11 @@
 ========================================================== */
 
 import { db, firestoreDb } from "./firebase.js";
-import {
-    doc,
-    runTransaction,
-    serverTimestamp
-} from "./demo-firestore.js";
+import { doc, runTransaction, serverTimestamp } from "./demo-firestore.js";
 // legalReviews stays on the local demo store above; siteApplications is the
 // real, shared site-proposal pipeline, so syncing a decision onto it uses a
 // real Firestore client instead.
-import {
-    doc as realDoc,
-    getDoc as realGetDoc,
-    serverTimestamp as realServerTimestamp,
-    updateDoc as realUpdateDoc
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { doc as realDoc, getDoc as realGetDoc, serverTimestamp as realServerTimestamp, updateDoc as realUpdateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
     ValidationError,
     applySettingsForm,
