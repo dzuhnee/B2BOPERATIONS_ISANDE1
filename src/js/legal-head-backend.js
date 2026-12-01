@@ -15,14 +15,21 @@
    and re-renders whenever it changes.
 ========================================================== */
 
-import { db } from "./firebase.js";
+import { db, firestoreDb } from "./firebase.js";
 import {
     doc,
-    getDoc,
     runTransaction,
-    serverTimestamp,
-    updateDoc
+    serverTimestamp
 } from "./demo-firestore.js";
+// legalReviews stays on the local demo store above; siteApplications is the
+// real, shared site-proposal pipeline, so syncing a decision onto it uses a
+// real Firestore client instead.
+import {
+    doc as realDoc,
+    getDoc as realGetDoc,
+    serverTimestamp as realServerTimestamp,
+    updateDoc as realUpdateDoc
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
     ValidationError,
     applySettingsForm,
@@ -106,16 +113,16 @@ function validateDecision({ proposal, department, requirements, status, remarks,
 
 /** Mirrors the decision onto the matching Business Development application. */
 async function syncSiteApplication(proposal, status){
-    const ref = doc(db, "siteApplications", proposal.id);
-    const snapshot = await getDoc(ref);
+    const ref = realDoc(firestoreDb, "siteApplications", proposal.id);
+    const snapshot = await realGetDoc(ref);
     if(!snapshot.exists()) return false;
     const application = snapshot.data();
     // Bundled IDs overlap between data sets, so also require the same site.
     const sameSite = application.location === proposal.site || application.municipality === proposal.location;
     if(!sameSite) return false;
-    await updateDoc(ref, {
+    await realUpdateDoc(ref, {
         "workflowStatus.legal":status,
-        legalUpdatedAt:serverTimestamp(),
+        legalUpdatedAt:realServerTimestamp(),
         legalUpdatedBy:session.email
     });
     return true;

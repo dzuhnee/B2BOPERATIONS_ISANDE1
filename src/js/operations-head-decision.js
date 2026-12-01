@@ -1,5 +1,13 @@
-import { db } from './firebase.js';
+import { db, firestoreDb } from './firebase.js';
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from './demo-firestore.js';
+// operationsReviews stays on the local demo store above; siteApplications is
+// the real, shared site-proposal pipeline.
+import {
+  doc as realDoc,
+  getDoc as realGetDoc,
+  serverTimestamp as realServerTimestamp,
+  updateDoc as realUpdateDoc
+} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
 
 const {config, controller} = window.departmentRole;
@@ -19,19 +27,26 @@ async function saveDecision({proposal, department:source, requirements, status, 
   const checked = {};
   requirements.forEach(item => { checked[item] = oneOf(checklist?.[item],choices,`${item} status`); });
   if (status === 'Approved' && Object.values(checked).some(value => blocking.includes(value))) throw new ValidationError('Resolve every requirement (none may stay Not Reviewed, Needs Clarification, or Incomplete) before approval.');
+  // siteApplications now lives in real Firestore while operationsReviews stays
+  // in the local demo store, so the two can no longer share one atomic
+  // transaction. Confirm the proposal still exists first, save the review,
+  // then best-effort sync the pipeline status.
+  const appRef = realDoc(firestoreDb,'siteApplications',proposal.id);
+  const app = await realGetDoc(appRef);
+  if (!app.exists()) throw new ValidationError('This proposal no longer exists. Reload the review queue.');
+
   const ref = doc(db,reviews,proposal.id);
   const entry = {reviewer:session.name, status, remarks:note, decidedAt:new Date().toISOString(), decidedBy:session.email, checklist:checked};
   await runTransaction(db,async tx => {
     const current = await tx.get(ref);
-    // Operations' review and pipeline status are one commitment: both save or neither does.
-    const appRef = doc(db,'siteApplications',proposal.id);
-    if (appRef) {
-      const app = await tx.get(appRef);
-      if (!app.exists()) throw new ValidationError('This proposal no longer exists. Reload the review queue.');
-    }
     tx.set(ref,{proposalId:proposal.id,site:proposal.site,status,remarks:note,checklist:checked,history:[...(current.data()?.history || []),entry],updatedAt:serverTimestamp(),updatedBy:session.email});
-    if (appRef) tx.update(appRef,{[`workflowStatus.${key}`]:status,[`${key}UpdatedAt`]:serverTimestamp(),[`${key}UpdatedBy`]:session.email});
   });
+  try {
+    await realUpdateDoc(appRef,{[`workflowStatus.${key}`]:status,[`${key}UpdatedAt`]:realServerTimestamp(),[`${key}UpdatedBy`]:session.email});
+  } catch(error) {
+    console.error('Decision saved but site application sync failed',error);
+    return {message:`Operations decision saved; site application update failed. ${describeError(error,'update the site application')}`};
+  }
   return {message:'Operations decision and pipeline status saved. This does not establish overall approval or launch readiness.'};
 }
 

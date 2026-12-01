@@ -47,12 +47,27 @@ test('all demo registers have distinct records and coherent links', async () => 
     'Certification status register has fewer than 70 assessed trainees');
 });
 
-test('all role dashboards show the sample notice and collection calls are local', () => {
+test('all role dashboards show the sample notice; only the site-proposal pipeline uses real Firestore', () => {
   const root=path.resolve(__dirname,'../..','src');
   for(const role of ['area-manager','business-development','department-head','engineering-head','executive-management','finance-head','hr-specialist','legal-head','operations-head','store-manager','store-trainer','supply-chain'])
     assert.match(fs.readFileSync(path.join(root,`${role}.html`),'utf8'),/js\/demo-notice\.js/,`${role} has no demo notice`);
-  for(const name of fs.readdirSync(path.join(root,'js')).filter(name=>name.endsWith('.js')))
-    assert.doesNotMatch(fs.readFileSync(path.join(root,'js',name),'utf8'),/firebase-firestore\.js/,`${name} still imports Firestore`);
+  // siteApplications/siteArchives/siteDocuments/businessDevelopment persist to
+  // real Cloud Firestore so a proposal Business Development creates is
+  // genuinely shared with every role that reads it; everything else (HR,
+  // Store Trainer, Store Manager, Supply Chain, Area Manager's own data,
+  // department *Reviews, executiveReviews, settings...) stays on the local
+  // demo store. Keep this list in sync with that intentional split.
+  const realFirestoreFiles = new Set([
+    'firebase.js','business-development-backend.js','department-head-backend.js',
+    'legal-head-backend.js','decision-backend.js','operations-head-backend.js',
+    'operations-head-decision.js','executive-management-backend.js',
+    'site-documents.js','area-manager.js'
+  ]);
+  for(const name of fs.readdirSync(path.join(root,'js')).filter(name=>name.endsWith('.js'))){
+    const matches = /firebase-firestore\.js/.test(fs.readFileSync(path.join(root,'js',name),'utf8'));
+    if(realFirestoreFiles.has(name)) assert.ok(matches,`${name} should use real Firestore for the site-proposal pipeline`);
+    else assert.ok(!matches,`${name} still imports Firestore`);
+  }
   assert.doesNotMatch(fs.readFileSync(path.join(root,'js','business-development.js'),'utf8'),/fetch\s*\(\s*`?\/api\/viability/);
   const store=fs.readFileSync(path.join(root,'js','store-manager.js'),'utf8');
   assert.match(store,/Corrective Action Register/);

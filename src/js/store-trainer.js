@@ -593,7 +593,7 @@ function sessionButtonLabel(session) {
 
 function openCreateSessionForm() {
   if (document.getElementById('createTrainingSessionForm')) return;
-  const form = document.createElement('section');
+  const form = document.createElement('form');
   form.className = 'panel trainer-create-session';
   form.id = 'createTrainingSessionForm';
   const batches = [...new Set(latestTrainingBatches.map(batch => batch.name).filter(Boolean))];

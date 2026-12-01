@@ -1,7 +1,7 @@
 /* Business Development: no automatic seeding; existing fixtures are hidden only
    when every field matches the bundled source and no uploaded evidence exists. */
-import { auth, db } from './firebase.js';
-import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc } from './demo-firestore.js';
+import { auth, firestoreDb as db } from './firebase.js';
+import { collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 const fixtures = structuredClone(window.businessDevelopmentData);
 const localData = window.businessDevelopmentData;
 Object.assign(localData,{applications:[],archives:[],stats:{},alerts:[],recommendations:{},aiInsights:[],locationDatabase:[]});

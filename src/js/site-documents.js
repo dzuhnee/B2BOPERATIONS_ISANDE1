@@ -16,7 +16,7 @@
    Exposed as window.siteDocuments for the non-module dashboard scripts.
 ========================================================== */
 
-import { auth, db } from "./firebase.js";
+import { auth, firestoreDb as db } from "./firebase.js";
 import {
     collection,
     doc,
@@ -25,7 +25,7 @@ import {
     serverTimestamp,
     setDoc,
     where
-} from "./demo-firestore.js";
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const DOCUMENTS = "siteDocuments";
 const CHUNK_CHARS = 700000; // multiple of 4, so every chunk is valid base64 on its own

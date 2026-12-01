@@ -1,5 +1,13 @@
-import { db } from './firebase.js';
-import { collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from './demo-firestore.js';
+import { db, firestoreDb } from './firebase.js';
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from './demo-firestore.js';
+// {key}Reviews (financeReviews/engineeringReviews) stays on the local demo
+// store above; siteApplications is the real, shared site-proposal pipeline.
+import {
+  doc as realDoc,
+  getDoc as realGetDoc,
+  serverTimestamp as realServerTimestamp,
+  updateDoc as realUpdateDoc
+} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { ValidationError, applySettingsForm, describeError, loadSettings, oneOf, readSettingsForm, requireRole, requiredText, saveSettings } from './role-backend.js';
 
 const {config, controller} = window.departmentRole;
@@ -32,26 +40,22 @@ async function saveDecision({proposal, department:source, requirements, status, 
     if (financial.evidence.length > 1000) throw new ValidationError('Source reference must be 1000 characters or fewer.');
     if (status === 'Approved' && (!financial.evidence || financial.projectedInvestment > financial.availableBudget || financial.annualNetReturn / financial.projectedInvestment * 100 < financial.hurdleRate)) throw new ValidationError('Approval requires source evidence, sufficient budget, and an annual ROI meeting the required return.');
   }
+  // siteApplications now lives in real Firestore while {key}Reviews stays in the
+  // local demo store, so the two can no longer share one atomic transaction.
+  // Confirm the proposal still exists first, save the review, then best-effort
+  // sync the pipeline status -- the same pattern Legal/Operations already use.
+  const appRef = realDoc(firestoreDb,'siteApplications',proposal.id);
+  const app = await realGetDoc(appRef);
+  if (!app.exists()) throw new ValidationError('This proposal no longer exists. Reload the review queue.');
+
   const ref = doc(db,reviews,proposal.id);
   const entry = {reviewer:session.name, status, remarks:note, decidedAt:new Date().toISOString(), decidedBy:session.email, checklist:checked, ...(department === 'Finance' ? {financialAssessment:financial} : {})};
   await runTransaction(db,async tx => {
     const current = await tx.get(ref);
-    // Finance's review and pipeline status are one commitment: both save or neither does.
-    const appRef = department === 'Finance' ? doc(db,'siteApplications',proposal.id) : null;
-    if (appRef) {
-      const app = await tx.get(appRef);
-      if (!app.exists()) throw new ValidationError('This proposal no longer exists. Reload the review queue.');
-    }
     tx.set(ref,{proposalId:proposal.id,site:proposal.site,status,remarks:note,checklist:checked,...(department === 'Finance' ? {financialAssessment:financial} : {}),history:[...(current.data()?.history || []),entry],updatedAt:serverTimestamp(),updatedBy:session.email});
-    if (appRef) tx.update(appRef,{[`workflowStatus.${key}`]:status,[`${key}UpdatedAt`]:serverTimestamp(),[`${key}UpdatedBy`]:session.email});
   });
-  if (department === 'Finance') return {message:'Finance decision and proposal status saved.'};
   try {
-    const appRef = doc(db,'siteApplications',proposal.id);
-    const app = await getDoc(appRef);
-    if (app.exists()) {
-      await updateDoc(appRef,{[`workflowStatus.${key}`]:status,[`${key}UpdatedAt`]:serverTimestamp(),[`${key}UpdatedBy`]:session.email});
-    }
+    await realUpdateDoc(appRef,{[`workflowStatus.${key}`]:status,[`${key}UpdatedAt`]:realServerTimestamp(),[`${key}UpdatedBy`]:session.email});
   } catch(error) {
     console.error('Decision saved but site application sync failed',error);
     return {message:`${department} decision saved; site application update failed. ${describeError(error,'update the site application')}`};

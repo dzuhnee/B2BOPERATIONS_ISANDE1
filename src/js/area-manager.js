@@ -11,8 +11,12 @@ import {
   highestNumber, isoDate, loadSettings, logActivity, oneOf, optionalText, readSettingsForm,
   requireRole, requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
-import { db } from './firebase.js';
-import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from './demo-firestore.js';
+import { db, firestoreDb } from './firebase.js';
+import { doc, runTransaction, serverTimestamp } from './demo-firestore.js';
+// siteApplications is the real, shared site-proposal pipeline; areaBranches
+// (created below once a site clears full approval) stays on the local demo
+// store above.
+import { collection as realCollection, onSnapshot as realOnSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const sidebar = document.getElementById('sidebar');
 const modal = document.getElementById('reviewModal');
@@ -773,7 +777,7 @@ async function ensureBranchFromApprovedSite(app){
   }
 }
 function watchApprovedSites(){
-  onSnapshot(collection(db,'siteApplications'),snapshot=>{
+  realOnSnapshot(realCollection(firestoreDb,'siteApplications'),snapshot=>{
     snapshot.docs.map(item=>({...item.data(),id:item.id})).filter(isFullyApprovedSite).forEach(ensureBranchFromApprovedSite);
   },error=>console.error('Could not watch site applications for branch sync:',error));
 }
