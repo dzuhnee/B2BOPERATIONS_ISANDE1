@@ -191,7 +191,7 @@ function overviewTemplate(){
   const exceptions = deliveryRecords.filter(record => EXCEPTION_STATUSES.includes(record.status));
   const actionRows = deliveryRecords.filter(record => record.status !== 'Received' || record.received < record.expected);
   const banner = exceptions.length
-    ? `<div class="alert-banner"><div class="alert-icon"><i data-lucide="triangle-alert"></i></div><div><strong>${exceptions.length} ${exceptions.length === 1 ? 'delivery may affect' : 'deliveries may affect'} launch schedules</strong><span>${exceptions.map(record => `${escapeHtml(record.item)} (${escapeHtml(record.status.toLowerCase())})`).join(', ')} ${exceptions.length === 1 ? 'requires' : 'require'} corrective action.</span></div><button data-open-section="issues">Review issues <i data-lucide="arrow-right"></i></button></div>`
+    ? `<div class="alert-banner"><div class="alert-icon"><i data-lucide="triangle-alert"></i></div><div><strong>${exceptions.length} ${exceptions.length === 1 ? 'delivery may affect' : 'deliveries may affect'} launch schedules</strong><span>${exceptions.length === 1 ? 'It requires' : 'They require'} corrective action.</span></div><button data-open-section="issues">Review issues <i data-lucide="arrow-right"></i></button></div>`
     : '';
   const readinessRows = [
     {label:'Pulilan, Bulacan', detail:`${launchDateLabel()} • ${launchCountdownLabel()}`, percent:state.overall, status:state.posComplete ? ['Ready','strong'] : ['Conditional','good']},
