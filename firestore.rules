@@ -387,7 +387,7 @@ service cloud.firestore {
     match /counters/{name} {
       allow read, write: if (name in ['areaIncidents', 'areaCorrectiveActions'] && isAreaManager())
         || (name == 'supplyDeliveries' && isSupplyChain())
-        || (name in ['trainingBatches', 'trainingSessions'] && isStoreTrainer())
+        || (name in ['trainingBatches', 'trainingSessions', 'trainingAssessments', 'trainingCoaching'] && isStoreTrainer())
         || (name in ['storeReadiness', 'storeTasks', 'storeIssues', 'storeIncidents'] && isStoreManager());
     }
 
