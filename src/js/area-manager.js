@@ -11,10 +11,8 @@ import {
   highestNumber, isoDate, loadSettings, logActivity, oneOf, optionalText, readSettingsForm,
   requireRole, requiredText, saveRecord, saveSettings, watchCollection, wholeNumber
 } from './role-backend.js';
-import { db, firestoreDb } from './firebase.js?v=20261201-firestore';
+import { db } from './firebase.js?v=20261201-firestore';
 import { doc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
-// Area branches and site applications share the same Firestore database.
-import { collection as realCollection, onSnapshot as realOnSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const sidebar = document.getElementById('sidebar');
 const modal = document.getElementById('reviewModal');
@@ -38,6 +36,9 @@ const branches = [
   {id:'BR-008',name:'Paombong, Bulacan',region:'Bulacan',manager:'Marco Lim',report:'Pending',score:78,status:'Needs Attention',note:''},
   {id:'BR-004',name:'Malolos, Bulacan',region:'Bulacan',manager:'Nina Flores',report:'Pending',score:87,status:'Good',note:''}
 ];
+const siteApplications = [];
+let siteApplicationsState = 'pending';
+let siteApplicationsError = '';
 
 const dailyReports = [
   {id:'DR-0720-001',branch:'Pulilan, Bulacan',date:SEED_REPORT_DATE,submitted:'8:42 AM',sales:'Above target',operations:'No issues',status:'Reviewed',note:'Operations remained stable. The staffing gap was resolved before the evening peak.',managerNote:'Reviewed and acknowledged.'},
@@ -315,6 +316,7 @@ function overviewTemplate(){
 
 function branchesTemplate(){
   const sorted = [...branches].sort((left, right) => right.score - left.score);
+  const applications = [...siteApplications].sort((a,b)=>String(b.submittedAt||b.submittedDate||'').localeCompare(String(a.submittedAt||a.submittedDate||'')));
   const strong = branches.filter(branch => Number(branch.score) >= 90);
   const attention = branches.filter(branch => branch.status === 'Needs Attention');
   const pending = reportsForDate().filter(report => report.status === 'Pending').length;
@@ -327,6 +329,9 @@ function branchesTemplate(){
   </div>
   <section class="panel"><div class="panel-heading"><div><h2>Assigned Franchise Branches</h2><p>Ranked by current performance score</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Branch roster table"><table><thead><tr><th>Branch</th><th>Branch Manager</th><th>Daily Report</th><th>Performance</th><th>Status</th><th></th></tr></thead><tbody>
     ${!dataReady() ? stateRow(6) : sorted.length ? sorted.map(branch=>`<tr data-search="${escapeHtml(`${branch.name} ${branch.region} ${branch.manager} ${branch.status}`)}"><td><strong>${escapeHtml(branch.name)}</strong><span>${branch.id} • ${escapeHtml(branch.region)}</span></td><td>${escapeHtml(branch.manager)}</td><td>${escapeHtml(branch.report)}</td><td>${branch.score}%</td><td><span class="status ${statusClass(branch.status)}">${escapeHtml(branch.status)}</span></td><td><button class="review-btn" type="button" data-area-action="branch-detail" data-id="${branch.id}">View</button></td></tr>`).join('') : emptyRow(6, 'No branches are currently assigned to your account.')}
+  </tbody></table></div></section>
+  <section class="panel"><div class="panel-heading"><div><h2>Business Development Site Applications</h2><p>Live proposals from Business Development. Fully approved sites enter the branch roster above.</p></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="Site applications table"><table><thead><tr><th>Site</th><th>Location</th><th>Submitted</th><th>Legal</th><th>Engineering</th><th>Finance</th><th>Operations</th></tr></thead><tbody>
+    ${siteApplicationsState==='pending'?stateRow(7):siteApplicationsState==='error'?`<tr><td colspan="7">${escapeHtml(siteApplicationsError)} Reload to retry.</td></tr>`:applications.length?applications.map(app=>`<tr data-search="${escapeHtml(`${app.id} ${app.siteName||''} ${app.location||''} ${app.municipality||''} ${app.province||''}`)}"><td><strong>${escapeHtml(app.siteName||app.id)}</strong><span>${escapeHtml(app.id)}</span></td><td>${escapeHtml([app.municipality,app.province].filter(Boolean).join(', ')||app.location||'—')}</td><td>${escapeHtml(String(app.submittedDate||app.submittedAt||'—').slice(0,10))}</td>${['legal','engineering','finance','operations'].map(dept=>`<td>${escapeHtml(app.workflowStatus?.[dept]||'Pending Review')}</td>`).join('')}</tr>`).join(''):emptyRow(7,'No site applications have been submitted yet.')}
   </tbody></table></div></section>`;
 }
 
@@ -775,9 +780,18 @@ async function ensureBranchFromApprovedSite(app){
   }
 }
 function watchApprovedSites(){
-  realOnSnapshot(realCollection(firestoreDb,'siteApplications'),snapshot=>{
-    snapshot.docs.map(item=>({...item.data(),id:item.id})).filter(isFullyApprovedSite).forEach(ensureBranchFromApprovedSite);
-  },error=>console.error('Could not watch site applications for branch sync:',error));
+  watchCollection('siteApplications',[],records=>{
+    siteApplications.splice(0,siteApplications.length,...records);
+    siteApplicationsState='loaded';
+    siteApplicationsError='';
+    records.filter(isFullyApprovedSite).forEach(ensureBranchFromApprovedSite);
+    if(currentSection==='branches') rerender();
+  },error=>{
+    siteApplicationsState='error';
+    siteApplicationsError=describeError(error,'load site applications');
+    console.error('Could not watch site applications for branch sync:',error);
+    if(currentSection==='branches') rerender();
+  });
 }
 
 async function connectBackend(){
