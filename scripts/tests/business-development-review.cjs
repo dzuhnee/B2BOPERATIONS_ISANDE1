@@ -48,6 +48,21 @@ test('Backend never seeds, rejects collisions and preserves workflows on retry',
  await assert.rejects(context.window.bdBackend.saveSiteProposal({...proposal,location:'Edited after ambiguous save'}),/different details/);
  context.auth.currentUser=null;await assert.rejects(context.window.bdBackend.saveSiteProposal(proposal),/expired/);
 });
+test('Business Development displays live and read-only sample sites together without writing samples',async()=>{
+ const context=helpers();let writes=0;
+ const fixture={id:'SAMPLE',location:'Bundled site',submittedDate:'July 10, 2026'};
+ const actual={id:'LIVE',location:'Submitted site',submittedDate:'2026-12-01',createdBy:'uid'};
+ Object.assign(context,{auth:{currentUser:{email:'sophia.ramirez@5joys.com',uid:'uid'},authStateReady:async()=>{}},db:{},collection:(_,name)=>name,doc:(_,name,id)=>({name,id}),getDoc:async()=>({exists:()=>false}),getDocs:async name=>({docs:name==='siteApplications'?[{id:'LIVE',data:()=>actual}]:[]}),structuredClone,runTransaction:async()=>{writes++}});
+ context.window.businessDevelopmentData={applications:[fixture],archives:[]};
+ vm.runInContext(fs.readFileSync('src/js/business-development-backend.js','utf8').replace(/^import .*;\n/gm,''),context);
+ await context.window.bdBackend.ready;
+ const applications=context.window.businessDevelopmentData.applications;
+ assert.deepEqual(Array.from(applications,record=>record.id),['LIVE','SAMPLE']);
+ assert.equal(applications[0]._sample,undefined);
+ assert.equal(applications[1]._sample,true);
+ await assert.rejects(context.window.bdBackend.updateSiteProposal({id:'SAMPLE'}),/read-only/);
+ assert.equal(writes,0);
+});
 test('Failed backend reads never fall back to demo applications',async()=>{
  const context=helpers();Object.assign(context,{auth:{currentUser:{email:'sophia.ramirez@5joys.com'},authStateReady:async()=>{}},db:{},collection:(_,name)=>name,doc:()=>({}),getDoc:async()=>({exists:()=>false}),getDocs:async()=>{throw new Error('Permission denied');},structuredClone});
  context.window.businessDevelopmentData={applications:[{id:'DEMO'}],archives:[{id:'DEMO-ARCHIVE'}],stats:{totalApplications:14}};

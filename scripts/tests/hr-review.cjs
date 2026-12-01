@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 function helpers() {
-  const context = {window:{}, Intl, Date};
+  const context = {window:{}, Intl, Date, structuredClone};
   vm.createContext(context);
   vm.runInContext(fs.readFileSync('src/js/hr-utils.js','utf8'), context);
   return context;
@@ -103,6 +103,7 @@ test('HR waits for both live streams, excludes unchanged demos, and surfaces str
   const fixture = {id:'DEMO',name:'Sample',date:'2026-07-01',history:[]};
   Object.assign(context, {
     db:{}, collection:(_,name)=>name,
+    demoRows:name=>name==='hrApplicants'?[{id:'APPLICANT-001',name:'Fictional applicant',date:'2026-06-01',status:'For Screening',history:[]}]:[],
     onSnapshot:(name,success,failure)=>callbacks.set(name,{success,failure}),
     requireRole:async()=>({name:'HR User',email:'hr@example.com'}),
     loadSettings:async()=>null, describeError:error=>error.message,
@@ -123,8 +124,10 @@ test('HR waits for both live streams, excludes unchanged demos, and surfaces str
   assert.equal(context.window.hrBackend.ready,false);
   callbacks.get('hrBatches').success({docs:[]});
   assert.equal(context.window.hrBackend.ready,true);
-  assert.equal(context.window.hrSpecialistData.applicants.length,1);
+  assert.equal(context.window.hrSpecialistData.applicants.length,3);
   assert.equal(context.window.hrSpecialistData.applicants[0].id,'actual');
+  assert.equal(context.window.hrSpecialistData.applicants[1]._sample,true);
+  assert.equal(context.window.hrSpecialistData.applicants[2].id,'APPLICANT-001');
   assert.equal(writes,0);
   context.window.hrSaving = true;
   callbacks.get('hrApplicants').success({docs:[{id:'latest',data:()=>({name:'Latest record'})}]});
@@ -132,9 +135,17 @@ test('HR waits for both live streams, excludes unchanged demos, and surfaces str
   context.window.hrSaving = false;
   context.window.hrBackend.flushUpdates();
   assert.equal(context.window.hrSpecialistData.applicants[0].id,'latest');
+  assert.equal(context.window.hrSpecialistData.applicants[1]._sample,true);
   callbacks.get('hrApplicants').failure(new Error('Permission denied'));
   assert.equal(context.window.hrBackend.ready,false);
   assert.equal(context.window.hrLoadState.errors.applicants,'Permission denied');
+});
+
+test('HR has 160 additional fictional applicants available locally',async()=>{
+  const source=fs.readFileSync('src/js/demo-data.js','utf8');
+  const demo=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+  assert.equal(demo.demoRows('hrApplicants').length,160);
+  assert.equal(demo.demoRows('hrBatches').length,80);
 });
 
 test('HR workflow blocks duplicate saves and keeps failed hiring drafts retryable', async () => {

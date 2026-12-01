@@ -1,7 +1,13 @@
 import { db } from './firebase.js?v=20261201-firestore';
 import { collection, doc, onSnapshot, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { requireRole, describeError, loadSettings, saveSettings, readSettingsForm, applySettingsForm } from './role-backend.js';
+import { demoRows } from './demo-data.js';
 const data=window.hrSpecialistData;
+// These records stay in this page's memory. No demo collection is watched or written.
+const sampleFixtures={
+  applicants:[...(window.hrDemoFixtures?.applicants||[]),...demoRows('hrApplicants')],
+  batches:[...(window.hrDemoFixtures?.batches||[]),...demoRows('hrBatches')]
+};
 let session, ready=false, settings;
 const notify=()=>window.dispatchEvent(new Event('hr-data-changed'));
 const queuedSnapshots=new Map();
@@ -17,6 +23,7 @@ function overlayTrainingTruth(){
   const certifiedByEmployee=new Map(training.certifications.map(c=>[c.employeeId,c]));
   const openCoachingByEmployee=new Set(training.coaching.filter(c=>c.status!=='Completed').map(c=>c.employeeId));
   data.applicants.forEach(applicant=>{
+    if(applicant._sample)return;
     if(!applicant.employeeId)return;
     const certification=certifiedByEmployee.get(applicant.employeeId);
     if(certification){
@@ -44,8 +51,11 @@ function publish(kind,snapshot){
   // withdrawn is a soft delete: hrApplicants blocks allow delete in firestore.rules
   // on purpose, so a withdrawn applicant's document is kept (for recovery/audit)
   // but filtered out of the active register here, same as an unchanged demo fixture.
-  const live=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!window.HRUI.isDemo(record,kind)&&!record.withdrawn);
-  data[kind]=(live.length?live:(window.hrDemoFixtures?.[kind]||[]).map(record=>({...structuredClone(record),_sample:true})))
+  const live=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(record=>!record._demo&&!window.HRUI.isDemo(record,kind)&&!record.withdrawn);
+  const liveIds=new Set(live.map(record=>record.id));
+  const samples=sampleFixtures[kind].filter(record=>!liveIds.has(record.id))
+    .map(record=>({...structuredClone(record),_sample:true}));
+  data[kind]=[...live,...samples]
     .map(record=>kind==='applicants'?window.HRUI.normalizeApplicant(record):record);
   state[kind]=true;delete state.errors[kind];ready=state.applicants&&state.batches&&!Object.keys(state.errors).length;
   overlayTrainingTruth();

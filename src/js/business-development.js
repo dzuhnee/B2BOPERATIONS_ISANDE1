@@ -275,7 +275,7 @@ function openSiteDetails(siteId){
     const mainRecommendation = site.recommendationReason || site.archiveReason || site.recommendation || "No recommendation has been recorded.";
     const editable = canEditApplication(site);
     const recordActions=document.getElementById('bdRecordActions');
-    if(recordActions) recordActions.hidden=!!site.archivedDate;
+    if(recordActions) recordActions.hidden=!!site.archivedDate || !!site._sample;
     const recommendation=getRecommendationContext(site.id);
     const groupInput=document.getElementById('bdRecommendationGroup');
     const reasonInput=document.getElementById('bdRecordReason');
@@ -288,7 +288,7 @@ function openSiteDetails(siteId){
 
     document.getElementById("siteId").textContent = site.id;
     document.getElementById("siteTitle").textContent = site.siteName || site.location;
-    document.getElementById("siteHeaderMeta").innerHTML = `${B2B.badge(escapeProposalHtml(status))} <span class="site-modal-location">${escapeProposalHtml(site.municipality || "Location not recorded")} • ${escapeProposalHtml(site.category || "Expansion Proposal")}</span>`;
+    document.getElementById("siteHeaderMeta").innerHTML = `${B2B.badge(escapeProposalHtml(status))} <span class="site-modal-location">${escapeProposalHtml(site.municipality || "Location not recorded")} • ${escapeProposalHtml(site.category || "Expansion Proposal")}${site._sample?' • Sample (read-only)':''}</span>`;
     document.getElementById("siteDetail").innerHTML = `
         <div class="site-detail-hero">
             ${siteImageMarkup(site)}

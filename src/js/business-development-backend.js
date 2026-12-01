@@ -18,9 +18,14 @@ async function loadBusinessDevelopmentData(){
     const filter = (snapshot,source) => records(snapshot).filter(r=>!window.BDUI.isFixture(r,source,evidenceIds));
     const liveApplications=filter(applications,fixtures.applications || []);
     const liveArchives=filter(archives,fixtures.archives || []);
-    localData.applications=(liveApplications.length?liveApplications:(fixtures.applications || []).map(record=>({...structuredClone(record),_sample:true})))
+    const samples=(kind,live)=>{
+        const liveIds=new Set(live.map(record=>record.id));
+        return (fixtures[kind] || []).filter(record=>!liveIds.has(record.id))
+            .map(record=>({...structuredClone(record),_sample:true}));
+    };
+    localData.applications=[...liveApplications,...samples('applications',liveApplications)]
       .sort((a,b)=>(window.BDUI.submissionDay(b)||'').localeCompare(window.BDUI.submissionDay(a)||''));
-    localData.archives=liveArchives.length?liveArchives:(fixtures.archives || []).map(record=>({...structuredClone(record),_sample:true}));
+    localData.archives=[...liveArchives,...samples('archives',liveArchives)];
     const recommendations=dashboard.exists() ? dashboard.data().recommendations || {} : {};
     localData.recommendations=Object.fromEntries(Object.entries(recommendations).filter(([,items])=>Array.isArray(items)).map(([key,items])=>[key,items.filter(item=>localData.applications.some(r=>r.id===item.id)).map(item=>({...item,group:key}))]));
     for (const record of localData.applications) record.documentCount=documents.docs.filter(d=>d.data().applicationId===record.id).length;
